@@ -228,6 +228,15 @@ To implement your custom memory allocator override Allocate, Free, Reallocate, A
 		<li>Go to the <code>WASM_Debug</code> folder</li>
 		<li>Run: <code>make -j$(nproc) && node UnitTests.js</code></li>
 	</ul>
+	To run the Samples in a web browser:
+	<ul>
+		<li>If you want to use the hair simulation, install the <a href="https://vulkan.lunarg.com/sdk/home#linux">Vulkan SDK</a> and source its <code>setup-env.sh</code>. The <code>slangc</code> compiler from the SDK is used to compile the HLSL compute shaders to WGSL.</li>
+		<li>Run: <code>./cmake_linux_emscripten.sh Release -DUSE_WASM_THREADS=ON -DUSE_WASM_SIMD=ON</code> (leave out <code>-DUSE_WASM_THREADS=ON</code> to run single threaded)</li>
+		<li>Go to the <code>WASM_Release</code> folder</li>
+		<li>Run: <code>make -j$(nproc) Samples</code></li>
+		<li>Run: <code>emrun --no_browser --port 8080 .</code> (any web server works, but multithreading requires the page to be served with the headers <code>Cross-Origin-Opener-Policy: same-origin</code> and <code>Cross-Origin-Embedder-Policy: require-corp</code>, which emrun does)</li>
+		<li>Open <code>http://localhost:8080/Samples.html</code> in a browser that supports WebGPU and WebAssembly JavaScript Promise Integration (JSPI), e.g. Chrome or Edge. Command line arguments can be passed as URL parameters separated by <code>&amp;</code>, e.g. <code>Samples.html?HairTest&amp;-uiscale=2</code>.</li>
+	</ul>
 </details>
 
 ## Other Build Tools / Packages

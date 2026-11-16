@@ -399,6 +399,31 @@ target_include_directories(Samples PUBLIC ${SAMPLES_ROOT})
 target_link_libraries(Samples LINK_PUBLIC TestFramework)
 target_precompile_headers(Samples PUBLIC ${SAMPLES_ROOT}/Samples.h)
 
+if (EMSCRIPTEN)
+	# Output a html page that loads the samples
+	set_target_properties(Samples PROPERTIES SUFFIX ".html")
+	set(SAMPLES_SHELL_FILE ${PHYSICS_REPO_ROOT}/Build/Web/shell.html)
+	target_link_options(Samples PRIVATE "SHELL:--shell-file ${SAMPLES_SHELL_FILE}")
+
+	# JSPI is needed to suspend the WASM code every frame and while waiting for WebGPU
+	target_link_options(Samples PRIVATE -sJSPI -sALLOW_MEMORY_GROWTH -sMAXIMUM_MEMORY=4GB -sSTACK_SIZE=1048576 -sINITIAL_MEMORY=268435456)
+	if (JPH_USE_WASM_THREADS)
+		target_link_options(Samples PRIVATE -sPTHREAD_POOL_SIZE=navigator.hardwareConcurrency)
+	endif()
+
+	# Package the assets in the virtual file system
+	set(SAMPLES_PRELOAD_FILES ${TEST_FRAMEWORK_ASSETS} ${SAMPLES_ASSETS})
+	foreach(ASSET_FILE ${SAMPLES_PRELOAD_FILES})
+		string(REPLACE ${PHYSICS_REPO_ROOT} "" ASSET_DST ${ASSET_FILE}) # Results in e.g. /Assets/UI.tga
+		target_link_options(Samples PRIVATE "SHELL:--preload-file ${ASSET_FILE}@${ASSET_DST}")
+	endforeach()
+	foreach(SHADER_FILE ${JOLT_PHYSICS_WGSL_SHADERS})
+		cmake_path(GET SHADER_FILE FILENAME SHADER_NAME)
+		target_link_options(Samples PRIVATE "SHELL:--preload-file ${SHADER_FILE}@/Jolt/Shaders/${SHADER_NAME}")
+	endforeach()
+	set_property(TARGET Samples PROPERTY LINK_DEPENDS ${SAMPLES_SHELL_FILE} ${SAMPLES_PRELOAD_FILES} ${JOLT_PHYSICS_WGSL_SHADERS})
+endif()
+
 # Set the correct working directory
 set_property(TARGET Samples PROPERTY VS_DEBUGGER_WORKING_DIRECTORY "${PHYSICS_REPO_ROOT}")
 
