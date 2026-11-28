@@ -8,8 +8,6 @@ UVec4::UVec4(uint32 inX, uint32 inY, uint32 inZ, uint32 inW)
 {
 #if defined(JPH_USE_SSE)
 	mValue = _mm_set_epi32(int(inW), int(inZ), int(inY), int(inX));
-#elif defined(JPH_USE_VSX)
-	mValue = Type { inX, inY, inZ, inW };
 #elif defined(JPH_USE_NEON)
 	uint32x2_t xy = vcreate_u32(static_cast<uint64>(inX) | (static_cast<uint64>(inY) << 32));
 	uint32x2_t zw = vcreate_u32(static_cast<uint64>(inZ) | (static_cast<uint64>(inW) << 32));
@@ -20,6 +18,8 @@ UVec4::UVec4(uint32 inX, uint32 inY, uint32 inZ, uint32 inW)
 	v = __riscv_vslide1up_vx_u32m1(v, inY, 4);
 	v = __riscv_vslide1up_vx_u32m1(v, inX, 4);
 	__riscv_vse32_v_u32m1(mU32, v, 4);
+#elif defined(JPH_USE_VSX)
+	mValue = Type { inX, inY, inZ, inW };
 #else
 	mU32[0] = inX;
 	mU32[1] = inY;
@@ -43,8 +43,6 @@ UVec4 UVec4::Swizzle() const
 
 #if defined(JPH_USE_SSE)
 	return _mm_shuffle_epi32(mValue, _MM_SHUFFLE(SwizzleW, SwizzleZ, SwizzleY, SwizzleX));
-#elif defined(JPH_USE_VSX)
-	return __builtin_shufflevector(mValue, mValue, SwizzleX, SwizzleY, SwizzleZ, SwizzleW);
 #elif defined(JPH_USE_NEON)
 	return JPH_NEON_SHUFFLE_U32x4(mValue, mValue, SwizzleX, SwizzleY, SwizzleZ, SwizzleW);
 #elif defined(JPH_USE_RVV)
@@ -55,6 +53,8 @@ UVec4 UVec4::Swizzle() const
 	const vuint32m1_t swizzled = __riscv_vrgather_vv_u32m1(data, index, 4);
 	__riscv_vse32_v_u32m1(v.mU32, swizzled, 4);
 	return v;
+#elif defined(JPH_USE_VSX)
+	return __builtin_shufflevector(mValue, mValue, SwizzleX, SwizzleY, SwizzleZ, SwizzleW);
 #else
 	return UVec4(mU32[SwizzleX], mU32[SwizzleY], mU32[SwizzleZ], mU32[SwizzleW]);
 #endif
@@ -64,8 +64,6 @@ UVec4 UVec4::sZero()
 {
 #if defined(JPH_USE_SSE)
 	return _mm_setzero_si128();
-#elif defined(JPH_USE_VSX)
-	return vec_splats(uint32(0));
 #elif defined(JPH_USE_NEON)
 	return vdupq_n_u32(0);
 #elif defined(JPH_USE_RVV)
@@ -73,6 +71,8 @@ UVec4 UVec4::sZero()
 	const vuint32m1_t zero_vec = __riscv_vmv_v_x_u32m1(0, 4);
 	__riscv_vse32_v_u32m1(v.mU32, zero_vec, 4);
 	return v;
+#elif defined(JPH_USE_VSX)
+	return vec_splats(uint32(0));
 #else
 	return UVec4(0, 0, 0, 0);
 #endif
@@ -82,8 +82,6 @@ UVec4 UVec4::sReplicate(uint32 inV)
 {
 #if defined(JPH_USE_SSE)
 	return _mm_set1_epi32(int(inV));
-#elif defined(JPH_USE_VSX)
-	return vec_splats(inV);
 #elif defined(JPH_USE_NEON)
 	return vdupq_n_u32(inV);
 #elif defined(JPH_USE_RVV)
@@ -91,6 +89,8 @@ UVec4 UVec4::sReplicate(uint32 inV)
 	const vuint32m1_t v = __riscv_vmv_v_x_u32m1(inV, 4);
 	__riscv_vse32_v_u32m1(vec.mU32, v, 4);
 	return vec;
+#elif defined(JPH_USE_VSX)
+	return vec_splats(inV);
 #else
 	return UVec4(inV, inV, inV, inV);
 #endif
@@ -100,10 +100,10 @@ UVec4 UVec4::sLoadInt(const uint32 *inV)
 {
 #if defined(JPH_USE_SSE)
 	return _mm_castps_si128(_mm_load_ss(reinterpret_cast<const float*>(inV)));
-#elif defined(JPH_USE_VSX)
-	return Type { *inV, 0, 0, 0 };
 #elif defined(JPH_USE_NEON)
 	return vsetq_lane_u32(*inV, vdupq_n_u32(0), 0);
+#elif defined(JPH_USE_VSX)
+	return Type { *inV, 0, 0, 0 };
 #else
 	return UVec4(*inV, 0, 0, 0);
 #endif
@@ -113,8 +113,6 @@ UVec4 UVec4::sLoadInt4(const uint32 *inV)
 {
 #if defined(JPH_USE_SSE)
 	return _mm_loadu_si128(reinterpret_cast<const __m128i *>(inV));
-#elif defined(JPH_USE_VSX)
-	return vec_xl(0, inV);
 #elif defined(JPH_USE_NEON)
 	return vld1q_u32(inV);
 #elif defined(JPH_USE_RVV)
@@ -122,6 +120,8 @@ UVec4 UVec4::sLoadInt4(const uint32 *inV)
 	const vuint32m1_t v = __riscv_vle32_v_u32m1(inV, 4);
 	__riscv_vse32_v_u32m1(vector.mU32, v, 4);
 	return vector;
+#elif defined(JPH_USE_VSX)
+	return vec_xl(0, inV);
 #else
 	return UVec4(inV[0], inV[1], inV[2], inV[3]);
 #endif
@@ -131,8 +131,6 @@ UVec4 UVec4::sLoadInt4Aligned(const uint32 *inV)
 {
 #if defined(JPH_USE_SSE)
 	return _mm_load_si128(reinterpret_cast<const __m128i *>(inV));
-#elif defined(JPH_USE_VSX)
-	return vec_ld(0, inV);
 #elif defined(JPH_USE_NEON)
 	return vld1q_u32(inV); // ARM doesn't make distinction between aligned or not
 #elif defined(JPH_USE_RVV)
@@ -140,6 +138,8 @@ UVec4 UVec4::sLoadInt4Aligned(const uint32 *inV)
 	const vuint32m1_t v = __riscv_vle32_v_u32m1(inV, 4);
 	__riscv_vse32_v_u32m1(vector.mU32, v, 4);
 	return vector;
+#elif defined(JPH_USE_VSX)
+	return vec_ld(0, inV);
 #else
 	return UVec4(inV[0], inV[1], inV[2], inV[3]);
 #endif
@@ -171,8 +171,6 @@ UVec4 UVec4::sMin(UVec4Arg inV1, UVec4Arg inV2)
 {
 #if defined(JPH_USE_SSE4_1)
 	return _mm_min_epu32(inV1.mValue, inV2.mValue);
-#elif defined(JPH_USE_VSX)
-	return vec_min(inV1.mValue, inV2.mValue);
 #elif defined(JPH_USE_NEON)
 	return vminq_u32(inV1.mValue, inV2.mValue);
 #elif defined(JPH_USE_RVV)
@@ -182,6 +180,8 @@ UVec4 UVec4::sMin(UVec4Arg inV1, UVec4Arg inV2)
 	const vuint32m1_t min = __riscv_vminu_vv_u32m1(v1, v2, 4);
 	__riscv_vse32_v_u32m1(res.mU32, min, 4);
 	return res;
+#elif defined(JPH_USE_VSX)
+	return vec_min(inV1.mValue, inV2.mValue);
 #else
 	UVec4 result;
 	for (int i = 0; i < 4; i++)
@@ -194,8 +194,6 @@ UVec4 UVec4::sMax(UVec4Arg inV1, UVec4Arg inV2)
 {
 #if defined(JPH_USE_SSE4_1)
 	return _mm_max_epu32(inV1.mValue, inV2.mValue);
-#elif defined(JPH_USE_VSX)
-	return vec_max(inV1.mValue, inV2.mValue);
 #elif defined(JPH_USE_NEON)
 	return vmaxq_u32(inV1.mValue, inV2.mValue);
 #elif defined(JPH_USE_RVV)
@@ -205,6 +203,8 @@ UVec4 UVec4::sMax(UVec4Arg inV1, UVec4Arg inV2)
 	const vuint32m1_t max = __riscv_vmaxu_vv_u32m1(v1, v2, 4);
 	__riscv_vse32_v_u32m1(res.mU32, max, 4);
 	return res;
+#elif defined(JPH_USE_VSX)
+	return vec_max(inV1.mValue, inV2.mValue);
 #else
 	UVec4 result;
 	for (int i = 0; i < 4; i++)
@@ -217,8 +217,6 @@ UVec4 UVec4::sEquals(UVec4Arg inV1, UVec4Arg inV2)
 {
 #if defined(JPH_USE_SSE)
 	return _mm_cmpeq_epi32(inV1.mValue, inV2.mValue);
-#elif defined(JPH_USE_VSX)
-	return (Type)vec_cmpeq(inV1.mValue, inV2.mValue);
 #elif defined(JPH_USE_NEON)
 	return vceqq_u32(inV1.mValue, inV2.mValue);
 #elif defined(JPH_USE_RVV)
@@ -230,6 +228,8 @@ UVec4 UVec4::sEquals(UVec4Arg inV1, UVec4Arg inV2)
 	const vuint32m1_t merged = __riscv_vmerge_vxm_u32m1(zeros, 0xFFFFFFFF, mask, 4);
 	__riscv_vse32_v_u32m1(res.mU32, merged, 4);
 	return res;
+#elif defined(JPH_USE_VSX)
+	return (Type)vec_cmpeq(inV1.mValue, inV2.mValue);
 #else
 	return UVec4(inV1.mU32[0] == inV2.mU32[0]? 0xffffffffu : 0,
 				 inV1.mU32[1] == inV2.mU32[1]? 0xffffffffu : 0,
@@ -245,8 +245,6 @@ UVec4 UVec4::sSelect(UVec4Arg inNotSet, UVec4Arg inSet, UVec4Arg inControl)
 #elif defined(JPH_USE_SSE)
 	__m128 is_set = _mm_castsi128_ps(_mm_srai_epi32(inControl.mValue, 31));
 	return _mm_castps_si128(_mm_or_ps(_mm_and_ps(is_set, _mm_castsi128_ps(inSet.mValue)), _mm_andnot_ps(is_set, _mm_castsi128_ps(inNotSet.mValue))));
-#elif defined(JPH_USE_VSX)
-	return vec_sel(inNotSet.mValue, inSet.mValue, (Type)vec_sra((__vector signed int)inControl.mValue, vec_splats(uint32(31))));
 #elif defined(JPH_USE_NEON)
 	return vbslq_u32(vreinterpretq_u32_s32(vshrq_n_s32(vreinterpretq_s32_u32(inControl.mValue), 31)), inSet.mValue, inNotSet.mValue);
 #elif defined(JPH_USE_RVV)
@@ -261,6 +259,8 @@ UVec4 UVec4::sSelect(UVec4Arg inNotSet, UVec4Arg inSet, UVec4Arg inControl)
 	const vuint32m1_t merged = __riscv_vmerge_vvm_u32m1(not_set, set, rvv_mask, 4);
 	__riscv_vse32_v_u32m1(masked.mU32, merged, 4);
 	return masked;
+#elif defined(JPH_USE_VSX)
+	return vec_sel(inNotSet.mValue, inSet.mValue, (Type)vec_sra((__vector signed int)inControl.mValue, vec_splats(uint32(31))));
 #else
 	UVec4 result;
 	for (int i = 0; i < 4; i++)
@@ -273,8 +273,6 @@ UVec4 UVec4::sOr(UVec4Arg inV1, UVec4Arg inV2)
 {
 #if defined(JPH_USE_SSE)
 	return _mm_or_si128(inV1.mValue, inV2.mValue);
-#elif defined(JPH_USE_VSX)
-	return vec_or(inV1.mValue, inV2.mValue);
 #elif defined(JPH_USE_NEON)
 	return vorrq_u32(inV1.mValue, inV2.mValue);
 #elif defined(JPH_USE_RVV)
@@ -284,6 +282,8 @@ UVec4 UVec4::sOr(UVec4Arg inV1, UVec4Arg inV2)
 	const vuint32m1_t res = __riscv_vor_vv_u32m1(v1, v2, 4);
 	__riscv_vse32_v_u32m1(or_result.mU32, res, 4);
 	return or_result;
+#elif defined(JPH_USE_VSX)
+	return vec_or(inV1.mValue, inV2.mValue);
 #else
 	return UVec4(inV1.mU32[0] | inV2.mU32[0],
 				 inV1.mU32[1] | inV2.mU32[1],
@@ -296,8 +296,6 @@ UVec4 UVec4::sXor(UVec4Arg inV1, UVec4Arg inV2)
 {
 #if defined(JPH_USE_SSE)
 	return _mm_xor_si128(inV1.mValue, inV2.mValue);
-#elif defined(JPH_USE_VSX)
-	return vec_xor(inV1.mValue, inV2.mValue);
 #elif defined(JPH_USE_NEON)
 	return veorq_u32(inV1.mValue, inV2.mValue);
 #elif defined(JPH_USE_RVV)
@@ -307,6 +305,8 @@ UVec4 UVec4::sXor(UVec4Arg inV1, UVec4Arg inV2)
 	const vuint32m1_t res = __riscv_vxor_vv_u32m1(v1, v2, 4);
 	__riscv_vse32_v_u32m1(xor_result.mU32, res, 4);
 	return xor_result;
+#elif defined(JPH_USE_VSX)
+	return vec_xor(inV1.mValue, inV2.mValue);
 #else
 	return UVec4(inV1.mU32[0] ^ inV2.mU32[0],
 				 inV1.mU32[1] ^ inV2.mU32[1],
@@ -319,8 +319,6 @@ UVec4 UVec4::sAnd(UVec4Arg inV1, UVec4Arg inV2)
 {
 #if defined(JPH_USE_SSE)
 	return _mm_and_si128(inV1.mValue, inV2.mValue);
-#elif defined(JPH_USE_VSX)
-	return vec_and(inV1.mValue, inV2.mValue);
 #elif defined(JPH_USE_NEON)
 	return vandq_u32(inV1.mValue, inV2.mValue);
 #elif defined(JPH_USE_RVV)
@@ -330,6 +328,8 @@ UVec4 UVec4::sAnd(UVec4Arg inV1, UVec4Arg inV2)
 	const vuint32m1_t res = __riscv_vand_vv_u32m1(v1, v2, 4);
 	__riscv_vse32_v_u32m1(and_result.mU32, res, 4);
 	return and_result;
+#elif defined(JPH_USE_VSX)
+	return vec_and(inV1.mValue, inV2.mValue);
 #else
 	return UVec4(inV1.mU32[0] & inV2.mU32[0],
 				 inV1.mU32[1] & inV2.mU32[1],
@@ -345,8 +345,6 @@ UVec4 UVec4::sNot(UVec4Arg inV1)
 	return _mm_ternarylogic_epi32(inV1.mValue, inV1.mValue, inV1.mValue, 0b01010101);
 #elif defined(JPH_USE_SSE)
 	return sXor(inV1, sReplicate(0xffffffff));
-#elif defined(JPH_USE_VSX)
-	return vec_nor(inV1.mValue, inV1.mValue);
 #elif defined(JPH_USE_NEON)
 	return vmvnq_u32(inV1.mValue);
 #elif defined(JPH_USE_RVV)
@@ -355,6 +353,8 @@ UVec4 UVec4::sNot(UVec4Arg inV1)
 	const vuint32m1_t rvv_not = __riscv_vxor_vx_u32m1(src, -1, 4);
 	__riscv_vse32_v_u32m1(v.mU32, rvv_not, 4);
 	return v;
+#elif defined(JPH_USE_VSX)
+	return vec_nor(inV1.mValue, inV1.mValue);
 #else
 	return UVec4(~inV1.mU32[0], ~inV1.mU32[1], ~inV1.mU32[2], ~inV1.mU32[3]);
 #endif
@@ -378,8 +378,6 @@ UVec4 UVec4::operator * (UVec4Arg inV2) const
 {
 #if defined(JPH_USE_SSE4_1)
 	return _mm_mullo_epi32(mValue, inV2.mValue);
-#elif defined(JPH_USE_VSX)
-	return vec_mul(mValue, inV2.mValue);
 #elif defined(JPH_USE_NEON)
 	return vmulq_u32(mValue, inV2.mValue);
 #elif defined(JPH_USE_RVV)
@@ -389,6 +387,8 @@ UVec4 UVec4::operator * (UVec4Arg inV2) const
 	const vuint32m1_t mul = __riscv_vmul_vv_u32m1(v1, v2, 4);
 	__riscv_vse32_v_u32m1(res.mU32, mul, 4);
 	return res;
+#elif defined(JPH_USE_VSX)
+	return vec_mul(mValue, inV2.mValue);
 #else
 	UVec4 result;
 	for (int i = 0; i < 4; i++)
@@ -401,8 +401,6 @@ UVec4 UVec4::operator + (UVec4Arg inV2) const
 {
 #if defined(JPH_USE_SSE)
 	return _mm_add_epi32(mValue, inV2.mValue);
-#elif defined(JPH_USE_VSX)
-	return vec_add(mValue, inV2.mValue);
 #elif defined(JPH_USE_NEON)
 	return vaddq_u32(mValue, inV2.mValue);
 #elif defined(JPH_USE_RVV)
@@ -412,6 +410,8 @@ UVec4 UVec4::operator + (UVec4Arg inV2) const
 	const vuint32m1_t rvv_add = __riscv_vadd_vv_u32m1(v1, v2, 4);
 	__riscv_vse32_v_u32m1(res.mU32, rvv_add, 4);
 	return res;
+#elif defined(JPH_USE_VSX)
+	return vec_add(mValue, inV2.mValue);
 #else
 	return UVec4(mU32[0] + inV2.mU32[0],
 				 mU32[1] + inV2.mU32[1],
@@ -424,8 +424,6 @@ UVec4 &UVec4::operator += (UVec4Arg inV2)
 {
 #if defined(JPH_USE_SSE)
 	mValue = _mm_add_epi32(mValue, inV2.mValue);
-#elif defined(JPH_USE_VSX)
-	mValue = vec_add(mValue, inV2.mValue);
 #elif defined(JPH_USE_NEON)
 	mValue = vaddq_u32(mValue, inV2.mValue);
 #elif defined(JPH_USE_RVV)
@@ -433,6 +431,8 @@ UVec4 &UVec4::operator += (UVec4Arg inV2)
 	const vuint32m1_t v2 = __riscv_vle32_v_u32m1(inV2.mU32, 4);
 	const vuint32m1_t rvv_add = __riscv_vadd_vv_u32m1(v1, v2, 4);
 	__riscv_vse32_v_u32m1(mU32, rvv_add, 4);
+#elif defined(JPH_USE_VSX)
+	mValue = vec_add(mValue, inV2.mValue);
 #else
 	for (int i = 0; i < 4; ++i)
 		mU32[i] += inV2.mU32[i];
@@ -444,8 +444,6 @@ UVec4 UVec4::operator - (UVec4Arg inV2) const
 {
 #if defined(JPH_USE_SSE)
 	return _mm_sub_epi32(mValue, inV2.mValue);
-#elif defined(JPH_USE_VSX)
-	return vec_sub(mValue, inV2.mValue);
 #elif defined(JPH_USE_NEON)
 	return vsubq_u32(mValue, inV2.mValue);
 #elif defined(JPH_USE_RVV)
@@ -455,6 +453,8 @@ UVec4 UVec4::operator - (UVec4Arg inV2) const
 	const vuint32m1_t rvv_add = __riscv_vsub_vv_u32m1(v1, v2, 4);
 	__riscv_vse32_v_u32m1(res.mU32, rvv_add, 4);
 	return res;
+#elif defined(JPH_USE_VSX)
+	return vec_sub(mValue, inV2.mValue);
 #else
 	return UVec4(mU32[0] - inV2.mU32[0],
 				 mU32[1] - inV2.mU32[1],
@@ -467,8 +467,6 @@ UVec4 &UVec4::operator -= (UVec4Arg inV2)
 {
 #if defined(JPH_USE_SSE)
 	mValue = _mm_sub_epi32(mValue, inV2.mValue);
-#elif defined(JPH_USE_VSX)
-	mValue = vec_sub(mValue, inV2.mValue);
 #elif defined(JPH_USE_NEON)
 	mValue = vsubq_u32(mValue, inV2.mValue);
 #elif defined(JPH_USE_RVV)
@@ -476,6 +474,8 @@ UVec4 &UVec4::operator -= (UVec4Arg inV2)
 	const vuint32m1_t v2 = __riscv_vle32_v_u32m1(inV2.mU32, 4);
 	const vuint32m1_t rvv_sub = __riscv_vsub_vv_u32m1(v1, v2, 4);
 	__riscv_vse32_v_u32m1(mU32, rvv_sub, 4);
+#elif defined(JPH_USE_VSX)
+	mValue = vec_sub(mValue, inV2.mValue);
 #else
 	for (int i = 0; i < 4; ++i)
 		mU32[i] -= inV2.mU32[i];
@@ -487,8 +487,6 @@ UVec4 UVec4::SplatX() const
 {
 #if defined(JPH_USE_SSE)
 	return _mm_shuffle_epi32(mValue, _MM_SHUFFLE(0, 0, 0, 0));
-#elif defined(JPH_USE_VSX)
-	return vec_splat(mValue, 0);
 #elif defined(JPH_USE_NEON)
 	return vdupq_laneq_u32(mValue, 0);
 #elif defined(JPH_USE_RVV)
@@ -496,6 +494,8 @@ UVec4 UVec4::SplatX() const
 	const vuint32m1_t splat = __riscv_vmv_v_x_u32m1(mU32[0], 4);
 	__riscv_vse32_v_u32m1(vec.mU32, splat, 4);
 	return vec;
+#elif defined(JPH_USE_VSX)
+	return vec_splat(mValue, 0);
 #else
 	return UVec4(mU32[0], mU32[0], mU32[0], mU32[0]);
 #endif
@@ -505,8 +505,6 @@ UVec4 UVec4::SplatY() const
 {
 #if defined(JPH_USE_SSE)
 	return _mm_shuffle_epi32(mValue, _MM_SHUFFLE(1, 1, 1, 1));
-#elif defined(JPH_USE_VSX)
-	return vec_splat(mValue, 1);
 #elif defined(JPH_USE_NEON)
 	return vdupq_laneq_u32(mValue, 1);
 #elif defined(JPH_USE_RVV)
@@ -514,6 +512,8 @@ UVec4 UVec4::SplatY() const
 	const vuint32m1_t splat = __riscv_vmv_v_x_u32m1(mU32[1], 4);
 	__riscv_vse32_v_u32m1(vec.mU32, splat, 4);
 	return vec;
+#elif defined(JPH_USE_VSX)
+	return vec_splat(mValue, 1);
 #else
 	return UVec4(mU32[1], mU32[1], mU32[1], mU32[1]);
 #endif
@@ -523,8 +523,6 @@ UVec4 UVec4::SplatZ() const
 {
 #if defined(JPH_USE_SSE)
 	return _mm_shuffle_epi32(mValue, _MM_SHUFFLE(2, 2, 2, 2));
-#elif defined(JPH_USE_VSX)
-	return vec_splat(mValue, 2);
 #elif defined(JPH_USE_NEON)
 	return vdupq_laneq_u32(mValue, 2);
 #elif defined(JPH_USE_RVV)
@@ -532,6 +530,8 @@ UVec4 UVec4::SplatZ() const
 	const vuint32m1_t splat = __riscv_vmv_v_x_u32m1(mU32[2], 4);
 	__riscv_vse32_v_u32m1(vec.mU32, splat, 4);
 	return vec;
+#elif defined(JPH_USE_VSX)
+	return vec_splat(mValue, 2);
 #else
 	return UVec4(mU32[2], mU32[2], mU32[2], mU32[2]);
 #endif
@@ -541,8 +541,6 @@ UVec4 UVec4::SplatW() const
 {
 #if defined(JPH_USE_SSE)
 	return _mm_shuffle_epi32(mValue, _MM_SHUFFLE(3, 3, 3, 3));
-#elif defined(JPH_USE_VSX)
-	return vec_splat(mValue, 3);
 #elif defined(JPH_USE_NEON)
 	return vdupq_laneq_u32(mValue, 3);
 #elif defined(JPH_USE_RVV)
@@ -550,6 +548,8 @@ UVec4 UVec4::SplatW() const
 	const vuint32m1_t splat = __riscv_vmv_v_x_u32m1(mU32[3], 4);
 	__riscv_vse32_v_u32m1(vec.mU32, splat, 4);
 	return vec;
+#elif defined(JPH_USE_VSX)
+	return vec_splat(mValue, 3);
 #else
 	return UVec4(mU32[3], mU32[3], mU32[3], mU32[3]);
 #endif
@@ -559,8 +559,6 @@ Vec4 UVec4::ToFloat() const
 {
 #if defined(JPH_USE_SSE)
 	return _mm_cvtepi32_ps(mValue);
-#elif defined(JPH_USE_VSX)
-	return vec_ctf(mValue, 0);
 #elif defined(JPH_USE_NEON)
 	return vcvtq_f32_u32(mValue);
 #elif defined(JPH_USE_RVV)
@@ -569,6 +567,8 @@ Vec4 UVec4::ToFloat() const
 	const vfloat32m1_t v_float = __riscv_vfcvt_f_xu_v_f32m1(v, 4);
 	__riscv_vse32_v_f32m1(res.mF32, v_float, 4);
 	return res;
+#elif defined(JPH_USE_VSX)
+	return vec_ctf(mValue, 0);
 #else
 	return Vec4((float)mU32[0], (float)mU32[1], (float)mU32[2], (float)mU32[3]);
 #endif
@@ -578,10 +578,10 @@ Vec4 UVec4::ReinterpretAsFloat() const
 {
 #if defined(JPH_USE_SSE)
 	return Vec4(_mm_castsi128_ps(mValue));
-#elif defined(JPH_USE_VSX)
-	return (Vec4::Type)mValue;
 #elif defined(JPH_USE_NEON)
 	return vreinterpretq_f32_u32(mValue);
+#elif defined(JPH_USE_VSX)
+	return (Vec4::Type)mValue;
 #else
 	return BitCast<Vec4>(*this);
 #endif
@@ -593,10 +593,6 @@ UVec4 UVec4::DotV(UVec4Arg inV2) const
 	__m128i mul = _mm_mullo_epi32(mValue, inV2.mValue);
 	__m128i sum = _mm_add_epi32(mul, _mm_shuffle_epi32(mul, _MM_SHUFFLE(2, 3, 0, 1)));
 	return _mm_add_epi32(sum, _mm_shuffle_epi32(sum, _MM_SHUFFLE(1, 0, 3, 2)));
-#elif defined(JPH_USE_VSX)
-	Type mul = vec_mul(mValue, inV2.mValue);
-	Type sum = vec_add(mul, __builtin_shufflevector(mul, mul, 1, 0, 3, 2));
-	return vec_add(sum, __builtin_shufflevector(sum, sum, 2, 3, 0, 1));
 #elif defined(JPH_USE_NEON)
 	uint32x4_t mul = vmulq_u32(mValue, inV2.mValue);
 	return vdupq_n_u32(vaddvq_u32(mul));
@@ -611,6 +607,10 @@ UVec4 UVec4::DotV(UVec4Arg inV2) const
 	__riscv_vse32_v_u32m1(res.mU32, splat, 4);
 	return res;
 
+#elif defined(JPH_USE_VSX)
+	Type mul = vec_mul(mValue, inV2.mValue);
+	Type sum = vec_add(mul, __builtin_shufflevector(mul, mul, 1, 0, 3, 2));
+	return vec_add(sum, __builtin_shufflevector(sum, sum, 2, 3, 0, 1));
 #else
 	return UVec4::sReplicate(mU32[0] * inV2.mU32[0] + mU32[1] * inV2.mU32[1] + mU32[2] * inV2.mU32[2] + mU32[3] * inV2.mU32[3]);
 #endif
@@ -622,10 +622,6 @@ uint32 UVec4::Dot(UVec4Arg inV2) const
 	__m128i mul = _mm_mullo_epi32(mValue, inV2.mValue);
 	__m128i sum = _mm_add_epi32(mul, _mm_shuffle_epi32(mul, _MM_SHUFFLE(2, 3, 0, 1)));
 	return _mm_cvtsi128_si32(_mm_add_epi32(sum, _mm_shuffle_epi32(sum, _MM_SHUFFLE(1, 0, 3, 2))));
-#elif defined(JPH_USE_VSX)
-	Type mul = vec_mul(mValue, inV2.mValue);
-	Type sum = vec_add(mul, __builtin_shufflevector(mul, mul, 1, 0, 3, 2));
-	return vec_extract(vec_add(sum, __builtin_shufflevector(sum, sum, 2, 3, 0, 1)), 0);
 #elif defined(JPH_USE_NEON)
 	uint32x4_t mul = vmulq_u32(mValue, inV2.mValue);
 	return vaddvq_u32(mul);
@@ -636,6 +632,10 @@ uint32 UVec4::Dot(UVec4Arg inV2) const
 	const vuint32m1_t mul = __riscv_vmul_vv_u32m1(v1, v2, 4);
 	const vuint32m1_t sum = __riscv_vredsum_vs_u32m1_u32m1(mul, zeros, 4);
 	return __riscv_vmv_x_s_u32m1_u32(sum);
+#elif defined(JPH_USE_VSX)
+	Type mul = vec_mul(mValue, inV2.mValue);
+	Type sum = vec_add(mul, __builtin_shufflevector(mul, mul, 1, 0, 3, 2));
+	return vec_extract(vec_add(sum, __builtin_shufflevector(sum, sum, 2, 3, 0, 1)), 0);
 #else
 	return mU32[0] * inV2.mU32[0] + mU32[1] * inV2.mU32[1] + mU32[2] * inV2.mU32[2] + mU32[3] * inV2.mU32[3];
 #endif
@@ -645,13 +645,13 @@ void UVec4::StoreInt4(uint32 *outV) const
 {
 #if defined(JPH_USE_SSE)
 	_mm_storeu_si128(reinterpret_cast<__m128i *>(outV), mValue);
-#elif defined(JPH_USE_VSX)
-	vec_xst(mValue, 0, outV);
 #elif defined(JPH_USE_NEON)
 	vst1q_u32(outV, mValue);
 #elif defined(JPH_USE_RVV)
 	const vuint32m1_t v = __riscv_vle32_v_u32m1(mU32, 4);
 	__riscv_vse32_v_u32m1(outV, v, 4);
+#elif defined(JPH_USE_VSX)
+	vec_xst(mValue, 0, outV);
 #else
 	for (int i = 0; i < 4; ++i)
 		outV[i] = mU32[i];
@@ -662,13 +662,13 @@ void UVec4::StoreInt4Aligned(uint32 *outV) const
 {
 #if defined(JPH_USE_SSE)
 	_mm_store_si128(reinterpret_cast<__m128i *>(outV), mValue);
-#elif defined(JPH_USE_VSX)
-	vec_st(mValue, 0, outV);
 #elif defined(JPH_USE_NEON)
 	vst1q_u32(outV, mValue); // ARM doesn't make distinction between aligned or not
 #elif defined(JPH_USE_RVV)
 	const vuint32m1_t v = __riscv_vle32_v_u32m1(mU32, 4);
 	__riscv_vse32_v_u32m1(outV, v, 4);
+#elif defined(JPH_USE_VSX)
+	vec_st(mValue, 0, outV);
 #else
 	for (int i = 0; i < 4; ++i)
 		outV[i] = mU32[i];
@@ -679,8 +679,6 @@ int UVec4::CountTrues() const
 {
 #if defined(JPH_USE_SSE)
 	return CountBits(_mm_movemask_ps(_mm_castsi128_ps(mValue)));
-#elif defined(JPH_USE_VSX)
-	return CountBits(uint32(GetTrues()));
 #elif defined(JPH_USE_NEON)
 	return vaddvq_u32(vshrq_n_u32(mValue, 31));
 #elif defined(JPH_USE_RVV)
@@ -688,6 +686,8 @@ int UVec4::CountTrues() const
 	const vuint32m1_t filter = __riscv_vand_vx_u32m1(src, 0x80000000, 4);
 	const vbool32_t mask = __riscv_vmsne_vx_u32m1_b32(filter, 0, 4);
 	return __riscv_vcpop_m_b32(mask, 4);
+#elif defined(JPH_USE_VSX)
+	return CountBits(uint32(GetTrues()));
 #else
 	return (mU32[0] >> 31) + (mU32[1] >> 31) + (mU32[2] >> 31) + (mU32[3] >> 31);
 #endif
@@ -697,10 +697,6 @@ int UVec4::GetTrues() const
 {
 #if defined(JPH_USE_SSE)
 	return _mm_movemask_ps(_mm_castsi128_ps(mValue));
-#elif defined(JPH_USE_VSX)
-	// Gather the sign bit of every component, the bits of a vector are numbered starting at the most significant bit of W
-	const __vector unsigned char perm = { 96, 64, 32, 0, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128 };
-	return int(vec_extract((__vector unsigned long long)vec_vbpermq((__vector unsigned char)mValue, perm), 1));
 #elif defined(JPH_USE_NEON)
 	int32x4_t shift = JPH_NEON_INT32x4(0, 1, 2, 3);
 	return vaddvq_u32(vshlq_u32(vshrq_n_u32(mValue, 31), shift));
@@ -710,6 +706,10 @@ int UVec4::GetTrues() const
 	const vuint32m1_t as_int = __riscv_vreinterpret_v_b32_u32m1(mask);
 	const uint32 result = __riscv_vmv_x_s_u32m1_u32(as_int) & 0xF;
 	return result;
+#elif defined(JPH_USE_VSX)
+	// Gather the sign bit of every component, the bits of a vector are numbered starting at the most significant bit of W
+	const __vector unsigned char perm = { 96, 64, 32, 0, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128 };
+	return int(vec_extract((__vector unsigned long long)vec_vbpermq((__vector unsigned char)mValue, perm), 1));
 #else
 	return (mU32[0] >> 31) | ((mU32[1] >> 31) << 1) | ((mU32[2] >> 31) << 2) | ((mU32[3] >> 31) << 3);
 #endif
@@ -758,8 +758,6 @@ UVec4 UVec4::LogicalShiftLeft() const
 
 #if defined(JPH_USE_SSE)
 	return _mm_slli_epi32(mValue, Count);
-#elif defined(JPH_USE_VSX)
-	return vec_sl(mValue, vec_splats(uint32(Count)));
 #elif defined(JPH_USE_NEON)
 	return vshlq_n_u32(mValue, Count);
 #elif defined(JPH_USE_RVV)
@@ -769,6 +767,8 @@ UVec4 UVec4::LogicalShiftLeft() const
 	UVec4 vec;
 	__riscv_vse32_v_u32m1(vec.mU32, shifted, 4);
 	return vec;
+#elif defined(JPH_USE_VSX)
+	return vec_sl(mValue, vec_splats(uint32(Count)));
 #else
 	return UVec4(mU32[0] << Count, mU32[1] << Count, mU32[2] << Count, mU32[3] << Count);
 #endif
@@ -781,8 +781,6 @@ UVec4 UVec4::LogicalShiftRight() const
 
 #if defined(JPH_USE_SSE)
 	return _mm_srli_epi32(mValue, Count);
-#elif defined(JPH_USE_VSX)
-	return vec_sr(mValue, vec_splats(uint32(Count)));
 #elif defined(JPH_USE_NEON)
 	return vshrq_n_u32(mValue, Count);
 #elif defined(JPH_USE_RVV)
@@ -792,6 +790,8 @@ UVec4 UVec4::LogicalShiftRight() const
 	UVec4 vec;
 	__riscv_vse32_v_u32m1(vec.mU32, shifted, 4);
 	return vec;
+#elif defined(JPH_USE_VSX)
+	return vec_sr(mValue, vec_splats(uint32(Count)));
 #else
 	return UVec4(mU32[0] >> Count, mU32[1] >> Count, mU32[2] >> Count, mU32[3] >> Count);
 #endif
@@ -804,8 +804,6 @@ UVec4 UVec4::ArithmeticShiftRight() const
 
 #if defined(JPH_USE_SSE)
 	return _mm_srai_epi32(mValue, Count);
-#elif defined(JPH_USE_VSX)
-	return (Type)vec_sra((__vector signed int)mValue, vec_splats(uint32(Count)));
 #elif defined(JPH_USE_NEON)
 	return vreinterpretq_u32_s32(vshrq_n_s32(vreinterpretq_s32_u32(mValue), Count));
 #elif defined(JPH_USE_RVV)
@@ -815,6 +813,8 @@ UVec4 UVec4::ArithmeticShiftRight() const
 	UVec4 vec;
 	__riscv_vse32_v_i32m1(reinterpret_cast<int32 *>(vec.mU32), shifted, 4);
 	return vec;
+#elif defined(JPH_USE_VSX)
+	return (Type)vec_sra((__vector signed int)mValue, vec_splats(uint32(Count)));
 #else
 	return UVec4(uint32(int32(mU32[0]) >> Count),
 				 uint32(int32(mU32[1]) >> Count),
@@ -827,9 +827,6 @@ UVec4 UVec4::Expand4Uint16Lo() const
 {
 #if defined(JPH_USE_SSE)
 	return _mm_unpacklo_epi16(mValue, _mm_castps_si128(_mm_setzero_ps()));
-#elif defined(JPH_USE_VSX)
-	const __vector unsigned short zero = vec_splats((unsigned short)0);
-	return (Type)__builtin_shufflevector((__vector unsigned short)mValue, zero, 0, 8, 1, 8, 2, 8, 3, 8);
 #elif defined(JPH_USE_NEON)
 	uint16x4_t value = vget_low_u16(vreinterpretq_u16_u32(mValue));
 	uint16x4_t zero = vdup_n_u16(0);
@@ -841,6 +838,9 @@ UVec4 UVec4::Expand4Uint16Lo() const
 	UVec4 res;
 	__riscv_vse32_v_u32m1(res.mU32, zext, 4);
 	return res;
+#elif defined(JPH_USE_VSX)
+	const __vector unsigned short zero = vec_splats((unsigned short)0);
+	return (Type)__builtin_shufflevector((__vector unsigned short)mValue, zero, 0, 8, 1, 8, 2, 8, 3, 8);
 #else
 	return UVec4(mU32[0] & 0xffff,
 				 (mU32[0] >> 16) & 0xffff,
@@ -853,9 +853,6 @@ UVec4 UVec4::Expand4Uint16Hi() const
 {
 #if defined(JPH_USE_SSE)
 	return _mm_unpackhi_epi16(mValue, _mm_castps_si128(_mm_setzero_ps()));
-#elif defined(JPH_USE_VSX)
-	const __vector unsigned short zero = vec_splats((unsigned short)0);
-	return (Type)__builtin_shufflevector((__vector unsigned short)mValue, zero, 4, 8, 5, 8, 6, 8, 7, 8);
 #elif defined(JPH_USE_NEON)
 	uint16x4_t value = vget_high_u16(vreinterpretq_u16_u32(mValue));
 	uint16x4_t zero = vdup_n_u16(0);
@@ -867,6 +864,9 @@ UVec4 UVec4::Expand4Uint16Hi() const
 	UVec4 res;
 	__riscv_vse32_v_u32m1(res.mU32, zext, 4);
 	return res;
+#elif defined(JPH_USE_VSX)
+	const __vector unsigned short zero = vec_splats((unsigned short)0);
+	return (Type)__builtin_shufflevector((__vector unsigned short)mValue, zero, 4, 8, 5, 8, 6, 8, 7, 8);
 #else
 	return UVec4(mU32[2] & 0xffff,
 				 (mU32[2] >> 16) & 0xffff,
@@ -879,9 +879,6 @@ UVec4 UVec4::Expand4Byte0() const
 {
 #if defined(JPH_USE_SSE4_1)
 	return _mm_shuffle_epi8(mValue, _mm_set_epi32(int(0xffffff03), int(0xffffff02), int(0xffffff01), int(0xffffff00)));
-#elif defined(JPH_USE_VSX)
-	const __vector unsigned char zero = vec_splats((unsigned char)0);
-	return (Type)__builtin_shufflevector((__vector unsigned char)mValue, zero, 0, 16, 16, 16, 1, 16, 16, 16, 2, 16, 16, 16, 3, 16, 16, 16);
 #elif defined(JPH_USE_NEON)
 	uint8x16_t idx = JPH_NEON_UINT8x16(0x00, 0x7f, 0x7f, 0x7f, 0x01, 0x7f, 0x7f, 0x7f, 0x02, 0x7f, 0x7f, 0x7f, 0x03, 0x7f, 0x7f, 0x7f);
 	return vreinterpretq_u32_s8(vqtbl1q_s8(vreinterpretq_s8_u32(mValue), idx));
@@ -892,6 +889,9 @@ UVec4 UVec4::Expand4Byte0() const
 	UVec4 res;
 	__riscv_vse32_v_u32m1(res.mU32, zext, 4);
 	return res;
+#elif defined(JPH_USE_VSX)
+	const __vector unsigned char zero = vec_splats((unsigned char)0);
+	return (Type)__builtin_shufflevector((__vector unsigned char)mValue, zero, 0, 16, 16, 16, 1, 16, 16, 16, 2, 16, 16, 16, 3, 16, 16, 16);
 #else
 	UVec4 result;
 	for (int i = 0; i < 4; i++)
@@ -904,9 +904,6 @@ UVec4 UVec4::Expand4Byte4() const
 {
 #if defined(JPH_USE_SSE4_1)
 	return _mm_shuffle_epi8(mValue, _mm_set_epi32(int(0xffffff07), int(0xffffff06), int(0xffffff05), int(0xffffff04)));
-#elif defined(JPH_USE_VSX)
-	const __vector unsigned char zero = vec_splats((unsigned char)0);
-	return (Type)__builtin_shufflevector((__vector unsigned char)mValue, zero, 4, 16, 16, 16, 5, 16, 16, 16, 6, 16, 16, 16, 7, 16, 16, 16);
 #elif defined(JPH_USE_NEON)
 	uint8x16_t idx = JPH_NEON_UINT8x16(0x04, 0x7f, 0x7f, 0x7f, 0x05, 0x7f, 0x7f, 0x7f, 0x06, 0x7f, 0x7f, 0x7f, 0x07, 0x7f, 0x7f, 0x7f);
 	return vreinterpretq_u32_s8(vqtbl1q_s8(vreinterpretq_s8_u32(mValue), idx));
@@ -917,6 +914,9 @@ UVec4 UVec4::Expand4Byte4() const
 	UVec4 res;
 	__riscv_vse32_v_u32m1(res.mU32, zext, 4);
 	return res;
+#elif defined(JPH_USE_VSX)
+	const __vector unsigned char zero = vec_splats((unsigned char)0);
+	return (Type)__builtin_shufflevector((__vector unsigned char)mValue, zero, 4, 16, 16, 16, 5, 16, 16, 16, 6, 16, 16, 16, 7, 16, 16, 16);
 #else
 	UVec4 result;
 	for (int i = 0; i < 4; i++)
@@ -929,9 +929,6 @@ UVec4 UVec4::Expand4Byte8() const
 {
 #if defined(JPH_USE_SSE4_1)
 	return _mm_shuffle_epi8(mValue, _mm_set_epi32(int(0xffffff0b), int(0xffffff0a), int(0xffffff09), int(0xffffff08)));
-#elif defined(JPH_USE_VSX)
-	const __vector unsigned char zero = vec_splats((unsigned char)0);
-	return (Type)__builtin_shufflevector((__vector unsigned char)mValue, zero, 8, 16, 16, 16, 9, 16, 16, 16, 10, 16, 16, 16, 11, 16, 16, 16);
 #elif defined(JPH_USE_NEON)
 	uint8x16_t idx = JPH_NEON_UINT8x16(0x08, 0x7f, 0x7f, 0x7f, 0x09, 0x7f, 0x7f, 0x7f, 0x0a, 0x7f, 0x7f, 0x7f, 0x0b, 0x7f, 0x7f, 0x7f);
 	return vreinterpretq_u32_s8(vqtbl1q_s8(vreinterpretq_s8_u32(mValue), idx));
@@ -942,6 +939,9 @@ UVec4 UVec4::Expand4Byte8() const
 	UVec4 res;
 	__riscv_vse32_v_u32m1(res.mU32, zext, 4);
 	return res;
+#elif defined(JPH_USE_VSX)
+	const __vector unsigned char zero = vec_splats((unsigned char)0);
+	return (Type)__builtin_shufflevector((__vector unsigned char)mValue, zero, 8, 16, 16, 16, 9, 16, 16, 16, 10, 16, 16, 16, 11, 16, 16, 16);
 #else
 	UVec4 result;
 	for (int i = 0; i < 4; i++)
@@ -954,9 +954,6 @@ UVec4 UVec4::Expand4Byte12() const
 {
 #if defined(JPH_USE_SSE4_1)
 	return _mm_shuffle_epi8(mValue, _mm_set_epi32(int(0xffffff0f), int(0xffffff0e), int(0xffffff0d), int(0xffffff0c)));
-#elif defined(JPH_USE_VSX)
-	const __vector unsigned char zero = vec_splats((unsigned char)0);
-	return (Type)__builtin_shufflevector((__vector unsigned char)mValue, zero, 12, 16, 16, 16, 13, 16, 16, 16, 14, 16, 16, 16, 15, 16, 16, 16);
 #elif defined(JPH_USE_NEON)
 	uint8x16_t idx = JPH_NEON_UINT8x16(0x0c, 0x7f, 0x7f, 0x7f, 0x0d, 0x7f, 0x7f, 0x7f, 0x0e, 0x7f, 0x7f, 0x7f, 0x0f, 0x7f, 0x7f, 0x7f);
 	return vreinterpretq_u32_s8(vqtbl1q_s8(vreinterpretq_s8_u32(mValue), idx));
@@ -967,6 +964,9 @@ UVec4 UVec4::Expand4Byte12() const
 	UVec4 res;
 	__riscv_vse32_v_u32m1(res.mU32, zext, 4);
 	return res;
+#elif defined(JPH_USE_VSX)
+	const __vector unsigned char zero = vec_splats((unsigned char)0);
+	return (Type)__builtin_shufflevector((__vector unsigned char)mValue, zero, 12, 16, 16, 16, 13, 16, 16, 16, 14, 16, 16, 16, 15, 16, 16, 16);
 #else
 	UVec4 result;
 	for (int i = 0; i < 4; i++)
@@ -977,7 +977,7 @@ UVec4 UVec4::Expand4Byte12() const
 
 UVec4 UVec4::ShiftComponents4Minus(int inCount) const
 {
-#if defined(JPH_USE_SSE4_1) || defined(JPH_USE_VSX) || defined(JPH_USE_NEON)
+#if defined(JPH_USE_SSE4_1) || defined(JPH_USE_NEON) || defined(JPH_USE_VSX)
 	alignas(UVec4) static constexpr uint32 sFourMinusXShuffle[5][4] =
 	{
 		{ 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff },
@@ -990,10 +990,6 @@ UVec4 UVec4::ShiftComponents4Minus(int inCount) const
 
 #if defined(JPH_USE_SSE4_1)
 	return _mm_shuffle_epi8(mValue, *reinterpret_cast<const UVec4::Type *>(sFourMinusXShuffle[inCount]));
-#elif defined(JPH_USE_VSX)
-	// vec_perm only looks at the lowest 5 bits of an index so 0xff selects the last byte of the 2nd (zero) vector
-	__vector unsigned char idx = (__vector unsigned char)vec_ld(0, sFourMinusXShuffle[inCount]);
-	return (Type)vec_perm((__vector unsigned char)mValue, vec_splats((unsigned char)0), idx);
 #elif defined(JPH_USE_NEON)
 	uint8x16_t idx = vreinterpretq_u8_u32(*reinterpret_cast<const UVec4::Type *>(sFourMinusXShuffle[inCount]));
 	return vreinterpretq_u32_s8(vqtbl1q_s8(vreinterpretq_s8_u32(mValue), idx));
@@ -1004,6 +1000,10 @@ UVec4 UVec4::ShiftComponents4Minus(int inCount) const
 	UVec4 res = sZero();
 	__riscv_vse32_v_u32m1(res.mU32, v, inCount);
 	return res;
+#elif defined(JPH_USE_VSX)
+	// vec_perm only looks at the lowest 5 bits of an index so 0xff selects the last byte of the 2nd (zero) vector
+	__vector unsigned char idx = (__vector unsigned char)vec_ld(0, sFourMinusXShuffle[inCount]);
+	return (Type)vec_perm((__vector unsigned char)mValue, vec_splats((unsigned char)0), idx);
 #else
 	UVec4 result = UVec4::sZero();
 	for (int i = 0; i < inCount; i++)

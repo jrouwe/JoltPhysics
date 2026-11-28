@@ -18,10 +18,10 @@ public:
 	// Underlying vector type
 #if defined(JPH_USE_SSE)
 	using Type = __m128;
-#elif defined(JPH_USE_VSX)
-	using Type = __vector float;
 #elif defined(JPH_USE_NEON)
 	using Type = float32x4_t;
+#elif defined(JPH_USE_VSX)
+	using Type = __vector float;
 #else
 	using Type = struct { float mData[4]; };
 #endif
@@ -112,16 +112,16 @@ public:
 	JPH_INLINE float			GetY() const									{ return mF32[1]; }
 	JPH_INLINE float			GetZ() const									{ return mF32[2]; }
 	JPH_INLINE float			GetW() const									{ return mF32[3]; }
-#elif defined(JPH_USE_VSX)
-	JPH_INLINE float			GetX() const									{ return vec_extract(mValue, 0); }
-	JPH_INLINE float			GetY() const									{ return vec_extract(mValue, 1); }
-	JPH_INLINE float			GetZ() const									{ return vec_extract(mValue, 2); }
-	JPH_INLINE float			GetW() const									{ return vec_extract(mValue, 3); }
 #elif defined(JPH_USE_NEON)
 	JPH_INLINE float			GetX() const									{ return vgetq_lane_f32(mValue, 0); }
 	JPH_INLINE float			GetY() const									{ return vgetq_lane_f32(mValue, 1); }
 	JPH_INLINE float			GetZ() const									{ return vgetq_lane_f32(mValue, 2); }
 	JPH_INLINE float			GetW() const									{ return vgetq_lane_f32(mValue, 3); }
+#elif defined(JPH_USE_VSX)
+	JPH_INLINE float			GetX() const									{ return vec_extract(mValue, 0); }
+	JPH_INLINE float			GetY() const									{ return vec_extract(mValue, 1); }
+	JPH_INLINE float			GetZ() const									{ return vec_extract(mValue, 2); }
+	JPH_INLINE float			GetW() const									{ return vec_extract(mValue, 3); }
 #else
 	JPH_INLINE float			GetX() const									{ return mF32[0]; }
 	JPH_INLINE float			GetY() const									{ return mF32[1]; }
