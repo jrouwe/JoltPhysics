@@ -17,13 +17,16 @@ class JPH_EXPORT TempAllocator : public NonCopyable
 public:
 	JPH_OVERRIDE_NEW_DELETE
 
-	/// If this allocator needs to fall back to aligned allocations because JPH_RVECTOR_ALIGNMENT is bigger than the platform default
-	static constexpr bool			needs_aligned_allocate = JPH_RVECTOR_ALIGNMENT > JPH_DEFAULT_ALLOCATE_ALIGNMENT;
+	/// Alignment of the allocations made by this allocator
+	static constexpr uint			alignment_size = max(JPH_VECTOR_ALIGNMENT, JPH_RVECTOR_ALIGNMENT);
+
+	/// If this allocator needs to fall back to aligned allocations because alignment_size is bigger than the platform default
+	static constexpr bool			needs_aligned_allocate = alignment_size > JPH_DEFAULT_ALLOCATE_ALIGNMENT;
 
 	/// Destructor
 	virtual							~TempAllocator() = default;
 
-	/// Allocates inSize bytes of memory, returned memory address must be JPH_RVECTOR_ALIGNMENT byte aligned
+	/// Allocates inSize bytes of memory, returned memory address must be alignment_size byte aligned
 	virtual void *					Allocate(uint inSize) = 0;
 
 	/// Frees inSize bytes of memory located at inAddress
@@ -40,7 +43,7 @@ public:
 	explicit						TempAllocatorImpl(size_t inSize) : mSize(inSize)
 	{
 		if constexpr (needs_aligned_allocate)
-			mBase = static_cast<uint8 *>(AlignedAllocate(inSize, JPH_RVECTOR_ALIGNMENT));
+			mBase = static_cast<uint8 *>(AlignedAllocate(inSize, alignment_size));
 		else
 			mBase = static_cast<uint8 *>(JPH::Allocate(inSize));
 	}
@@ -64,7 +67,7 @@ public:
 		}
 		else
 		{
-			size_t new_top = mTop + AlignUp(inSize, JPH_RVECTOR_ALIGNMENT);
+			size_t new_top = mTop + AlignUp(inSize, alignment_size);
 			if (new_top > mSize)
 			{
 				Trace("TempAllocator: Out of memory trying to allocate %u bytes", inSize);
@@ -85,7 +88,7 @@ public:
 		}
 		else
 		{
-			mTop -= AlignUp(inSize, JPH_RVECTOR_ALIGNMENT);
+			mTop -= AlignUp(inSize, alignment_size);
 			if (mBase + mTop != inAddress)
 			{
 				Trace("TempAllocator: Freeing in the wrong order");
@@ -115,7 +118,7 @@ public:
 	/// Check if an allocation of inSize can be made in this fixed buffer allocator
 	bool							CanAllocate(uint inSize) const
 	{
-		return mTop + AlignUp(inSize, JPH_RVECTOR_ALIGNMENT) <= mSize;
+		return mTop + AlignUp(inSize, alignment_size) <= mSize;
 	}
 
 	/// Check if memory block at inAddress is owned by this allocator
@@ -143,7 +146,7 @@ public:
 		if (inSize > 0)
 		{
 			if constexpr (needs_aligned_allocate)
-				return AlignedAllocate(inSize, JPH_RVECTOR_ALIGNMENT);
+				return AlignedAllocate(inSize, alignment_size);
 			else
 				return JPH::Allocate(inSize);
 		}
