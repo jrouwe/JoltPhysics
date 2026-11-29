@@ -29,6 +29,7 @@ There are a number of user configurable C++ defines that turn on/off certain fea
 		<li>JPH_DEFAULT_ALLOCATE_ALIGNMENT - Indicates the default alignment of a memory allocation on this platform. Defaults to __STDCPP_DEFAULT_NEW_ALIGNMENT__.</li>
 		<li>JPH_DISABLE_CUSTOM_ALLOCATOR - Disables the ability to override the memory allocator.</li>
 		<li>JPH_DISABLE_TEMP_ALLOCATOR - Disables the temporary memory allocator, used mainly to allow ASAN to do its job.</li>
+		<li>JPH_DISABLE_VSX - Disables the use of VSX on PowerPC and falls back to the scalar code (CMake option: USE_VSX).</li>
 		<li>JPH_DOUBLE_PRECISION - Compiles the library so that all positions are stored in doubles instead of floats. This makes larger worlds possible.</li>
 		<li>JPH_ENABLE_ASSERTS - Compiles the library so that it rises an assert in case of failures. The library ignores these failures otherwise.</li>
 		<li>JPH_ENABLE_DETERMINISM_LOG - Turn on a lot of extra logging to help debug determinism issues when JPH_CROSS_PLATFORM_DETERMINISTIC is turned on.</li>
@@ -60,7 +61,7 @@ There are a number of user configurable C++ defines that turn on/off certain fea
 		<li>JPH_USE_SSE4_1 - Enable SSE4.1 CPU instructions (default: on, x86/x64 only)</li>
 		<li>JPH_USE_SSE4_2 - Enable SSE4.2 CPU instructions (default: on, x86/x64 only)</li>
 		<li>JPH_USE_TZCNT - Enable the tzcnt CPU instruction (default: on, x86/x64 only)</li>
-		<li>JPH_USE_VSX - Enable VSX on PowerPC (default: on for 64-bit PowerPC Little Endian, compile with -mno-vsx to turn off)</li>
+		<li>JPH_USE_VSX - Enable VSX on PowerPC (default: on for 64-bit PowerPC Little Endian, define JPH_DISABLE_VSX to turn off)</li>
 	</ul>
 </details>
 

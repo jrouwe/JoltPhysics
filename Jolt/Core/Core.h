@@ -245,7 +245,7 @@
 	#endif
 	#define JPH_VECTOR_ALIGNMENT 16
 	#define JPH_DVECTOR_ALIGNMENT 8
-	#if defined(__VSX__) && defined(__POWER8_VECTOR__) && !defined(JPH_CPU_BIG_ENDIAN)
+	#if defined(__VSX__) && defined(__POWER8_VECTOR__) && !defined(JPH_CPU_BIG_ENDIAN) && !defined(JPH_DISABLE_VSX)
 		// VSX is only used on Little Endian (which implies POWER8 or newer)
 		#define JPH_USE_VSX
 		#if !defined(JPH_CROSS_PLATFORM_DETERMINISTIC) && !defined(JPH_USE_FMADD) // FMA is not compatible with cross platform determinism
