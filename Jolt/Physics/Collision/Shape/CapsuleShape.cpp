@@ -193,8 +193,9 @@ void CapsuleShape::GetSupportingFace(const SubShapeID &inSubShapeID, Vec3Arg inD
 	Vec3 scaled_half_height_of_cylinder = Vec3(0, scale * mHalfHeightOfCylinder, 0);
 	float scaled_radius = scale * mRadius;
 
-	// Get support point for top and bottom sphere in the opposite of 'direction' (including convex radius)
-	Vec3 support = (scaled_radius / len) * direction;
+	// Get support point for top and bottom sphere in the opposite of inDirection (including convex radius)
+	float direction_len = inDirection.Length();
+	Vec3 support = (scaled_radius / direction_len) * inDirection;
 	Vec3 support_top = scaled_half_height_of_cylinder - support;
 	Vec3 support_bottom = -scaled_half_height_of_cylinder - support;
 
@@ -205,7 +206,7 @@ void CapsuleShape::GetSupportingFace(const SubShapeID &inSubShapeID, Vec3Arg inD
 	float proj_bottom = support_bottom.Dot(inDirection);
 
 	// If projection is roughly equal then return line, otherwise we return nothing as there's only 1 point
-	if (abs(proj_top - proj_bottom) < cCapsuleProjectionSlop * inDirection.Length())
+	if (abs(proj_top - proj_bottom) < cCapsuleProjectionSlop * direction_len)
 	{
 		outVertices.push_back(inCenterOfMassTransform * support_top);
 		outVertices.push_back(inCenterOfMassTransform * support_bottom);
