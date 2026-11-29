@@ -66,6 +66,7 @@ public:
 	using JPH_int = int;
 	using JPH_int3 = HLSLToCPP::int3;
 	using JPH_int4 = HLSLToCPP::int4;
+	using JPH_atomic_int = int;
 	using JPH_Quat = HLSLToCPP::Quat;
 	using JPH_Plane = HLSLToCPP::Plane;
 	using JPH_Mat44 = HLSLToCPP::Mat44;

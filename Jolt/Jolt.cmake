@@ -480,7 +480,11 @@ if (ENABLE_OBJECT_STREAM)
 	)
 endif()
 
-if (JPH_USE_DX12 OR JPH_USE_VK OR JPH_USE_MTL OR JPH_USE_CPU_COMPUTE)
+if (NOT EMSCRIPTEN)
+	set(JPH_USE_WGPU OFF)
+endif()
+
+if (JPH_USE_DX12 OR JPH_USE_VK OR JPH_USE_MTL OR JPH_USE_WGPU OR JPH_USE_CPU_COMPUTE)
 	# Compute shaders
 	set(JOLT_PHYSICS_SHADERS
 		${JOLT_PHYSICS_ROOT}/Shaders/HairApplyDeltaTransform.hlsl
@@ -719,7 +723,55 @@ else()
 	set(JPH_USE_MTL OFF)
 endif()
 
+# WebGPU support
+if (JPH_USE_WGPU)
+	# WebGPU source files
+	set(JOLT_PHYSICS_SRC_FILES
+		${JOLT_PHYSICS_SRC_FILES}
+		${JOLT_PHYSICS_ROOT}/Compute/WGPU/ComputeBufferWGPU.cpp
+		${JOLT_PHYSICS_ROOT}/Compute/WGPU/ComputeBufferWGPU.h
+		${JOLT_PHYSICS_ROOT}/Compute/WGPU/ComputeQueueWGPU.cpp
+		${JOLT_PHYSICS_ROOT}/Compute/WGPU/ComputeQueueWGPU.h
+		${JOLT_PHYSICS_ROOT}/Compute/WGPU/ComputeShaderWGPU.cpp
+		${JOLT_PHYSICS_ROOT}/Compute/WGPU/ComputeShaderWGPU.h
+		${JOLT_PHYSICS_ROOT}/Compute/WGPU/ComputeSystemWGPU.cpp
+		${JOLT_PHYSICS_ROOT}/Compute/WGPU/ComputeSystemWGPU.h
+		${JOLT_PHYSICS_ROOT}/Compute/WGPU/ComputeSystemWGPUImpl.cpp
+		${JOLT_PHYSICS_ROOT}/Compute/WGPU/ComputeSystemWGPUImpl.h
+		${JOLT_PHYSICS_ROOT}/Compute/WGPU/IncludeWGPU.h
+	)
+
+	# Slang is used to compile the HLSL shaders to WGSL, it is part of the Vulkan SDK
+	find_program(SLANGC_COMPILER NAMES slangc HINTS "$ENV{VULKAN_SDK}/bin" "$ENV{VULKAN_SDK}/Bin")
+	if (NOT SLANGC_COMPILER)
+		MESSAGE("Application 'slangc' not found. Can't compile compute shaders. Some functionality will be unavailable. You can install it by e.g. installing the Vulkan SDK.")
+	else()
+		# Compile WGSL shaders (output to the build folder)
+		# Note: Warning 30081 (implicit conversion from uint to bool is not recommended) is disabled as this is valid HLSL
+		file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/Jolt/Shaders")
+		foreach(SHADER ${JOLT_PHYSICS_SHADERS})
+			cmake_path(GET SHADER STEM SHADER_STEM) # Filename without extension
+			set(WGSL_SHADER "${CMAKE_CURRENT_BINARY_DIR}/Jolt/Shaders/${SHADER_STEM}.wgsl")
+			add_custom_command(OUTPUT ${WGSL_SHADER}
+				COMMAND ${SLANGC_COMPILER} ${SHADER} -entry main -stage compute -target wgsl -no-mangle -DJPH_SHADER_WGSL -warnings-as-errors all -warnings-disable 30081 -o ${WGSL_SHADER}
+				DEPENDS ${SHADER} ${JOLT_PHYSICS_SHADER_HEADERS} # Currently don't have a way to detect header dependencies, so making dependent on all
+				COMMENT "Compiling WGSL ${SHADER}")
+			list(APPEND JOLT_PHYSICS_WGSL_SHADERS ${WGSL_SHADER})
+		endforeach()
+
+		# Folder that contains the WGSL shaders
+		set(JOLT_PHYSICS_WGSL_SHADER_DIR "${CMAKE_CURRENT_BINARY_DIR}/Jolt/Shaders")
+
+		# Group intermediate files
+		source_group(Intermediate FILES ${JOLT_PHYSICS_WGSL_SHADERS})
+	endif()
+endif()
+
 # Vulkan support
+if (JPH_USE_VK AND EMSCRIPTEN)
+	set(JPH_USE_VK OFF)
+endif()
+
 if (JPH_USE_VK)
 	find_package(Vulkan)
 	if (Vulkan_FOUND AND (NOT Vulkan_GLSLC_EXECUTABLE OR NOT EXISTS "${Vulkan_GLSLC_EXECUTABLE}"))
@@ -797,7 +849,7 @@ if (JPH_BUILD_SHARED_LIBS)
 else()
 	set(JPH_LIB_TYPE STATIC)
 endif()
-add_library(Jolt ${JPH_LIB_TYPE} ${JOLT_PHYSICS_SRC_FILES} ${JOLT_PHYSICS_SHADERS} ${JOLT_PHYSICS_SHADER_HEADERS} ${JOLT_PHYSICS_DXIL_SHADERS} ${JOLT_PHYSICS_SPV_SHADERS} ${JOLT_PHYSICS_METAL_LIB})
+add_library(Jolt ${JPH_LIB_TYPE} ${JOLT_PHYSICS_SRC_FILES} ${JOLT_PHYSICS_SHADERS} ${JOLT_PHYSICS_SHADER_HEADERS} ${JOLT_PHYSICS_DXIL_SHADERS} ${JOLT_PHYSICS_SPV_SHADERS} ${JOLT_PHYSICS_METAL_LIB} ${JOLT_PHYSICS_WGSL_SHADERS})
 add_library(Jolt::Jolt ALIAS Jolt)
 
 if (JPH_BUILD_SHARED_LIBS)
@@ -915,6 +967,14 @@ if (JPH_USE_MTL)
 	target_link_libraries(Jolt LINK_PUBLIC "-framework Foundation -framework Metal -framework MetalKit")
 endif()
 
+# Compile against WebGPU (using the WebGPU implementation of Dawn that is shipped as a port with emscripten)
+if (JPH_USE_WGPU)
+	target_compile_definitions(Jolt PUBLIC JPH_USE_WGPU)
+
+	target_compile_options(Jolt PUBLIC --use-port=emdawnwebgpu)
+	target_link_options(Jolt PUBLIC --use-port=emdawnwebgpu)
+endif()
+
 # Compile CPU compute support
 if (JPH_USE_CPU_COMPUTE)
 	target_compile_definitions(Jolt PUBLIC JPH_USE_CPU_COMPUTE)
@@ -1002,6 +1062,10 @@ else()
 		if (JPH_USE_WASM64)
 			target_compile_options(Jolt PUBLIC -m64)
 			target_link_options(Jolt PUBLIC -m64)
+		endif()
+		if (JPH_USE_WASM_THREADS)
+			target_compile_options(Jolt PUBLIC -pthread)
+			target_link_options(Jolt PUBLIC -pthread)
 		endif()
 	elseif ("${CMAKE_SYSTEM_PROCESSOR}" STREQUAL "x86_64" OR "${CMAKE_SYSTEM_PROCESSOR}" STREQUAL "AMD64" OR "${CMAKE_SYSTEM_PROCESSOR}" STREQUAL "x86" OR "${CMAKE_SYSTEM_PROCESSOR}" STREQUAL "i386")
 		# x86 and x86_64

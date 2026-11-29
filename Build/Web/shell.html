@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Jolt Physics</title>
+	<style>
+		html, body {
+			margin: 0;
+			padding: 0;
+			width: 100%;
+			height: 100%;
+			overflow: hidden;
+			background: #191970;
+		}
+
+		#canvas {
+			display: block;
+			width: 100%;
+			height: 100%;
+			outline: none;
+		}
+
+		#status {
+			position: absolute;
+			top: 50%;
+			left: 0;
+			right: 0;
+			transform: translateY(-50%);
+			text-align: center;
+			color: white;
+			font-family: sans-serif;
+			font-size: 20px;
+			white-space: pre-line;
+			pointer-events: none;
+		}
+	</style>
+</head>
+<body>
+	<canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
+	<div id="status">Loading...</div>
+	<script>
+		var statusElement = document.getElementById('status');
+
+		function setStatus(text) {
+			statusElement.textContent = text;
+			statusElement.style.display = text ? 'block' : 'none';
+		}
+
+		// URL parameters are passed as command line arguments, e.g. Samples.html?BoxShapeTest&-uiscale=2
+		var args = location.search.length > 1? decodeURIComponent(location.search.substring(1)).split('&').filter(a => a.length > 0) : [];
+
+		// Scale the UI by the device pixel ratio so that it has the same size as on a regular screen
+		if (!args.some(a => a.startsWith('-uiscale=')))
+			args.push('-uiscale=' + window.devicePixelRatio);
+
+		var Module = {
+			arguments: args,
+			canvas: document.getElementById('canvas'),
+			setStatus: setStatus,
+			onAbort: function(what) { setStatus('Aborted: ' + what + '\nSee the browser console for details.'); },
+			onExit: function(code) { setStatus(code != 0? 'Exited with code ' + code + '\nSee the browser console for details.' : 'Exited'); }
+		};
+
+		if (!navigator.gpu)
+			setStatus('This browser does not support WebGPU.');
+		else if (typeof WebAssembly.Suspending !== 'function')
+			setStatus('This browser does not support WebAssembly JavaScript Promise Integration (JSPI).');
+
+		document.getElementById('canvas').focus();
+	</script>
+	{{{ SCRIPT }}}
+</body>
+</html>
