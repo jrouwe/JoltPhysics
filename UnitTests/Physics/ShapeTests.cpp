@@ -1234,7 +1234,7 @@ TEST_SUITE("ShapeTests")
 					float face_max = -FLT_MAX;
 					for (Vec3 v : face)
 						face_max = max(face_max, -v.Dot(direction));
-					CHECK_APPROX_EQUAL(face_max, capsule_max, 0.1f * cCapsuleProjectionSlop);
+					CHECK_APPROX_EQUAL(face_max, capsule_max, 1.0e-5f);
 				}
 			}
 		}
@@ -1270,14 +1270,14 @@ TEST_SUITE("ShapeTests")
 		if (index >= 0)
 		{
 			const ContactManifold &manifold = listener.GetEntry(size_t(index)).mManifold;
-			CHECK_APPROX_EQUAL(manifold.mWorldSpaceNormal, Vec3::sAxisY(), 1.0e-3f); // Normal should move body 2 (the capsule) out of collision
-			CHECK_APPROX_EQUAL(manifold.mPenetrationDepth, cPenetration, 1.0e-3f);
+			CHECK_APPROX_EQUAL(manifold.mWorldSpaceNormal, Vec3::sAxisY(), 1.0e-5f); // Normal should move body 2 (the capsule) out of collision
+			CHECK_APPROX_EQUAL(manifold.mPenetrationDepth, cPenetration, 1.0e-5f);
 
 			// The deepest contact point should be as deep as the penetration depth
 			float max_penetration = -FLT_MAX;
 			for (ContactPoints::size_type i = 0; i < manifold.mRelativeContactPointsOn1.size(); ++i)
 				max_penetration = max(max_penetration, (manifold.mRelativeContactPointsOn1[i] - manifold.mRelativeContactPointsOn2[i]).Dot(manifold.mWorldSpaceNormal));
-			CHECK_APPROX_EQUAL(max_penetration, cPenetration, 1.0e-3f);
+			CHECK_APPROX_EQUAL(max_penetration, cPenetration, 1.0e-5f);
 		}
 
 		// Simulate and test that the penetration is resolved until the penetration slop
