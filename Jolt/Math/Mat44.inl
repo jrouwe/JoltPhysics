@@ -285,6 +285,16 @@ Mat44 Mat44::operator * (Mat44Arg inM) const
 		t = __riscv_vfadd_vv_f32m1(t, mul3, 4);
 		__riscv_vse32_v_f32m1(result.mCol[i].mF32, t, 4);
 	}
+#elif defined(JPH_USE_VSX)
+	for (int i = 0; i < 4; ++i)
+	{
+		Type c = inM.mCol[i].mValue;
+		Type t = vec_mul(mCol[0].mValue, vec_splat(c, 0));
+		t = vec_add(t, vec_mul(mCol[1].mValue, vec_splat(c, 1)));
+		t = vec_add(t, vec_mul(mCol[2].mValue, vec_splat(c, 2)));
+		t = vec_add(t, vec_mul(mCol[3].mValue, vec_splat(c, 3)));
+		result.mCol[i].mValue = t;
+	}
 #else
 	for (int i = 0; i < 4; ++i)
 		result.mCol[i] = mCol[0] * inM.mCol[i].mF32[0] + mCol[1] * inM.mCol[i].mF32[1] + mCol[2] * inM.mCol[i].mF32[2] + mCol[3] * inM.mCol[i].mF32[3];
@@ -327,6 +337,12 @@ Vec3 Mat44::operator * (Vec3Arg inV) const
 	Type v;
 	__riscv_vse32_v_f32m1(v.mData, t, 4);
 	return Vec3::sFixW(v);
+#elif defined(JPH_USE_VSX)
+	Type t = vec_mul(mCol[0].mValue, vec_splat(inV.mValue, 0));
+	t = vec_add(t, vec_mul(mCol[1].mValue, vec_splat(inV.mValue, 1)));
+	t = vec_add(t, vec_mul(mCol[2].mValue, vec_splat(inV.mValue, 2)));
+	t = vec_add(t, mCol[3].mValue); // Don't combine this with the first mul into a fused multiply add, causes precision issues
+	return Vec3::sFixW(t);
 #else
 	return Vec3(
 		mCol[0].mF32[0] * inV.mF32[0] + mCol[1].mF32[0] * inV.mF32[1] + mCol[2].mF32[0] * inV.mF32[2] + mCol[3].mF32[0],
@@ -372,6 +388,12 @@ Vec4 Mat44::operator * (Vec4Arg inV) const
 	Vec4 v;
 	__riscv_vse32_v_f32m1(v.mF32, t, 4);
 	return v;
+#elif defined(JPH_USE_VSX)
+	Type t = vec_mul(mCol[0].mValue, vec_splat(inV.mValue, 0));
+	t = vec_add(t, vec_mul(mCol[1].mValue, vec_splat(inV.mValue, 1)));
+	t = vec_add(t, vec_mul(mCol[2].mValue, vec_splat(inV.mValue, 2)));
+	t = vec_add(t, vec_mul(mCol[3].mValue, vec_splat(inV.mValue, 3)));
+	return t;
 #else
 	return Vec4(
 		mCol[0].mF32[0] * inV.mF32[0] + mCol[1].mF32[0] * inV.mF32[1] + mCol[2].mF32[0] * inV.mF32[2] + mCol[3].mF32[0] * inV.mF32[3],
@@ -412,6 +434,11 @@ Vec3 Mat44::Multiply3x3(Vec3Arg inV) const
 	Type v;
 	__riscv_vse32_v_f32m1(v.mData, t, 4);
 	return Vec3::sFixW(v);
+#elif defined(JPH_USE_VSX)
+	Type t = vec_mul(mCol[0].mValue, vec_splat(inV.mValue, 0));
+	t = vec_add(t, vec_mul(mCol[1].mValue, vec_splat(inV.mValue, 1)));
+	t = vec_add(t, vec_mul(mCol[2].mValue, vec_splat(inV.mValue, 2)));
+	return Vec3::sFixW(t);
 #else
 	return Vec3(
 		mCol[0].mF32[0] * inV.mF32[0] + mCol[1].mF32[0] * inV.mF32[1] + mCol[2].mF32[0] * inV.mF32[2],
@@ -469,6 +496,15 @@ Mat44 Mat44::Multiply3x3(Mat44Arg inM) const
 		t = __riscv_vfadd_vv_f32m1(t, mul1, 4);
 		t = __riscv_vfadd_vv_f32m1(t, mul2, 4);
 		__riscv_vse32_v_f32m1(result.mCol[i].mF32, t, 4);
+	}
+#elif defined(JPH_USE_VSX)
+	for (int i = 0; i < 3; ++i)
+	{
+		Type c = inM.mCol[i].mValue;
+		Type t = vec_mul(mCol[0].mValue, vec_splat(c, 0));
+		t = vec_add(t, vec_mul(mCol[1].mValue, vec_splat(c, 1)));
+		t = vec_add(t, vec_mul(mCol[2].mValue, vec_splat(c, 2)));
+		result.mCol[i].mValue = t;
 	}
 #else
 	for (int i = 0; i < 3; ++i)
@@ -600,6 +636,18 @@ Mat44 Mat44::Transposed() const
 	__riscv_vse32_v_f32m1(result.mCol[2].mF32, row2, 4);
 	__riscv_vse32_v_f32m1(result.mCol[3].mF32, row3, 4);
 	return result;
+#elif defined(JPH_USE_VSX)
+	Type tmp1 = vec_mergeh(mCol[0].mValue, mCol[2].mValue);
+	Type tmp2 = vec_mergel(mCol[0].mValue, mCol[2].mValue);
+	Type tmp3 = vec_mergeh(mCol[1].mValue, mCol[3].mValue);
+	Type tmp4 = vec_mergel(mCol[1].mValue, mCol[3].mValue);
+
+	Mat44 result;
+	result.mCol[0].mValue = vec_mergeh(tmp1, tmp3);
+	result.mCol[1].mValue = vec_mergel(tmp1, tmp3);
+	result.mCol[2].mValue = vec_mergeh(tmp2, tmp4);
+	result.mCol[3].mValue = vec_mergel(tmp2, tmp4);
+	return result;
 #else
 	Mat44 result;
 	for (int c = 0; c < 4; ++c)
@@ -648,6 +696,17 @@ Mat44 Mat44::Transposed3x3() const
 	__riscv_vse32_v_f32m1(result.mCol[3].mF32, rvv_end_col, 4);
 	__riscv_vsse32_v_f32m1(&result.mCol[0].mF32[3], sizeof(Vec4), rvv_end_row, 3);
 	return result;
+#elif defined(JPH_USE_VSX)
+	Type zero = vec_splats(0.0f);
+	Type tmp1 = vec_mergeh(mCol[0].mValue, mCol[2].mValue);
+	Type tmp2 = vec_mergel(mCol[0].mValue, mCol[2].mValue);
+	Type tmp3 = vec_mergeh(mCol[1].mValue, zero);
+	Type tmp4 = vec_mergel(mCol[1].mValue, zero);
+
+	Mat44 result;
+	result.mCol[0].mValue = vec_mergeh(tmp1, tmp3);
+	result.mCol[1].mValue = vec_mergel(tmp1, tmp3);
+	result.mCol[2].mValue = vec_mergeh(tmp2, tmp4);
 #else
 	Mat44 result;
 	for (int c = 0; c < 3; ++c)
@@ -905,6 +964,80 @@ Mat44 Mat44::Inversed() const
 	__riscv_vse32_v_f32m1(result.mCol[2].mF32, minor2, 4);
 	__riscv_vse32_v_f32m1(result.mCol[3].mF32, minor3, 4);
 	return result;
+#elif defined(JPH_USE_VSX)
+	// Adapted from the SSE version, see the comments there
+	Type tmp1 = __builtin_shufflevector(mCol[0].mValue, mCol[1].mValue, 0, 1, 4, 5);
+	Type row1 = __builtin_shufflevector(mCol[2].mValue, mCol[3].mValue, 0, 1, 4, 5);
+	Type row0 = __builtin_shufflevector(tmp1, row1, 0, 2, 4, 6);
+	row1 = __builtin_shufflevector(row1, tmp1, 1, 3, 5, 7);
+	tmp1 = __builtin_shufflevector(mCol[0].mValue, mCol[1].mValue, 2, 3, 6, 7);
+	Type row3 = __builtin_shufflevector(mCol[2].mValue, mCol[3].mValue, 2, 3, 6, 7);
+	Type row2 = __builtin_shufflevector(tmp1, row3, 0, 2, 4, 6);
+	row3 = __builtin_shufflevector(row3, tmp1, 1, 3, 5, 7);
+
+	tmp1 = vec_mul(row2, row3);
+	tmp1 = __builtin_shufflevector(tmp1, tmp1, 1, 0, 3, 2);
+	Type minor0 = vec_mul(row1, tmp1);
+	Type minor1 = vec_mul(row0, tmp1);
+	tmp1 = __builtin_shufflevector(tmp1, tmp1, 2, 3, 0, 1);
+	minor0 = vec_sub(vec_mul(row1, tmp1), minor0);
+	minor1 = vec_sub(vec_mul(row0, tmp1), minor1);
+	minor1 = __builtin_shufflevector(minor1, minor1, 2, 3, 0, 1);
+
+	tmp1 = vec_mul(row1, row2);
+	tmp1 = __builtin_shufflevector(tmp1, tmp1, 1, 0, 3, 2);
+	minor0 = vec_add(vec_mul(row3, tmp1), minor0);
+	Type minor3 = vec_mul(row0, tmp1);
+	tmp1 = __builtin_shufflevector(tmp1, tmp1, 2, 3, 0, 1);
+	minor0 = vec_sub(minor0, vec_mul(row3, tmp1));
+	minor3 = vec_sub(vec_mul(row0, tmp1), minor3);
+	minor3 = __builtin_shufflevector(minor3, minor3, 2, 3, 0, 1);
+
+	tmp1 = __builtin_shufflevector(row1, row1, 2, 3, 0, 1);
+	tmp1 = vec_mul(tmp1, row3);
+	tmp1 = __builtin_shufflevector(tmp1, tmp1, 1, 0, 3, 2);
+	row2 = __builtin_shufflevector(row2, row2, 2, 3, 0, 1);
+	minor0 = vec_add(vec_mul(row2, tmp1), minor0);
+	Type minor2 = vec_mul(row0, tmp1);
+	tmp1 = __builtin_shufflevector(tmp1, tmp1, 2, 3, 0, 1);
+	minor0 = vec_sub(minor0, vec_mul(row2, tmp1));
+	minor2 = vec_sub(vec_mul(row0, tmp1), minor2);
+	minor2 = __builtin_shufflevector(minor2, minor2, 2, 3, 0, 1);
+
+	tmp1 = vec_mul(row0, row1);
+	tmp1 = __builtin_shufflevector(tmp1, tmp1, 1, 0, 3, 2);
+	minor2 = vec_add(vec_mul(row3, tmp1), minor2);
+	minor3 = vec_sub(vec_mul(row2, tmp1), minor3);
+	tmp1 = __builtin_shufflevector(tmp1, tmp1, 2, 3, 0, 1);
+	minor2 = vec_sub(vec_mul(row3, tmp1), minor2);
+	minor3 = vec_sub(minor3, vec_mul(row2, tmp1));
+
+	tmp1 = vec_mul(row0, row3);
+	tmp1 = __builtin_shufflevector(tmp1, tmp1, 1, 0, 3, 2);
+	minor1 = vec_sub(minor1, vec_mul(row2, tmp1));
+	minor2 = vec_add(vec_mul(row1, tmp1), minor2);
+	tmp1 = __builtin_shufflevector(tmp1, tmp1, 2, 3, 0, 1);
+	minor1 = vec_add(vec_mul(row2, tmp1), minor1);
+	minor2 = vec_sub(minor2, vec_mul(row1, tmp1));
+
+	tmp1 = vec_mul(row0, row2);
+	tmp1 = __builtin_shufflevector(tmp1, tmp1, 1, 0, 3, 2);
+	minor1 = vec_add(vec_mul(row3, tmp1), minor1);
+	minor3 = vec_sub(minor3, vec_mul(row1, tmp1));
+	tmp1 = __builtin_shufflevector(tmp1, tmp1, 2, 3, 0, 1);
+	minor1 = vec_sub(minor1, vec_mul(row3, tmp1));
+	minor3 = vec_add(vec_mul(row1, tmp1), minor3);
+
+	Type det = vec_mul(row0, minor0);
+	det = vec_splats(Vec4(det).ReduceSum());
+	det = vec_div(vec_splats(1.0f), det);
+
+	Mat44 result;
+	result.mCol[0].mValue = vec_mul(det, minor0);
+	result.mCol[1].mValue = vec_mul(det, minor1);
+	result.mCol[2].mValue = vec_mul(det, minor2);
+	result.mCol[3].mValue = vec_mul(det, minor3);
+	return result;
 #else
 	float m00 = JPH_EL(0, 0), m10 = JPH_EL(1, 0), m20 = JPH_EL(2, 0), m30 = JPH_EL(3, 0);
 	float m01 = JPH_EL(0, 1), m11 = JPH_EL(1, 1), m21 = JPH_EL(2, 1), m31 = JPH_EL(3, 1);
@@ -1104,6 +1237,12 @@ Mat44 Mat44::GetRotationSafe() const
 	__riscv_vse32_v_f32m1(result.mCol[3].mF32, rvv_end_col, 4);
 	__riscv_vsse32_v_f32m1(&result.mCol[0].mF32[3], sizeof(Vec4), rvv_end_row, 3);
 	return result;
+#elif defined(JPH_USE_VSX)
+	const Type mask = (Type)UVec4::Type { 0xffffffffu, 0xffffffffu, 0xffffffffu, 0 };
+	return Mat44(vec_and(mCol[0].mValue, mask),
+				 vec_and(mCol[1].mValue, mask),
+				 vec_and(mCol[2].mValue, mask),
+				 Vec4(0, 0, 0, 1));
 #else
 	return Mat44(Vec4(mCol[0].mF32[0], mCol[0].mF32[1], mCol[0].mF32[2], 0),
 				 Vec4(mCol[1].mF32[0], mCol[1].mF32[1], mCol[1].mF32[2], 0),
