@@ -234,7 +234,7 @@ To implement your custom memory allocator override Allocate, Free, Reallocate, A
 		<li>Run: <code>./cmake_linux_emscripten.sh Release -DUSE_WASM_THREADS=ON -DUSE_WASM_SIMD=ON</code> (leave out <code>-DUSE_WASM_THREADS=ON</code> to run single threaded)</li>
 		<li>Go to the <code>WASM_Release</code> folder</li>
 		<li>Run: <code>make -j$(nproc) Samples</code></li>
-		<li>Run: <code>emrun --no_browser --port 8080 .</code> (any web server works, but multithreading requires the page to be served with the headers <code>Cross-Origin-Opener-Policy: same-origin</code> and <code>Cross-Origin-Embedder-Policy: require-corp</code>, which emrun does)</li>
+		<li>Run: <code>emrun --no_browser --port 8080 .</code> (any web server works, but multithreading requires the page to be served with the headers <code>Cross-Origin-Opener-Policy: same-origin</code> and <code>Cross-Origin-Embedder-Policy: require-corp</code>, which emrun does). When serving with Apache you can use the <code>Build/Web/.htaccess</code> file to enable this.</li>
 		<li>Open <code>http://localhost:8080/Samples.html</code> in a browser that supports WebGPU and WebAssembly JavaScript Promise Integration (JSPI), e.g. Chrome or Edge. Command line arguments can be passed as URL parameters separated by <code>&amp;</code>, e.g. <code>Samples.html?HairTest&amp;-uiscale=2</code>.</li>
 	</ul>
 </details>

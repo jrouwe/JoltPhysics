@@ -16,7 +16,7 @@ A multi core friendly rigid body physics and collision detection library. Suitab
 |:-|
 |*A YouTube video showing a ragdoll pile simulated with Jolt Physics.*|
 
-For more demos and [videos](https://www.youtube.com/watch?v=pwyCW0yNKMA&list=PLYXVwtOr1CBxbA50jVg2dKUQvHW_5OOom) go to the [Samples](Docs/Samples.md) section.
+For more demos and [videos](https://www.youtube.com/watch?v=pwyCW0yNKMA&list=PLYXVwtOr1CBxbA50jVg2dKUQvHW_5OOom) go to the [Samples](Docs/Samples.md) section. You can run the [Samples in a browser](https://jrouwe.nl/jolt/samples/Samples.html?RigPileTest) too.
 
 ## Design considerations
 
