@@ -95,7 +95,17 @@ Vec3::Vec3(float inX, float inY, float inZ)
 	const vfloat32m1_t v = __riscv_vle32_v_f32m1(aggregated, 4);
 	__riscv_vse32_v_f32m1(mF32, v, 4);
 #elif defined(JPH_USE_VSX)
-	mValue = Type { inX, inY, inZ, inZ };
+	if (__builtin_constant_p(inX) && __builtin_constant_p(inY) && __builtin_constant_p(inZ))
+	{
+		// Constants are folded into a single load
+		mValue = Type { inX, inY, inZ, inZ };
+	}
+	else
+	{
+		// Convert in the vector domain, GCC moves the floats through the integer registers when initializing the vector directly
+		__vector double xz = { double(inX), double(inZ) }, yz = { double(inY), double(inZ) };
+		mValue = vec_mergee(vec_floate(xz), vec_floate(yz));
+	}
 #else
 	mF32[0] = inX;
 	mF32[1] = inY;

@@ -48,7 +48,17 @@ Vec4::Vec4(float inX, float inY, float inZ, float inW)
 	v = __riscv_vfslide1up_vf_f32m1(v, inX, 4);
 	__riscv_vse32_v_f32m1(mF32, v, 4);
 #elif defined(JPH_USE_VSX)
-	mValue = Type { inX, inY, inZ, inW };
+	if (__builtin_constant_p(inX) && __builtin_constant_p(inY) && __builtin_constant_p(inZ) && __builtin_constant_p(inW))
+	{
+		// Constants are folded into a single load
+		mValue = Type { inX, inY, inZ, inW };
+	}
+	else
+	{
+		// Convert in the vector domain, GCC moves the floats through the integer registers when initializing the vector directly
+		__vector double xz = { double(inX), double(inZ) }, yw = { double(inY), double(inW) };
+		mValue = vec_mergee(vec_floate(xz), vec_floate(yw));
+	}
 #else
 	mF32[0] = inX;
 	mF32[1] = inY;
