@@ -5,7 +5,6 @@
 #include <Samples.h>
 
 #include <Tests/SoftBody/SoftBodyCosseratRodConstraintTest.h>
-#include <Jolt/Physics/SoftBody/SoftBodyCreationSettings.h>
 #include <Jolt/Physics/SoftBody/SoftBodyMotionProperties.h>
 #include <Utils/SoftBodyCreator.h>
 #include <Layers.h>
@@ -48,8 +47,37 @@ void SoftBodyCosseratRodConstraintTest::Initialize()
 		helix_settings->CalculateRodProperties();
 		helix_settings->Optimize();
 
-		SoftBodyCreationSettings helix(helix_settings, RVec3(0, 10, 0), Quat::sIdentity(), Layers::MOVING);
+		SoftBodyCreationSettings helix(helix_settings, RVec3(-10, 10, 0), Quat::sIdentity(), Layers::MOVING);
 		mSoftBodies.push_back(mBodyInterface->CreateAndAddSoftBody(helix, EActivation::Activate));
+	}
+
+	// Create a line segment fixed on both ends and rotating in world space
+	{
+		Ref<SoftBodySharedSettings> rls_settings = new SoftBodySharedSettings;
+		for (int i = 0; i < cRLSNumVertices; ++i)
+		{
+			SoftBodySharedSettings::Vertex v;
+			v.mPosition = Float3(0, -float(i), 0);
+			v.mInvMass = i == 0 || i == cRLSNumVertices - 1? 0.0f : 1.0e-2f;
+			rls_settings->mVertices.push_back(v);
+
+			if (i > 0)
+				rls_settings->mRodStretchShearConstraints.push_back(SoftBodySharedSettings::RodStretchShear(i - 1, i, 1.0e-5f));
+
+			if (i > 1)
+				rls_settings->mRodBendTwistConstraints.push_back(SoftBodySharedSettings::RodBendTwist(i - 2, i - 1, 1.0e-5f));
+		}
+
+		rls_settings->CalculateRodProperties();
+		SoftBodySharedSettings::OptimizationResults results;
+		rls_settings->Optimize(results);
+		mRLSFirstRod = results.mRodStretchShearConstraintRemap[0];
+		mRLSLastRod = results.mRodStretchShearConstraintRemap[cRLSNumVertices - 2]; // 1 less rods than vertices
+
+		SoftBodyCreationSettings rls(rls_settings, RVec3(0, 10, 0), Quat::sIdentity(), Layers::MOVING);
+		rls.mUpdatePosition = false;
+		mRLSBodyID = mBodyInterface->CreateAndAddSoftBody(rls, EActivation::Activate);
+		mSoftBodies.push_back(mRLSBodyID);
 	}
 
 	// Create a tree with a static root
@@ -165,6 +193,8 @@ void SoftBodyCosseratRodConstraintTest::Initialize()
 
 void SoftBodyCosseratRodConstraintTest::PrePhysicsUpdate(const PreUpdateParams &inParams)
 {
+	mTime += inParams.mDeltaTime;
+
 	// Draw the soft body rods
 	for (BodyID id : mSoftBodies)
 	{
@@ -181,6 +211,28 @@ void SoftBodyCosseratRodConstraintTest::PrePhysicsUpdate(const PreUpdateParams &
 				RVec3 x1 = com * mp->GetVertex(r.mVertex[1]).mPosition;
 				mDebugRenderer->DrawLine(x0, x1, Color::sWhite);
 			}
+		}
+	}
+
+	// Update the end points of the rotating line segment
+	{
+		BodyLockWrite lock(mPhysicsSystem->GetBodyLockInterface(), mRLSBodyID);
+		if (lock.Succeeded())
+		{
+			Body &body = lock.GetBody();
+			SoftBodyMotionProperties *mp = static_cast<SoftBodyMotionProperties *>(body.GetMotionProperties());
+
+			const float angular_velocity = DegreesToRadians(30.0f);
+			Quat r = Quat::sRotation(Vec3::sAxisX(), angular_velocity * mTime);
+
+			// Rotate the end vertex
+			mp->GetVertex(cRLSNumVertices - 1).mPosition = r * Vec3(0, -float(cRLSNumVertices - 1), 0);
+
+			// The rods have an inverse inertia of 0 because one of their end points has an inf mass of 0, so we need to rotate the rods manually
+			mp->SetRodRotation(mRLSFirstRod, r * mp->GetSettings()->mRodStretchShearConstraints[mRLSFirstRod].mBishop);
+			mp->SetRodAngularVelocity(mRLSFirstRod, angular_velocity * Vec3::sAxisX());
+			mp->SetRodRotation(mRLSLastRod, r * mp->GetSettings()->mRodStretchShearConstraints[mRLSLastRod].mBishop);
+			mp->SetRodAngularVelocity(mRLSLastRod, angular_velocity * Vec3::sAxisX());
 		}
 	}
 }

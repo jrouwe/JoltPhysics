@@ -5,6 +5,7 @@
 #pragma once
 
 #include <Tests/Test.h>
+#include <Jolt/Physics/SoftBody/SoftBodyCreationSettings.h>
 
 class SoftBodyCosseratRodConstraintTest : public Test
 {
@@ -23,4 +24,11 @@ public:
 
 private:
 	BodyIDVector			mSoftBodies;
+	float					mTime = 0;
+
+	// Extra bookkeeping for the rotating line segment
+	static constexpr int	cRLSNumVertices = 10;
+	BodyID					mRLSBodyID;
+	uint					mRLSFirstRod;
+	uint					mRLSLastRod;
 };

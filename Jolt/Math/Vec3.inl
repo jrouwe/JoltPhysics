@@ -36,6 +36,8 @@ JPH_INLINE Vec3::Type Vec3::sFixW(Type inValue)
 		__riscv_vse32_v_f32m1(value.mData, v, 3);
 		value.mData[3] = value.mData[2];
 		return value;
+	#elif defined(JPH_USE_VSX)
+		return __builtin_shufflevector(inValue, inValue, 0, 1, 2, 2);
 	#else
 		Type value;
 		value.mData[0] = inValue.mData[0];
@@ -70,6 +72,8 @@ Vec3::Vec3(const Float3 &inV)
 	const vfloat32m1_t v = __riscv_vle32_v_f32m1(&inV.x, 3);
 	__riscv_vse32_v_f32m1(mF32, v, 3);
 	mF32[3] = inV.z;
+#elif defined(JPH_USE_VSX)
+	mValue = Type { inV.x, inV.y, inV.z, inV.z }; // Assure Z and W are the same
 #else
 	mF32[0] = inV.x;
 	mF32[1] = inV.y;
@@ -90,6 +94,8 @@ Vec3::Vec3(float inX, float inY, float inZ)
 	const float aggregated[4] = { inX, inY, inZ, inZ };
 	const vfloat32m1_t v = __riscv_vle32_v_f32m1(aggregated, 4);
 	__riscv_vse32_v_f32m1(mF32, v, 4);
+#elif defined(JPH_USE_VSX)
+	mValue = Type { inX, inY, inZ, inZ };
 #else
 	mF32[0] = inX;
 	mF32[1] = inY;
@@ -117,6 +123,8 @@ Vec3 Vec3::Swizzle() const
 	const vfloat32m1_t swizzled = __riscv_vrgather_vv_f32m1(data, index, 4);
 	__riscv_vse32_v_f32m1(v.mF32, swizzled, 4);
 	return v;
+#elif defined(JPH_USE_VSX)
+	return __builtin_shufflevector(mValue, mValue, SwizzleX, SwizzleY, SwizzleZ, SwizzleZ);
 #else
 	return Vec3(mF32[SwizzleX], mF32[SwizzleY], mF32[SwizzleZ]);
 #endif
@@ -133,6 +141,8 @@ Vec3 Vec3::sZero()
 	const vfloat32m1_t zero_vec = __riscv_vfmv_v_f_f32m1(0.0f, 3);
 	__riscv_vse32_v_f32m1(v.mF32, zero_vec, 3);
 	return v;
+#elif defined(JPH_USE_VSX)
+	return vec_splats(0.0f);
 #else
 	return Vec3(0, 0, 0);
 #endif
@@ -149,6 +159,8 @@ Vec3 Vec3::sReplicate(float inV)
 	const vfloat32m1_t v = __riscv_vfmv_v_f_f32m1(inV, 3);
 	__riscv_vse32_v_f32m1(vec.mF32, v, 3);
 	return vec;
+#elif defined(JPH_USE_VSX)
+	return vec_splats(inV);
 #else
 	return Vec3(inV, inV, inV);
 #endif
@@ -174,6 +186,8 @@ Vec3 Vec3::sLoadFloat3Unsafe(const Float3 &inV)
 	Type v;
 	const vfloat32m1_t rvv = __riscv_vle32_v_f32m1(&inV.x, 3);
 	__riscv_vse32_v_f32m1(v.mData, rvv, 3);
+#elif defined(JPH_USE_VSX)
+	Type v = vec_xl(0, &inV.x);
 #else
 	Type v = { inV.x, inV.y, inV.z };
 #endif
@@ -193,6 +207,8 @@ Vec3 Vec3::sMin(Vec3Arg inV1, Vec3Arg inV2)
 	const vfloat32m1_t min = __riscv_vfmin_vv_f32m1(v1, v2, 3);
 	__riscv_vse32_v_f32m1(res.mF32, min, 3);
 	return res;
+#elif defined(JPH_USE_VSX)
+	return vec_min(inV1.mValue, inV2.mValue);
 #else
 	return Vec3(min(inV1.mF32[0], inV2.mF32[0]),
 				min(inV1.mF32[1], inV2.mF32[1]),
@@ -213,6 +229,8 @@ Vec3 Vec3::sMax(Vec3Arg inV1, Vec3Arg inV2)
 	const vfloat32m1_t max = __riscv_vfmax_vv_f32m1(v1, v2, 3);
 	__riscv_vse32_v_f32m1(res.mF32, max, 3);
 	return res;
+#elif defined(JPH_USE_VSX)
+	return vec_max(inV1.mValue, inV2.mValue);
 #else
 	return Vec3(max(inV1.mF32[0], inV2.mF32[0]),
 				max(inV1.mF32[1], inV2.mF32[1]),
@@ -241,6 +259,8 @@ UVec4 Vec3::sEquals(Vec3Arg inV1, Vec3Arg inV2)
 	__riscv_vse32_v_u32m1(res.mU32, merged, 3);
 	res.mU32[3] = res.mU32[2];
 	return res;
+#elif defined(JPH_USE_VSX)
+	return (UVec4::Type)vec_cmpeq(inV1.mValue, inV2.mValue);
 #else
 	uint32 z = inV1.mF32[2] == inV2.mF32[2]? 0xffffffffu : 0;
 	return UVec4(inV1.mF32[0] == inV2.mF32[0]? 0xffffffffu : 0,
@@ -266,6 +286,8 @@ UVec4 Vec3::sLess(Vec3Arg inV1, Vec3Arg inV2)
 	__riscv_vse32_v_u32m1(res.mU32, merged, 3);
 	res.mU32[3] = res.mU32[2];
 	return res;
+#elif defined(JPH_USE_VSX)
+	return (UVec4::Type)vec_cmplt(inV1.mValue, inV2.mValue);
 #else
 	uint32 z = inV1.mF32[2] < inV2.mF32[2]? 0xffffffffu : 0;
 	return UVec4(inV1.mF32[0] < inV2.mF32[0]? 0xffffffffu : 0,
@@ -291,6 +313,8 @@ UVec4 Vec3::sLessOrEqual(Vec3Arg inV1, Vec3Arg inV2)
 	__riscv_vse32_v_u32m1(res.mU32, merged, 3);
 	res.mU32[3] = res.mU32[2];
 	return res;
+#elif defined(JPH_USE_VSX)
+	return (UVec4::Type)vec_cmple(inV1.mValue, inV2.mValue);
 #else
 	uint32 z = inV1.mF32[2] <= inV2.mF32[2]? 0xffffffffu : 0;
 	return UVec4(inV1.mF32[0] <= inV2.mF32[0]? 0xffffffffu : 0,
@@ -316,6 +340,8 @@ UVec4 Vec3::sGreater(Vec3Arg inV1, Vec3Arg inV2)
 	__riscv_vse32_v_u32m1(res.mU32, merged, 3);
 	res.mU32[3] = res.mU32[2];
 	return res;
+#elif defined(JPH_USE_VSX)
+	return (UVec4::Type)vec_cmpgt(inV1.mValue, inV2.mValue);
 #else
 	uint32 z = inV1.mF32[2] > inV2.mF32[2]? 0xffffffffu : 0;
 	return UVec4(inV1.mF32[0] > inV2.mF32[0]? 0xffffffffu : 0,
@@ -341,6 +367,8 @@ UVec4 Vec3::sGreaterOrEqual(Vec3Arg inV1, Vec3Arg inV2)
 	__riscv_vse32_v_u32m1(res.mU32, merged, 3);
 	res.mU32[3] = res.mU32[2];
 	return res;
+#elif defined(JPH_USE_VSX)
+	return (UVec4::Type)vec_cmpge(inV1.mValue, inV2.mValue);
 #else
 	uint32 z = inV1.mF32[2] >= inV2.mF32[2]? 0xffffffffu : 0;
 	return UVec4(inV1.mF32[0] >= inV2.mF32[0]? 0xffffffffu : 0,
@@ -365,6 +393,8 @@ Vec3 Vec3::sFusedMultiplyAdd(Vec3Arg inMul1, Vec3Arg inMul2, Vec3Arg inAdd)
 		const vfloat32m1_t fmadd = __riscv_vfmacc_vv_f32m1(rvv_add, v1, v2, 3);
 		__riscv_vse32_v_f32m1(res.mF32, fmadd, 3);
 		return res;
+	#elif defined(JPH_USE_VSX)
+		return vec_madd(inMul1.mValue, inMul2.mValue, inAdd.mValue);
 	#else
 		return inMul1 * inMul2 + inAdd;
 	#endif
@@ -397,6 +427,9 @@ Vec3 Vec3::sSelect(Vec3Arg inNotSet, Vec3Arg inSet, UVec4Arg inControl)
 	const vfloat32m1_t merged = __riscv_vmerge_vvm_f32m1(not_set, set, rvv_mask, 3);
 	__riscv_vse32_v_f32m1(masked.mF32, merged, 3);
 	return masked;
+#elif defined(JPH_USE_VSX)
+	Type v = vec_sel(inNotSet.mValue, inSet.mValue, (UVec4::Type)vec_sra((__vector signed int)inControl.mValue, vec_splats(uint32(31))));
+	return sFixW(v);
 #else
 	Vec3 result;
 	for (int i = 0; i < 3; i++)
@@ -421,6 +454,8 @@ Vec3 Vec3::sOr(Vec3Arg inV1, Vec3Arg inV2)
 	const vuint32m1_t res = __riscv_vor_vv_u32m1(v1, v2, 3);
 	__riscv_vse32_v_u32m1(reinterpret_cast<uint32 *>(or_result.mF32), res, 3);
 	return or_result;
+#elif defined(JPH_USE_VSX)
+	return vec_or(inV1.mValue, inV2.mValue);
 #else
 	return Vec3(UVec4::sOr(inV1.ReinterpretAsInt(), inV2.ReinterpretAsInt()).ReinterpretAsFloat());
 #endif
@@ -439,6 +474,8 @@ Vec3 Vec3::sXor(Vec3Arg inV1, Vec3Arg inV2)
 	const vuint32m1_t res = __riscv_vxor_vv_u32m1(v1, v2, 3);
 	__riscv_vse32_v_u32m1(reinterpret_cast<uint32 *>(xor_result.mF32), res, 3);
 	return xor_result;
+#elif defined(JPH_USE_VSX)
+	return vec_xor(inV1.mValue, inV2.mValue);
 #else
 	return Vec3(UVec4::sXor(inV1.ReinterpretAsInt(), inV2.ReinterpretAsInt()).ReinterpretAsFloat());
 #endif
@@ -457,6 +494,8 @@ Vec3 Vec3::sAnd(Vec3Arg inV1, Vec3Arg inV2)
 	const vuint32m1_t res = __riscv_vand_vv_u32m1(v1, v2, 3);
 	__riscv_vse32_v_u32m1(reinterpret_cast<uint32 *>(and_result.mF32), res, 3);
 	return and_result;
+#elif defined(JPH_USE_VSX)
+	return vec_and(inV1.mValue, inV2.mValue);
 #else
 	return Vec3(UVec4::sAnd(inV1.ReinterpretAsInt(), inV2.ReinterpretAsInt()).ReinterpretAsFloat());
 #endif
@@ -510,6 +549,8 @@ Vec3 Vec3::operator * (Vec3Arg inV2) const
 	const vfloat32m1_t mul = __riscv_vfmul_vv_f32m1(v1, v2, 3);
 	__riscv_vse32_v_f32m1(res.mF32, mul, 3);
 	return res;
+#elif defined(JPH_USE_VSX)
+	return vec_mul(mValue, inV2.mValue);
 #else
 	return Vec3(mF32[0] * inV2.mF32[0], mF32[1] * inV2.mF32[1], mF32[2] * inV2.mF32[2]);
 #endif
@@ -527,6 +568,8 @@ Vec3 Vec3::operator * (float inV2) const
 	const vfloat32m1_t mul = __riscv_vfmul_vf_f32m1(src, inV2, 3);
 	__riscv_vse32_v_f32m1(res.mF32, mul, 3);
 	return res;
+#elif defined(JPH_USE_VSX)
+	return vec_mul(mValue, vec_splats(inV2));
 #else
 	return Vec3(mF32[0] * inV2, mF32[1] * inV2, mF32[2] * inV2);
 #endif
@@ -544,6 +587,8 @@ Vec3 operator * (float inV1, Vec3Arg inV2)
 	const vfloat32m1_t mul = __riscv_vfmul_vf_f32m1(v1, inV1, 3);
 	__riscv_vse32_v_f32m1(res.mF32, mul, 3);
 	return res;
+#elif defined(JPH_USE_VSX)
+	return vec_mul(inV2.mValue, vec_splats(inV1));
 #else
 	return Vec3(inV1 * inV2.mF32[0], inV1 * inV2.mF32[1], inV1 * inV2.mF32[2]);
 #endif
@@ -561,6 +606,8 @@ Vec3 Vec3::operator / (float inV2) const
 	const vfloat32m1_t div = __riscv_vfdiv_vf_f32m1(v1, inV2, 3);
 	__riscv_vse32_v_f32m1(res.mF32, div, 3);
 	return res;
+#elif defined(JPH_USE_VSX)
+	return vec_div(mValue, vec_splats(inV2));
 #else
 	return Vec3(mF32[0] / inV2, mF32[1] / inV2, mF32[2] / inV2);
 #endif
@@ -576,6 +623,8 @@ Vec3 &Vec3::operator *= (float inV2)
 	const vfloat32m1_t v1 = __riscv_vle32_v_f32m1(mF32, 3);
 	const vfloat32m1_t res = __riscv_vfmul_vf_f32m1(v1, inV2, 3);
 	__riscv_vse32_v_f32m1(mF32, res, 3);
+#elif defined(JPH_USE_VSX)
+	mValue = vec_mul(mValue, vec_splats(inV2));
 #else
 	for (int i = 0; i < 3; ++i)
 		mF32[i] *= inV2;
@@ -597,6 +646,8 @@ Vec3 &Vec3::operator *= (Vec3Arg inV2)
 	const vfloat32m1_t v2 = __riscv_vle32_v_f32m1(inV2.mF32, 3);
 	const vfloat32m1_t rvv_res = __riscv_vfmul_vv_f32m1(v1, v2, 3);
 	__riscv_vse32_v_f32m1(mF32, rvv_res, 3);
+#elif defined(JPH_USE_VSX)
+	mValue = vec_mul(mValue, inV2.mValue);
 #else
 	for (int i = 0; i < 3; ++i)
 		mF32[i] *= inV2.mF32[i];
@@ -617,6 +668,8 @@ Vec3 &Vec3::operator /= (float inV2)
 	const vfloat32m1_t v = __riscv_vle32_v_f32m1(mF32, 3);
 	const vfloat32m1_t res = __riscv_vfdiv_vf_f32m1(v, inV2, 3);
 	__riscv_vse32_v_f32m1(mF32, res, 3);
+#elif defined(JPH_USE_VSX)
+	mValue = vec_div(mValue, vec_splats(inV2));
 #else
 	for (int i = 0; i < 3; ++i)
 		mF32[i] /= inV2;
@@ -640,6 +693,8 @@ Vec3 Vec3::operator + (Vec3Arg inV2) const
 	const vfloat32m1_t rvv_add = __riscv_vfadd_vv_f32m1(v1, v2, 3);
 	__riscv_vse32_v_f32m1(res.mF32, rvv_add, 3);
 	return res;
+#elif defined(JPH_USE_VSX)
+	return vec_add(mValue, inV2.mValue);
 #else
 	return Vec3(mF32[0] + inV2.mF32[0], mF32[1] + inV2.mF32[1], mF32[2] + inV2.mF32[2]);
 #endif
@@ -656,6 +711,8 @@ Vec3 &Vec3::operator += (Vec3Arg inV2)
 	const vfloat32m1_t v2 = __riscv_vle32_v_f32m1(inV2.mF32, 3);
 	const vfloat32m1_t rvv_add = __riscv_vfadd_vv_f32m1(v1, v2, 3);
 	__riscv_vse32_v_f32m1(mF32, rvv_add, 3);
+#elif defined(JPH_USE_VSX)
+	mValue = vec_add(mValue, inV2.mValue);
 #else
 	for (int i = 0; i < 3; ++i)
 		mF32[i] += inV2.mF32[i];
@@ -691,6 +748,12 @@ Vec3 Vec3::operator - () const
 		__riscv_vse32_v_f32m1(res.mF32, rvv_neg, 3);
 		return res;
 	#endif
+#elif defined(JPH_USE_VSX)
+	#ifdef JPH_CROSS_PLATFORM_DETERMINISTIC
+		return vec_sub(vec_splats(0.0f), mValue);
+	#else
+		return vec_xor(mValue, vec_splats(-0.0f));
+	#endif
 #else
 	#ifdef JPH_CROSS_PLATFORM_DETERMINISTIC
 		return Vec3(0.0f - mF32[0], 0.0f - mF32[1], 0.0f - mF32[2]);
@@ -713,6 +776,8 @@ Vec3 Vec3::operator - (Vec3Arg inV2) const
 	const vfloat32m1_t rvv_sub = __riscv_vfsub_vv_f32m1(v1, v2, 3);
 	__riscv_vse32_v_f32m1(res.mF32, rvv_sub, 3);
 	return res;
+#elif defined(JPH_USE_VSX)
+	return vec_sub(mValue, inV2.mValue);
 #else
 	return Vec3(mF32[0] - inV2.mF32[0], mF32[1] - inV2.mF32[1], mF32[2] - inV2.mF32[2]);
 #endif
@@ -729,6 +794,8 @@ Vec3 &Vec3::operator -= (Vec3Arg inV2)
 	const vfloat32m1_t v2 = __riscv_vle32_v_f32m1(inV2.mF32, 3);
 	const vfloat32m1_t rvv_sub = __riscv_vfsub_vv_f32m1(v1, v2, 3);
 	__riscv_vse32_v_f32m1(mF32, rvv_sub, 3);
+#elif defined(JPH_USE_VSX)
+	mValue = vec_sub(mValue, inV2.mValue);
 #else
 	for (int i = 0; i < 3; ++i)
 		mF32[i] -= inV2.mF32[i];
@@ -753,6 +820,8 @@ Vec3 Vec3::operator / (Vec3Arg inV2) const
 	const vfloat32m1_t rvv_div = __riscv_vfdiv_vv_f32m1(v1, v2, 3);
 	__riscv_vse32_v_f32m1(res.mF32, rvv_div, 3);
 	return res;
+#elif defined(JPH_USE_VSX)
+	return vec_div(mValue, inV2.mValue);
 #else
 	return Vec3(mF32[0] / inV2.mF32[0], mF32[1] / inV2.mF32[1], mF32[2] / inV2.mF32[2]);
 #endif
@@ -769,6 +838,8 @@ Vec4 Vec3::SplatX() const
 	const vfloat32m1_t splat = __riscv_vfmv_v_f_f32m1(mF32[0], 4);
 	__riscv_vse32_v_f32m1(vec.mF32, splat, 4);
 	return vec;
+#elif defined(JPH_USE_VSX)
+	return vec_splat(mValue, 0);
 #else
 	return Vec4(mF32[0], mF32[0], mF32[0], mF32[0]);
 #endif
@@ -785,6 +856,8 @@ Vec4 Vec3::SplatY() const
 	const vfloat32m1_t splat = __riscv_vfmv_v_f_f32m1(mF32[1], 4);
 	__riscv_vse32_v_f32m1(vec.mF32, splat, 4);
 	return vec;
+#elif defined(JPH_USE_VSX)
+	return vec_splat(mValue, 1);
 #else
 	return Vec4(mF32[1], mF32[1], mF32[1], mF32[1]);
 #endif
@@ -801,6 +874,8 @@ Vec4 Vec3::SplatZ() const
 	const vfloat32m1_t splat = __riscv_vfmv_v_f_f32m1(mF32[2], 4);
 	__riscv_vse32_v_f32m1(vec.mF32, splat, 4);
 	return vec;
+#elif defined(JPH_USE_VSX)
+	return vec_splat(mValue, 2);
 #else
 	return Vec4(mF32[2], mF32[2], mF32[2], mF32[2]);
 #endif
@@ -830,6 +905,8 @@ Vec3 Vec3::Abs() const
 	const vfloat32m1_t rvv_abs = __riscv_vfsgnj_vf_f32m1(v, 1.0, 3);
 	__riscv_vse32_v_f32m1(res.mF32, rvv_abs, 3);
 	return res;
+#elif defined(JPH_USE_VSX)
+	return vec_abs(mValue);
 #else
 	return Vec3(abs(mF32[0]), abs(mF32[1]), abs(mF32[2]));
 #endif
@@ -883,6 +960,13 @@ Vec3 Vec3::Cross(Vec3Arg inV2) const
 	Vec3 cross_result;
 	__riscv_vse32_v_f32m1(cross_result.mF32, cross, 3);
 	return cross_result;
+#elif defined(JPH_USE_VSX)
+	Type t1 = __builtin_shufflevector(inV2.mValue, inV2.mValue, 1, 2, 0, 0); // Assure Z and W are the same
+	t1 = vec_mul(t1, mValue);
+	Type t2 = __builtin_shufflevector(mValue, mValue, 1, 2, 0, 0); // Assure Z and W are the same
+	t2 = vec_mul(t2, inV2.mValue);
+	Type t3 = vec_sub(t1, t2);
+	return __builtin_shufflevector(t3, t3, 1, 2, 0, 0); // Assure Z and W are the same
 #else
 	return Vec3(mF32[1] * inV2.mF32[2] - mF32[2] * inV2.mF32[1],
 				mF32[2] * inV2.mF32[0] - mF32[0] * inV2.mF32[2],
@@ -919,6 +1003,12 @@ float Vec3::ReduceSum() const
 	const vfloat32m1_t v = __riscv_vle32_v_f32m1(mF32, 3);
 	const vfloat32m1_t sum = __riscv_vfredosum_vs_f32m1_f32m1(v, zeros, 3);
 	return __riscv_vfmv_f_s_f32m1_f32(sum);
+#elif defined(JPH_USE_VSX)
+	#ifdef JPH_CROSS_PLATFORM_DETERMINISTIC
+		return (vec_extract(mValue, 0) + vec_extract(mValue, 1)) + (vec_extract(mValue, 2) + 0.0f);
+	#else
+		return vec_extract(mValue, 0) + vec_extract(mValue, 1) + vec_extract(mValue, 2);
+	#endif
 #else
 	#ifdef JPH_CROSS_PLATFORM_DETERMINISTIC
 		return (mF32[0] + mF32[1]) + (mF32[2] + 0.0f);
@@ -965,6 +1055,8 @@ Vec3 Vec3::Sqrt() const
 	const vfloat32m1_t rvv_sqrt = __riscv_vfsqrt_v_f32m1(v, 3);
 	__riscv_vse32_v_f32m1(res.mF32, rvv_sqrt, 3);
 	return res;
+#elif defined(JPH_USE_VSX)
+	return vec_sqrt(mValue);
 #else
 	return Vec3(JPH::Sqrt(mF32[0]), JPH::Sqrt(mF32[1]), JPH::Sqrt(mF32[2]));
 #endif
@@ -1018,6 +1110,10 @@ Vec3 Vec3::NormalizedOr(Vec3Arg inZeroValue) const
 	const vfloat32m1_t norm = __riscv_vfdiv_vv_f32m1(src, length, 3);
 	__riscv_vse32_v_f32m1(v.mF32, norm, 3);
 	return v;
+#elif defined(JPH_USE_VSX)
+	Type len_sq = vec_splats(LengthSq());
+	__vector __bool int is_zero = vec_cmple(len_sq, vec_splats(FLT_MIN));
+	return vec_sel(vec_div(mValue, vec_sqrt(len_sq)), inZeroValue.mValue, is_zero);
 #else
 	float len_sq = LengthSq();
 	if (len_sq <= FLT_MIN)
@@ -1047,6 +1143,9 @@ bool Vec3::IsNaN() const
 	const vbool32_t mask = __riscv_vmfeq_vv_f32m1_b32(v, v, 3);
 	const uint32 eq = __riscv_vcpop_m_b32(mask, 3);
 	return eq != 3;
+#elif defined(JPH_USE_VSX)
+	Type v = __builtin_shufflevector(mValue, mValue, 0, 1, 2, 2);
+	return !vec_all_eq(v, v); // If a number is not equal to itself it's a NaN
 #else
 	return isnan(mF32[0]) || isnan(mF32[1]) || isnan(mF32[2]);
 #endif
@@ -1067,6 +1166,10 @@ void Vec3::StoreFloat3(Float3 *outV) const
 #elif defined(JPH_USE_RVV)
 	const vfloat32m1_t v = __riscv_vle32_v_f32m1(mF32, 3);
 	__riscv_vse32_v_f32m1(&outV->x, v, 3);
+#elif defined(JPH_USE_VSX)
+	outV->x = vec_extract(mValue, 0);
+	outV->y = vec_extract(mValue, 1);
+	outV->z = vec_extract(mValue, 2);
 #else
 	outV->x = mF32[0];
 	outV->y = mF32[1];
@@ -1086,6 +1189,8 @@ UVec4 Vec3::ToInt() const
 	const vuint32m1_t cast = __riscv_vfcvt_rtz_xu_f_v_u32m1(v, 4);
 	__riscv_vse32_v_u32m1(res.mU32, cast, 4);
 	return res;
+#elif defined(JPH_USE_VSX)
+	return vec_ctu(mValue, 0);
 #else
 	return UVec4(uint32(mF32[0]), uint32(mF32[1]), uint32(mF32[2]), uint32(mF32[3]));
 #endif
@@ -1097,8 +1202,10 @@ UVec4 Vec3::ReinterpretAsInt() const
 	return UVec4(_mm_castps_si128(mValue));
 #elif defined(JPH_USE_NEON)
 	return vreinterpretq_u32_f32(mValue);
+#elif defined(JPH_USE_VSX)
+	return (UVec4::Type)mValue;
 #else
-	return *reinterpret_cast<const UVec4 *>(this);
+	return BitCast<UVec4>(*this);
 #endif
 }
 
@@ -1178,6 +1285,10 @@ Vec3 Vec3::GetSign() const
 	const vfloat32m1_t rvv_signs = __riscv_vfsgnj_vv_f32m1(rvv_one, rvv_in, 3);
 	__riscv_vse32_v_f32m1(res.mF32, rvv_signs, 3);
 	return res;
+#elif defined(JPH_USE_VSX)
+	Type minus_one = vec_splats(-1.0f);
+	Type one = vec_splats(1.0f);
+	return vec_or(vec_and(mValue, minus_one), one);
 #else
 	return Vec3(std::signbit(mF32[0])? -1.0f : 1.0f,
 				std::signbit(mF32[1])? -1.0f : 1.0f,

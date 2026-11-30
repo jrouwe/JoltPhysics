@@ -4,6 +4,7 @@
 
 #include "UnitTestFramework.h"
 #include "PhysicsTestContext.h"
+#include "LoggingContactListener.h"
 #include <Jolt/Physics/Collision/Shape/ConvexHullShape.h>
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
 #include <Jolt/Physics/Collision/Shape/SphereShape.h>
@@ -18,11 +19,15 @@
 #include <Jolt/Physics/Collision/Shape/RotatedTranslatedShape.h>
 #include <Jolt/Physics/Collision/Shape/HeightFieldShape.h>
 #include <Jolt/Physics/Collision/Shape/MeshShape.h>
+#include <Jolt/Physics/Collision/Shape/PlaneShape.h>
+#include <Jolt/Physics/Collision/Shape/ScaleHelpers.h>
 #include <Jolt/Physics/Collision/CollisionCollectorImpl.h>
 #include <Jolt/Physics/Collision/CollidePointResult.h>
 #include <Jolt/Physics/Collision/RayCast.h>
 #include <Jolt/Physics/Collision/CastResult.h>
 #include <Jolt/Physics/Collision/CollisionDispatch.h>
+#include <Jolt/Physics/Collision/CollideSoftBodyVertexIterator.h>
+#include <Jolt/Physics/SoftBody/SoftBodyVertex.h>
 #include <Jolt/Core/StreamWrapper.h>
 
 TEST_SUITE("ShapeTests")
@@ -1115,5 +1120,340 @@ TEST_SUITE("ShapeTests")
 			c.Simulate(1.0f);
 			CHECK_APPROX_EQUAL(body1.GetPosition(), RVec3::sZero());
 		}
+	}
+
+	// Test that the support function of a triangle with convex radius doesn't count the convex radius twice
+	TEST_CASE("TestTriangleShapeConvexRadius")
+	{
+		const float cRadius = 0.03f;
+		const Vec3 cUp = Vec3::sAxisY();
+
+		// Triangle in the XZ plane
+		RefConst<TriangleShape> triangle = StaticCast<TriangleShape>(TriangleShapeSettings(Vec3(-1, 0, -1), Vec3(1, 0, -1), Vec3(0, 0, 1), cRadius).Create().Get());
+		CHECK(triangle->GetLocalBounds().mMax.GetY() == cRadius);
+
+		for (float scale : { 1.0f, 2.0f, -2.0f })
+		{
+			Vec3 scale3 = Vec3::sReplicate(scale);
+			float scaled_radius = abs(scale) * cRadius;
+
+			ConvexShape::SupportBuffer buffer;
+
+			// Including the convex radius: support point should include the radius and convex radius should be 0
+			const ConvexShape::Support *support = triangle->GetSupportFunction(ConvexShape::ESupportMode::IncludeConvexRadius, buffer, scale3);
+			CHECK(support->GetConvexRadius() == 0.0f);
+			CHECK_APPROX_EQUAL(support->GetSupport(cUp).Dot(cUp), scaled_radius);
+
+			// Excluding the convex radius: support point should not include the radius and convex radius should be returned separately
+			support = triangle->GetSupportFunction(ConvexShape::ESupportMode::ExcludeConvexRadius, buffer, scale3);
+			CHECK_APPROX_EQUAL(support->GetConvexRadius(), scaled_radius);
+			CHECK_APPROX_EQUAL(support->GetSupport(cUp).Dot(cUp), 0.0f);
+
+			// Default: support point + convex radius should match the shape
+			support = triangle->GetSupportFunction(ConvexShape::ESupportMode::Default, buffer, scale3);
+			CHECK_APPROX_EQUAL(support->GetSupport(cUp).Dot(cUp) + support->GetConvexRadius(), scaled_radius);
+		}
+
+		// Collide against a horizontal plane at height inPlaneY (solid below)
+		auto collide_vs_plane = [&triangle](float inPlaneY, CollideShapeResult &outHit) {
+			RefConst<Shape> plane = new PlaneShape(Plane(Vec3::sAxisY(), -inPlaneY));
+			CollideShapeSettings settings;
+			ClosestHitCollisionCollector<CollideShapeCollector> collector;
+			CollisionDispatch::sCollideShapeVsShape(triangle, plane, Vec3::sOne(), Vec3::sOne(), Mat44::sIdentity(), Mat44::sIdentity(), SubShapeIDCreator(), SubShapeIDCreator(), settings, collector);
+			if (collector.HadHit())
+				outHit = collector.mHit;
+			return collector.HadHit();
+		};
+
+		CollideShapeResult hit;
+
+		// Plane is 0.03 below the inflated triangle, should not collide
+		CHECK(!collide_vs_plane(-0.06f, hit));
+
+		// Plane is 0.01 above the lowest point of the inflated triangle
+		CHECK(collide_vs_plane(-0.02f, hit));
+		CHECK_APPROX_EQUAL(hit.mPenetrationDepth, 0.01f);
+		CHECK_APPROX_EQUAL(hit.mContactPointOn1.GetY(), -cRadius);
+		CHECK_APPROX_EQUAL(hit.mContactPointOn2.GetY(), -0.02f);
+	}
+
+	// Test that a RotatedTranslatedShape correctly passes the scale to its inner shape when colliding with soft body vertices
+	TEST_CASE("TestRotatedTranslatedShapeCollideSoftBodyVertices")
+	{
+		const int cCollidingShapeIndex = 7;
+
+		// Box rotated 90 degrees around Y, scaled non-uniformly so that it is 4 units wide along X
+		RefConst<Shape> box = new BoxShape(Vec3::sOne(), 0.0f);
+		RefConst<Shape> rt = new RotatedTranslatedShape(Vec3::sZero(), Quat::sRotation(Vec3::sAxisY(), 0.5f * JPH_PI), box);
+		const Vec3 cScale(2, 1, 1);
+		AABox bounds = rt->GetWorldSpaceBounds(Mat44::sIdentity(), cScale);
+		CHECK_APPROX_EQUAL(bounds.mMin, Vec3(-2, -1, -1));
+		CHECK_APPROX_EQUAL(bounds.mMax, Vec3(2, 1, 1));
+
+		// Vertex inside the scaled shape, 0.5 from the +X face
+		SoftBodyVertex v;
+		v.mPreviousPosition = v.mPosition = Vec3(1.5f, 0, 0);
+		v.mVelocity = Vec3::sZero();
+		v.mInvMass = 1.0f;
+		v.ResetCollision();
+		rt->CollideSoftBodyVertices(Mat44::sIdentity(), cScale, CollideSoftBodyVertexIterator(&v), 1, cCollidingShapeIndex);
+		CHECK(v.mCollidingShapeIndex == cCollidingShapeIndex);
+		CHECK_APPROX_EQUAL(v.mLargestPenetration, 0.5f);
+		CHECK_APPROX_EQUAL(v.mCollisionPlane.GetNormal(), Vec3::sAxisX());
+	}
+
+	// Test that the supporting face of a capsule reaches as far as the capsule does in the direction of the face
+	TEST_CASE("TestCapsuleShapeSupportingFace")
+	{
+		const float cRadius = 0.1f;
+
+		// A regular capsule and a capsule with a cylinder that is shorter than cCapsuleProjectionSlop
+		for (float half_height : { 0.3f, 0.005f })
+		{
+			CAPTURE(half_height);
+			RefConst<CapsuleShape> shape = new CapsuleShape(half_height, cRadius);
+
+			// Go from a direction along the axis of the capsule to a direction perpendicular to it
+			for (int angle = 0; angle <= 90; angle += 5)
+			{
+				CAPTURE(angle);
+				Vec3 direction(Sin(DegreesToRadians(float(angle))), Cos(DegreesToRadians(float(angle))), 0);
+				Shape::SupportingFace face;
+				shape->GetSupportingFace(SubShapeID(), direction, Vec3::sOne(), Mat44::sIdentity(), face);
+
+				// Along the axis there is only 1 point so no face, perpendicular to the axis the face is the side of the cylinder
+				if (angle == 0)
+					CHECK(face.empty());
+				else if (angle == 90)
+					CHECK(face.size() == 2);
+
+				// If there is a face, it should reach as far as the capsule does
+				if (!face.empty())
+				{
+					float capsule_max = half_height * abs(direction.GetY()) + cRadius;
+					float face_max = -FLT_MAX;
+					for (Vec3 v : face)
+						face_max = max(face_max, -v.Dot(direction));
+					CHECK_APPROX_EQUAL(face_max, capsule_max, 1.0e-5f);
+				}
+			}
+		}
+	}
+
+	// Let a capsule intersect with the floor. Its contact points should be as deep as the capsule is and the penetration should be resolved until the penetration slop.
+	static void sTestCapsulePenetratingFloor(float inHalfHeight, float inRadius, float inAngle, bool inFloorIsPlane)
+	{
+		CAPTURE(inHalfHeight);
+		CAPTURE(inAngle);
+		CAPTURE(inFloorIsPlane);
+
+		const float cPenetration = 0.08f;
+
+		PhysicsTestContext c;
+		LoggingContactListener listener;
+		c.GetSystem()->SetContactListener(&listener);
+
+		// Create floor with its surface at Y = 0
+		Body &floor = inFloorIsPlane? c.CreateBody(BodyCreationSettings(new PlaneShape(Plane(Vec3::sAxisY(), 0.0f)), RVec3::sZero(), Quat::sIdentity(), EMotionType::Static, Layers::NON_MOVING), EActivation::DontActivate) : c.CreateFloor();
+
+		// Create capsule with its axis at inAngle from the floor normal and its lowest point cPenetration below the floor, don't allow it to rotate so that it keeps this angle
+		float center_to_lowest_point = inHalfHeight * Cos(inAngle) + inRadius;
+		BodyCreationSettings capsule_settings(new CapsuleShape(inHalfHeight, inRadius), RVec3(0, center_to_lowest_point - cPenetration, 0), Quat::sRotation(Vec3::sAxisZ(), inAngle), EMotionType::Dynamic, Layers::MOVING);
+		capsule_settings.mAllowedDOFs = EAllowedDOFs::TranslationX | EAllowedDOFs::TranslationY | EAllowedDOFs::TranslationZ;
+		Body &capsule = c.CreateBody(capsule_settings, EActivation::Activate);
+		CHECK(floor.GetID() < capsule.GetID());
+
+		// Simulate a step and check the contact that was added
+		c.SimulateSingleStep();
+		int index = listener.Find(LoggingContactListener::EType::Add, floor.GetID(), capsule.GetID());
+		CHECK(index >= 0);
+		if (index >= 0)
+		{
+			const ContactManifold &manifold = listener.GetEntry(size_t(index)).mManifold;
+			CHECK_APPROX_EQUAL(manifold.mWorldSpaceNormal, Vec3::sAxisY(), 1.0e-5f); // Normal should move body 2 (the capsule) out of collision
+			CHECK_APPROX_EQUAL(manifold.mPenetrationDepth, cPenetration, 1.0e-5f);
+
+			// The deepest contact point should be as deep as the penetration depth
+			float max_penetration = -FLT_MAX;
+			for (ContactPoints::size_type i = 0; i < manifold.mRelativeContactPointsOn1.size(); ++i)
+				max_penetration = max(max_penetration, (manifold.mRelativeContactPointsOn1[i] - manifold.mRelativeContactPointsOn2[i]).Dot(manifold.mWorldSpaceNormal));
+			CHECK_APPROX_EQUAL(max_penetration, cPenetration, 1.0e-5f);
+		}
+
+		// Simulate and test that the penetration is resolved until the penetration slop
+		c.Simulate(1.0f);
+		float lowest_point = float(capsule.GetPosition().GetY()) - center_to_lowest_point;
+		CHECK_APPROX_EQUAL(lowest_point, -c.GetSystem()->GetPhysicsSettings().mPenetrationSlop, 1.0e-3f);
+	}
+
+	// Test that a capsule that intersects with a box / plane is pushed out, also when it has a very short cylinder and is resting on one of its ends
+	TEST_CASE("TestCapsuleShapePenetratingFloor")
+	{
+		for (bool floor_is_plane : { false, true })
+			for (float angle : { 10.0f, 45.0f, 90.0f }) // From resting on its end to lying on its side
+			{
+				// A capsule with a cylinder that is shorter than cCapsuleProjectionSlop
+				sTestCapsulePenetratingFloor(0.005f, 0.1f, DegreesToRadians(angle), floor_is_plane);
+
+				// A regular capsule
+				sTestCapsulePenetratingFloor(0.3f, 0.1f, DegreesToRadians(angle), floor_is_plane);
+			}
+	}
+
+	// Checks that GetTrianglesStart / Next returns a closed, outward facing mesh with all vertices on the surface of the shape.
+	// inDistanceToSurface receives the vertex in shape space (i.e. not relative to the center of mass) and should return 0 if the vertex is on the surface.
+	// The volume of the mesh must be in the range [inMinVolume, inMaxVolume].
+	template <class F>
+	static void sCheckClosedTriangleMesh(const Shape *inShape, uint inExpectedNumTriangles, float inMinVolume, float inMaxVolume, const F &inDistanceToSurface)
+	{
+		Vec3 com = inShape->GetCenterOfMass();
+
+		Shape::GetTrianglesContext context;
+		inShape->GetTrianglesStart(context, AABox::sBiggest(), Vec3::sZero(), Quat::sIdentity(), Vec3::sOne());
+
+		Array<Vec3> unique_vertices;
+		Array<std::pair<int, int>> edges;
+		uint num_triangles = 0;
+		float volume = 0.0f;
+		for (;;)
+		{
+			constexpr int cMaxTriangles = Shape::cGetTrianglesMinTrianglesRequested;
+			Float3 vertices[cMaxTriangles * 3];
+			int count = inShape->GetTrianglesNext(context, cMaxTriangles, vertices);
+			if (count == 0)
+				break;
+			num_triangles += count;
+
+			for (int t = 0; t < count; ++t)
+			{
+				int idx[3];
+				Vec3 v[3];
+				for (int i = 0; i < 3; ++i)
+				{
+					// Check that the vertex is on the surface
+					v[i] = Vec3(vertices[3 * t + i]);
+					CHECK(abs(inDistanceToSurface(v[i] + com)) < 1.0e-5f);
+
+					// Find unique vertex index
+					idx[i] = -1;
+					for (int j = 0; j < (int)unique_vertices.size(); ++j)
+						if (unique_vertices[j].IsClose(v[i], 1.0e-10f))
+						{
+							idx[i] = j;
+							break;
+						}
+					if (idx[i] == -1)
+					{
+						idx[i] = (int)unique_vertices.size();
+						unique_vertices.push_back(v[i]);
+					}
+				}
+
+				// Check that the triangle is not degenerate and facing outwards
+				Vec3 normal = (v[1] - v[0]).Cross(v[2] - v[0]);
+				CHECK(normal.Length() > 1.0e-4f);
+				CHECK(normal.Dot(v[0] + v[1] + v[2]) > 0.0f);
+
+				// Accumulate volume (divergence theorem)
+				volume += v[0].Dot(v[1].Cross(v[2])) / 6.0f;
+
+				for (int i = 0; i < 3; ++i)
+					edges.push_back({ idx[i], idx[(i + 1) % 3] });
+			}
+		}
+		CHECK(num_triangles == inExpectedNumTriangles);
+
+		// Check that the mesh is closed: every edge is used exactly once in each direction
+		QuickSort(edges.begin(), edges.end());
+		for (size_t i = 0; i < edges.size(); ++i)
+		{
+			CHECK((i == 0 || edges[i] != edges[i - 1]));
+			CHECK(std::binary_search(edges.begin(), edges.end(), std::pair<int, int>(edges[i].second, edges[i].first)));
+		}
+
+		// Check the volume of the mesh
+		CHECK(volume >= inMinVolume);
+		CHECK(volume <= inMaxVolume);
+	}
+
+	TEST_CASE("TestConvexShapeGetTriangles")
+	{
+		const float cRadius = 2.0f;
+		const float cHalfHeight = 1.5f;
+
+		// The meshes of curved shapes are inscribed in the shape so their volume is slightly smaller
+		const float cMinVolumeFraction = 0.89f;
+
+		{
+			RefConst<Shape> sphere = new SphereShape(cRadius);
+			float v = sphere->GetVolume();
+			sCheckClosedTriangleMesh(sphere, 128, cMinVolumeFraction * v, v, [cRadius](Vec3Arg inV) { return inV.Length() - cRadius; });
+		}
+
+		{
+			const Vec3 cHalfExtent(1.0f, 2.0f, 3.0f);
+			RefConst<Shape> box = new BoxShape(cHalfExtent);
+			float v = box->GetVolume();
+			sCheckClosedTriangleMesh(box, 12, 0.9999f * v, 1.0001f * v, [cHalfExtent](Vec3Arg inV) { return (inV.Abs() - cHalfExtent).ReduceMax(); });
+		}
+
+		{
+			RefConst<Shape> cylinder = new CylinderShape(cHalfHeight, cRadius);
+			float v = cylinder->GetVolume();
+			sCheckClosedTriangleMesh(cylinder, 32, cMinVolumeFraction * v, v, [cHalfHeight, cRadius](Vec3Arg inV) { return max(abs(inV.GetY()) - cHalfHeight, Vec3(inV.GetX(), 0, inV.GetZ()).Length() - cRadius); });
+		}
+
+		{
+			RefConst<Shape> capsule = new CapsuleShape(cHalfHeight, cRadius);
+			float v = capsule->GetVolume();
+			sCheckClosedTriangleMesh(capsule, 160, cMinVolumeFraction * v, v, [cHalfHeight, cRadius](Vec3Arg inV) { return (inV - Vec3(0, Clamp(inV.GetY(), -cHalfHeight, cHalfHeight), 0)).Length() - cRadius; });
+		}
+
+		for (float top_radius : { 1.0f, 2.0f })
+		{
+			float bottom_radius = 3.0f - top_radius;
+
+			{
+				RefConst<Shape> tapered_cylinder = TaperedCylinderShapeSettings(cHalfHeight, top_radius, bottom_radius).Create().Get();
+				float v = tapered_cylinder->GetVolume();
+				sCheckClosedTriangleMesh(tapered_cylinder, 28, cMinVolumeFraction * v, v, [cHalfHeight, top_radius, bottom_radius](Vec3Arg inV) {
+					float fraction = (inV.GetY() + cHalfHeight) / (2.0f * cHalfHeight);
+					float radius = bottom_radius + fraction * (top_radius - bottom_radius);
+					return max(abs(inV.GetY()) - cHalfHeight, Vec3(inV.GetX(), 0, inV.GetZ()).Length() - radius);
+				});
+			}
+
+			{
+				RefConst<Shape> tapered_capsule = TaperedCapsuleShapeSettings(cHalfHeight, top_radius, bottom_radius).Create().Get();
+
+				float v = tapered_capsule->GetVolume();
+
+				// The vertices are the support points of the shape, so they lie on either the top or the bottom sphere
+				sCheckClosedTriangleMesh(tapered_capsule, 128, cMinVolumeFraction * v, v, [cHalfHeight, top_radius, bottom_radius](Vec3Arg inV) {
+					return min((inV - Vec3(0, cHalfHeight, 0)).Length() - top_radius, (inV - Vec3(0, -cHalfHeight, 0)).Length() - bottom_radius);
+				});
+			}
+		}
+	}
+
+	TEST_CASE("TestTaperedCapsuleVolume")
+	{
+		// With equal radii, the volume should equal that of a capsule
+		RefConst<Shape> tapered_capsule = TaperedCapsuleShapeSettings(1.5f, 2.0f, 2.0000002f).Create().Get(); // Avoid automatic conversion to capsule
+		CHECK(tapered_capsule->GetSubType() == EShapeSubType::TaperedCapsule);
+		CapsuleShape capsule(1.5f, 2.0f);
+		capsule.SetEmbedded();
+		CHECK(capsule.GetSubType() == EShapeSubType::Capsule);
+		CHECK_APPROX_EQUAL(tapered_capsule->GetVolume(), capsule.GetVolume(), 1.0e-4f);
+
+		// Swapping top and bottom radius should not change the volume
+		float v1 = TaperedCapsuleShapeSettings(1.5f, 1.0f, 2.0f).Create().Get()->GetVolume();
+		float v2 = TaperedCapsuleShapeSettings(1.5f, 2.0f, 1.0f).Create().Get()->GetVolume();
+		CHECK_APPROX_EQUAL(v1, v2, 1.0e-4f);
+
+		// The volume should be between the volume of the two spheres plus the cone between their centers and the volume of the bounding box
+		float lower_bound = 4.0f / 3.0f * JPH_PI * (Cubed(1.0f) + Cubed(2.0f)) / 2.0f + JPH_PI / 3.0f * 3.0f * (Square(1.0f) + 1.0f * 2.0f + Square(2.0f));
+		CHECK(v1 > lower_bound);
+		CHECK(v1 < TaperedCapsuleShapeSettings(1.5f, 1.0f, 2.0f).Create().Get()->GetLocalBounds().GetVolume());
 	}
 }

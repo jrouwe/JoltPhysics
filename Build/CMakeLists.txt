@@ -65,9 +65,16 @@ option(USE_FMADD "Enable FMADD" ON)
 # See: https://caniuse.com/?search=WebAssembly%20SIMD (Safari got support in March 2023 and was the last major browser to get support).
 option(USE_WASM_SIMD "Enable SIMD for WASM" OFF)
 
+# Enable VSX on PowerPC 64-bit Little Endian. When turned off the library falls back to the scalar code.
+option(USE_VSX "Enable VSX for PowerPC" ON)
+
 # Enable 64 bit WASM instead of the default 32 bit WASM. Note that this currently requires special commandline flags in browsers and nodejs to enable.
 # E.g. use 'node --experimental-wasm-memory64 UnitTests.js' to run the unit tests in nodejs in 64 bit.
 option(JPH_USE_WASM64 "Enable 64 bit WASM" OFF)
+
+# Enable multithreading for the WASM build (uses pthreads / SharedArrayBuffer).
+# Note that browsers only allow this when the page is served with the headers 'Cross-Origin-Opener-Policy: same-origin' and 'Cross-Origin-Embedder-Policy: require-corp'.
+option(JPH_USE_WASM_THREADS "Enable multithreading for WASM" OFF)
 
 # Enable all warnings
 option(ENABLE_ALL_WARNINGS "Enable all warnings and warnings as errors" ON)
@@ -123,6 +130,9 @@ option(JPH_USE_VK "Use Vulkan" ON)
 
 # Option to compile with Metal compute
 option(JPH_USE_MTL "Use Metal" ON)
+
+# Option to compile with WebGPU compute (only when compiling with emscripten)
+option(JPH_USE_WGPU "Use WebGPU" ON)
 
 # Option to compile with CPU fallback compute
 option(JPH_USE_CPU_COMPUTE "Use CPU Compute" ON)
@@ -489,7 +499,7 @@ if (CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
 		endif()
 	endif()
 
-	if ((WIN32 OR LINUX OR ("${CMAKE_SYSTEM_NAME}" MATCHES "Darwin") OR IOS) AND NOT ("${CMAKE_VS_PLATFORM_NAME}" STREQUAL "ARM")) # ARM 32-bit is missing dinput8.lib
+	if ((WIN32 OR LINUX OR ("${CMAKE_SYSTEM_NAME}" MATCHES "Darwin") OR IOS OR EMSCRIPTEN) AND NOT ("${CMAKE_VS_PLATFORM_NAME}" STREQUAL "ARM")) # ARM 32-bit is missing dinput8.lib
 		if (TARGET_SAMPLES OR TARGET_VIEWER)
 			include(${PHYSICS_REPO_ROOT}/TestFramework/TestFramework.cmake)
 		endif()
@@ -500,7 +510,7 @@ if (CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
 				message("Cannot build Samples because Vulkan/DirectX/Metal SDK is not available!")
 			endif()
 		endif()
-		if (TARGET_VIEWER AND NOT IOS) # JoltViewer needs a recording passed on the command line, which is not possible on iOS
+		if (TARGET_VIEWER AND NOT IOS AND NOT EMSCRIPTEN) # JoltViewer needs a recording passed on the command line, which is not possible on iOS / in a browser
 			if (TEST_FRAMEWORK_AVAILABLE)
 				include(${PHYSICS_REPO_ROOT}/JoltViewer/JoltViewer.cmake)
 			else()
