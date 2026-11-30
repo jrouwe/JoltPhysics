@@ -27,7 +27,7 @@ private:
 	float					mTime = 0;
 
 	// Extra bookkeeping for the rotating line segment
-	static constexpr uint	cRLSNumVertices = 10;
+	static constexpr int	cRLSNumVertices = 10;
 	BodyID					mRLSBodyID;
 	uint					mRLSFirstRod;
 	uint					mRLSLastRod;
