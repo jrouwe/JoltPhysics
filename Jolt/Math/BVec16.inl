@@ -12,6 +12,9 @@ BVec16::BVec16(uint8 inB0, uint8 inB1, uint8 inB2, uint8 inB3, uint8 inB4, uint8
 	uint8x8_t v1 = vcreate_u8(uint64(inB0) | (uint64(inB1) << 8) | (uint64(inB2) << 16) | (uint64(inB3) << 24) | (uint64(inB4) << 32) | (uint64(inB5) << 40) | (uint64(inB6) << 48) | (uint64(inB7) << 56));
 	uint8x8_t v2 = vcreate_u8(uint64(inB8) | (uint64(inB9) << 8) | (uint64(inB10) << 16) | (uint64(inB11) << 24) | (uint64(inB12) << 32) | (uint64(inB13) << 40) | (uint64(inB14) << 48) | (uint64(inB15) << 56));
 	mValue = vcombine_u8(v1, v2);
+#elif defined(JPH_USE_VSX)
+	Type v = { inB0, inB1, inB2, inB3, inB4, inB5, inB6, inB7, inB8, inB9, inB10, inB11, inB12, inB13, inB14, inB15 };
+	mValue = v;
 #else
 	mU8[0] = inB0;
 	mU8[1] = inB1;
@@ -49,6 +52,8 @@ BVec16 BVec16::sZero()
 	return _mm_setzero_si128();
 #elif defined(JPH_USE_NEON)
 	return vdupq_n_u8(0);
+#elif defined(JPH_USE_VSX)
+	return vec_splats((unsigned char)0);
 #else
 	return BVec16(0, 0);
 #endif
@@ -60,6 +65,8 @@ BVec16 BVec16::sReplicate(uint8 inV)
 	return _mm_set1_epi8(char(inV));
 #elif defined(JPH_USE_NEON)
 	return vdupq_n_u8(inV);
+#elif defined(JPH_USE_VSX)
+	return vec_splats((unsigned char)inV);
 #else
 	uint64 v(inV);
 	v |= v << 8;
@@ -75,6 +82,8 @@ BVec16 BVec16::sLoadByte16(const uint8 *inV)
 	return _mm_loadu_si128(reinterpret_cast<const __m128i *>(inV));
 #elif defined(JPH_USE_NEON)
 	return vld1q_u8(inV);
+#elif defined(JPH_USE_VSX)
+	return vec_xl(0, inV);
 #else
 	return BVec16(inV[0], inV[1], inV[2], inV[3], inV[4], inV[5], inV[6], inV[7], inV[8], inV[9], inV[10], inV[11], inV[12], inV[13], inV[14], inV[15]);
 #endif
@@ -86,6 +95,8 @@ BVec16 BVec16::sEquals(BVec16Arg inV1, BVec16Arg inV2)
 	return _mm_cmpeq_epi8(inV1.mValue, inV2.mValue);
 #elif defined(JPH_USE_NEON)
 	return vceqq_u8(inV1.mValue, inV2.mValue);
+#elif defined(JPH_USE_VSX)
+	return (Type)vec_cmpeq(inV1.mValue, inV2.mValue);
 #else
 	auto equals = [](uint64 inV1, uint64 inV2) {
 		uint64 r = inV1 ^ ~inV2; // Bits that are equal are 1
@@ -105,6 +116,8 @@ BVec16 BVec16::sOr(BVec16Arg inV1, BVec16Arg inV2)
 	return _mm_or_si128(inV1.mValue, inV2.mValue);
 #elif defined(JPH_USE_NEON)
 	return vorrq_u8(inV1.mValue, inV2.mValue);
+#elif defined(JPH_USE_VSX)
+	return vec_or(inV1.mValue, inV2.mValue);
 #else
 	return BVec16(inV1.mU64[0] | inV2.mU64[0], inV1.mU64[1] | inV2.mU64[1]);
 #endif
@@ -116,6 +129,8 @@ BVec16 BVec16::sXor(BVec16Arg inV1, BVec16Arg inV2)
 	return _mm_xor_si128(inV1.mValue, inV2.mValue);
 #elif defined(JPH_USE_NEON)
 	return veorq_u8(inV1.mValue, inV2.mValue);
+#elif defined(JPH_USE_VSX)
+	return vec_xor(inV1.mValue, inV2.mValue);
 #else
 	return BVec16(inV1.mU64[0] ^ inV2.mU64[0], inV1.mU64[1] ^ inV2.mU64[1]);
 #endif
@@ -127,6 +142,8 @@ BVec16 BVec16::sAnd(BVec16Arg inV1, BVec16Arg inV2)
 	return _mm_and_si128(inV1.mValue, inV2.mValue);
 #elif defined(JPH_USE_NEON)
 	return vandq_u8(inV1.mValue, inV2.mValue);
+#elif defined(JPH_USE_VSX)
+	return vec_and(inV1.mValue, inV2.mValue);
 #else
 	return BVec16(inV1.mU64[0] & inV2.mU64[0], inV1.mU64[1] & inV2.mU64[1]);
 #endif
@@ -139,6 +156,8 @@ BVec16 BVec16::sNot(BVec16Arg inV1)
 	return sXor(inV1, sReplicate(0xff));
 #elif defined(JPH_USE_NEON)
 	return vmvnq_u8(inV1.mValue);
+#elif defined(JPH_USE_VSX)
+	return vec_nor(inV1.mValue, inV1.mValue);
 #else
 	return BVec16(~inV1.mU64[0], ~inV1.mU64[1]);
 #endif
@@ -148,6 +167,10 @@ int BVec16::GetTrues() const
 {
 #if defined(JPH_USE_SSE)
 	return _mm_movemask_epi8(mValue);
+#elif defined(JPH_USE_VSX)
+	// Gather the sign bit of every byte, the bits of a vector are numbered starting at the most significant bit of the last byte
+	const __vector unsigned char perm = { 120, 112, 104, 96, 88, 80, 72, 64, 56, 48, 40, 32, 24, 16, 8, 0 };
+	return int(vec_extract((__vector unsigned long long)vec_vbpermq(mValue, perm), 1));
 #else
 	int result = 0;
 	for (int i = 0; i < 16; ++i)
@@ -160,6 +183,8 @@ bool BVec16::TestAnyTrue() const
 {
 #if defined(JPH_USE_SSE)
 	return _mm_movemask_epi8(mValue) != 0;
+#elif defined(JPH_USE_VSX)
+	return vec_any_lt((__vector signed char)mValue, vec_splats((signed char)0));
 #else
 	return ((mU64[0] | mU64[1]) & 0x8080808080808080UL) != 0;
 #endif
@@ -169,6 +194,8 @@ bool BVec16::TestAllTrue() const
 {
 #if defined(JPH_USE_SSE)
 	return _mm_movemask_epi8(mValue) == 0b1111111111111111;
+#elif defined(JPH_USE_VSX)
+	return vec_all_lt((__vector signed char)mValue, vec_splats((signed char)0));
 #else
 	return ((mU64[0] & mU64[1]) & 0x8080808080808080UL) == 0x8080808080808080UL;
 #endif
