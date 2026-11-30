@@ -25,7 +25,9 @@ Vec4::Vec4(Vec3Arg inRHS, float inW)
 	__riscv_vse32_v_f32m1(mF32, v, 4);
 	mF32[3] = inW;
 #elif defined(JPH_USE_VSX)
-	mValue = __builtin_shufflevector(inRHS.mValue, vec_splats(inW), 0, 1, 2, 7);
+	// Using a select, GCC stores inW on the stack and loads it back into a vector when inserting it directly
+	const UVec4::Type w_mask = { 0, 0, 0, 0xffffffffu };
+	mValue = vec_sel(inRHS.mValue, vec_splats(inW), w_mask);
 #else
 	for (int i = 0; i < 3; i++)
 		mF32[i] = inRHS.mF32[i];
