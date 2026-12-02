@@ -155,6 +155,18 @@ JPH_INLINE HalfFloat FromFloat(float inV)
 		break;
 	}
 	return hf.u16[0];
+#elif defined(JPH_USE_NEON)
+	if constexpr (RoundingMode == ROUND_TO_NEAREST)
+	{
+		FPExceptionDisableOverflow disable_overflow;
+		JPH_UNUSED(disable_overflow);
+
+		return vget_lane_u16(vreinterpret_u16_f16(vcvt_f16_f32(vdupq_n_f32(inV))), 0);
+	}
+	else
+	{
+		return FromFloatFallback<RoundingMode>(inV);
+	}
 #else
 	return FromFloatFallback<RoundingMode>(inV);
 #endif

@@ -167,6 +167,13 @@ int BVec16::GetTrues() const
 {
 #if defined(JPH_USE_SSE)
 	return _mm_movemask_epi8(mValue);
+#elif defined(JPH_USE_NEON)
+	const uint8x16_t bit_mask = JPH_NEON_UINT8x16(0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80, 0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80);
+	uint8x16_t masked = vandq_u8(vreinterpretq_u8_s8(vshrq_n_s8(vreinterpretq_s8_u8(mValue), 7)), bit_mask);
+	uint8x16_t p1 = vpaddq_u8(masked, masked);
+	uint8x16_t p2 = vpaddq_u8(p1, p1);
+	uint8x16_t p3 = vpaddq_u8(p2, p2);
+	return int(vgetq_lane_u16(vreinterpretq_u16_u8(p3), 0));
 #elif defined(JPH_USE_VSX)
 	// Gather the sign bit of every byte, the bits of a vector are numbered starting at the most significant bit of the last byte
 	const __vector unsigned char perm = { 120, 112, 104, 96, 88, 80, 72, 64, 56, 48, 40, 32, 24, 16, 8, 0 };
