@@ -20,6 +20,7 @@
 #include <Jolt/Physics/Body/BodyLockMulti.h>
 #include <Jolt/Physics/Constraints/PointConstraint.h>
 #include <Jolt/Physics/StateRecorderImpl.h>
+#include <Jolt/Core/FPFlushDenormals.h>
 
 JPH_SUPPRESS_WARNINGS_STD_BEGIN
 #include <cstring>
@@ -2590,5 +2591,108 @@ TEST_SUITE("PhysicsTests")
 		// We should receive a contact removal event
 		CHECK(contact_listener.Contains(LoggingContactListener::EType::Remove, floor_id, SubShapeID(), box_id, SubShapeID()));
 		contact_listener.Clear();
+	}
+
+	// A body must turn no matter how small the rotation of a single step is
+	TEST_CASE("TestPhysicsSlowRotation")
+	{
+		PhysicsTestContext c;
+		c.ZeroGravity();
+
+		// Rotate by 5.0e-7 radians per step
+		const float cAnglePerStep = 5.0e-7f;
+		const float cSimulationTime = 10.0f;
+		const Vec3 cAngularVelocity(0, 0, cAnglePerStep / c.GetStepDeltaTime());
+
+		Body &body = c.CreateBox(RVec3::sZero(), Quat::sIdentity(), EMotionType::Dynamic, EMotionQuality::Discrete, Layers::MOVING, Vec3::sOne());
+		body.SetAllowSleeping(false);
+		body.GetMotionProperties()->SetAngularDamping(0.0f);
+		body.SetAngularVelocity(cAngularVelocity);
+
+		c.Simulate(cSimulationTime);
+
+		const Quat expected = c.PredictOrientation(Quat::sIdentity(), cAngularVelocity, Vec3::sZero(), cSimulationTime);
+		CHECK(expected.GetZ() > 1.0e-4f);
+		CHECK_APPROX_EQUAL(body.GetRotation().GetZ(), expected.GetZ(), 1.0e-7f);
+	}
+
+	// Test the rotation steps that are used to integrate the position and to correct it in the constraint solver
+	TEST_CASE("TestPhysicsSmallRotationStep")
+	{
+		PhysicsTestContext c;
+		Body &body = c.CreateBox(RVec3::sZero(), Quat::sIdentity(), EMotionType::Dynamic, EMotionQuality::Discrete, Layers::MOVING, Vec3::sOne());
+
+		constexpr int cNumSteps = 1000;
+		for (float angle : { 5.0e-7f, 1.0e-10f, 2.0e-15f })
+		{
+			const Vec3 step(0, 0, angle);
+			const float expected_z = 0.5f * cNumSteps * angle;
+
+			body.SetPositionAndRotationInternal(RVec3::sZero(), Quat::sIdentity());
+			for (int i = 0; i < cNumSteps; ++i)
+				body.AddRotationStep(step);
+			CHECK_APPROX_EQUAL(body.GetRotation().GetZ(), expected_z, 1.0e-4f * expected_z);
+
+			body.SetPositionAndRotationInternal(RVec3::sZero(), Quat::sIdentity());
+			for (int i = 0; i < cNumSteps; ++i)
+				body.SubRotationStep(step);
+			CHECK_APPROX_EQUAL(body.GetRotation().GetZ(), -expected_z, 1.0e-4f * expected_z);
+		}
+
+		// Steps just above the cut off must work, also when other components are so small that their squares underflow or are denormal,
+		// and also while denormals are flushed to zero (where supported)
+		const Vec3 uneven_step(1.0e-39f, 1.0e-20f, 2.0e-15f);
+		const float expected_z = 0.5f * cNumSteps * uneven_step.GetZ();
+		auto test_uneven_step = [&body, uneven_step, expected_z]() {
+			body.SetPositionAndRotationInternal(RVec3::sZero(), Quat::sIdentity());
+			for (int i = 0; i < cNumSteps; ++i)
+				body.AddRotationStep(uneven_step);
+			CHECK(body.GetRotation().IsNormalized());
+			CHECK_APPROX_EQUAL(body.GetRotation().GetZ(), expected_z, 1.0e-4f * expected_z);
+		};
+		test_uneven_step();
+		{
+			FPFlushDenormals flush_denormals;
+			test_uneven_step();
+		}
+
+		// Steps below the cut off are ignored (and must not trigger an assert)
+		for (float angle : { 0.0f, 1.0e-40f, 1.0e-22f, 1.0e-19f, 1.0e-16f })
+		{
+			const Vec3 step(angle, angle, angle);
+			body.SetPositionAndRotationInternal(RVec3::sZero(), Quat::sIdentity());
+			body.AddRotationStep(step);
+			CHECK(body.GetRotation() == Quat::sIdentity());
+			body.SubRotationStep(step);
+			CHECK(body.GetRotation() == Quat::sIdentity());
+		}
+	}
+
+	// Test that slow rotations also accumulate when the orientation is not axis aligned
+	TEST_CASE("TestPhysicsSmallRotationStepGeneralOrientation")
+	{
+		PhysicsTestContext c;
+		Body &body = c.CreateBox(RVec3::sZero(), Quat::sIdentity(), EMotionType::Dynamic, EMotionQuality::Discrete, Layers::MOVING, Vec3::sOne());
+
+		// 1 milliradian in total. At this step size a step changes a quaternion component by only a few units in the last place,
+		// so rounding errors accumulate (up to 9% measured) and may differ per platform. Allow an error of 15% (an engine that does not turn
+		// the body is off by 100%): this single vector bound checks that the body turns by roughly the right amount about roughly the right axis.
+		constexpr int cNumSteps = 2000;
+		constexpr float cAnglePerStep = 5.0e-7f;
+		constexpr float cTotalAngle = cNumSteps * cAnglePerStep;
+
+		for (const Quat &start : { Quat::sRotation(Vec3(1, 2, 3).Normalized(), 0.7f), Quat::sRotation(Vec3(-3, 1, 1).Normalized(), 2.5f) })
+			for (const Vec3 &axis : { Vec3::sAxisX(), Vec3::sAxisY(), Vec3::sAxisZ(), Vec3(1, -1, 1).Normalized() })
+			{
+				body.SetPositionAndRotationInternal(RVec3::sZero(), start);
+				const Quat initial = body.GetRotation();
+				for (int i = 0; i < cNumSteps; ++i)
+					body.AddRotationStep(cAnglePerStep * axis);
+
+				// For small angles the imaginary part of the delta rotation is half the rotation vector
+				const Vec3 turned = 2.0f * (body.GetRotation() * initial.Conjugated()).EnsureWPositive().GetXYZ();
+				CHECK_APPROX_EQUAL(turned, cTotalAngle * axis, 0.15f * cTotalAngle);
+				CHECK(body.GetRotation().IsNormalized());
+			}
 	}
 }
