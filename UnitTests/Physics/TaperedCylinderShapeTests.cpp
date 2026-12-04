@@ -15,6 +15,8 @@ TEST_SUITE("TaperedCylinderShapeTests")
 		{
 			// Regular tapered cylinder
 			TaperedCylinderShapeSettings tapered_settings(2.0f, 1.0f, 3.0f, 0.01f);
+			tapered_settings.SetDensity(1234);
+			tapered_settings.mUserData = 5678;
 			ShapeSettings::ShapeResult result = tapered_settings.Create();
 			CHECK(result.IsValid());
 			RefConst<Shape> shape = result.Get();
@@ -24,11 +26,15 @@ TEST_SUITE("TaperedCylinderShapeTests")
 			CHECK(tapered->GetBottomRadius() == 3.0f);
 			CHECK(tapered->GetHalfHeight() == 2.0f);
 			CHECK(tapered->GetConvexRadius() == 0.01f);
+			CHECK(tapered->GetDensity() == 1234);
+			CHECK(tapered->GetUserData() == 5678);
 		}
 
 		{
 			// Equal radii turns into a cylinder
 			TaperedCylinderShapeSettings cylinder_settings(2.0f, 1.0f, 1.0f, 0.01f);
+			cylinder_settings.SetDensity(1234);
+			cylinder_settings.mUserData = 5678;
 			ShapeSettings::ShapeResult result = cylinder_settings.Create();
 			CHECK(result.IsValid());
 			CHECK(result.Get()->GetSubType() == EShapeSubType::Cylinder);
@@ -36,6 +42,8 @@ TEST_SUITE("TaperedCylinderShapeTests")
 			CHECK(cylinder->GetRadius() == 1.0f);
 			CHECK(cylinder->GetHalfHeight() == 2.0f);
 			CHECK(cylinder->GetConvexRadius() == 0.01f);
+			CHECK(cylinder->GetDensity() == 1234);
+			CHECK(cylinder->GetUserData() == 5678);
 		}
 	}
 
