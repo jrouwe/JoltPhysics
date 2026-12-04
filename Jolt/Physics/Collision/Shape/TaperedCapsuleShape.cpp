@@ -56,21 +56,25 @@ ShapeSettings::ShapeResult TaperedCapsuleShapeSettings::Create() const
 			}
 
 			// Create sphere
-			shape = new SphereShape(radius, mMaterial);
+			SphereShapeSettings settings(radius, mMaterial);
+			settings.SetDensity(mDensity);
+			settings.mUserData = mUserData;
+			shape = new SphereShape(settings, mCachedResult);
 
 			// Offset sphere if needed
 			if (abs(center) > 1.0e-6f)
 			{
 				RotatedTranslatedShapeSettings rot_trans(Vec3(0, center, 0), Quat::sIdentity(), shape);
-				mCachedResult = rot_trans.Create();
+				rot_trans.mUserData = mUserData;
+				shape = new RotatedTranslatedShape(rot_trans, mCachedResult);
 			}
-			else
-				mCachedResult.Set(shape);
 		}
 		else if (mTopRadius == mBottomRadius)
 		{
 			// Create capsule
 			CapsuleShapeSettings settings(mHalfHeightOfTaperedCylinder, mTopRadius, mMaterial);
+			settings.SetDensity(mDensity);
+			settings.mUserData = mUserData;
 			shape = new CapsuleShape(settings, mCachedResult);
 		}
 		else

@@ -59,8 +59,10 @@ ShapeSettings::ShapeResult CapsuleShapeSettings::Create() const
 		if (IsValid() && IsSphere())
 		{
 			// If the capsule has no height, use a sphere instead
-			shape = new SphereShape(mRadius, mMaterial);
-			mCachedResult.Set(shape);
+			SphereShapeSettings settings(mRadius, mMaterial);
+			settings.SetDensity(mDensity);
+			settings.mUserData = mUserData;
+			shape = new SphereShape(settings, mCachedResult);
 		}
 		else
 			shape = new CapsuleShape(*this, mCachedResult);
