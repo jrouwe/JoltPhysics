@@ -2591,4 +2591,27 @@ TEST_SUITE("PhysicsTests")
 		CHECK(contact_listener.Contains(LoggingContactListener::EType::Remove, floor_id, SubShapeID(), box_id, SubShapeID()));
 		contact_listener.Clear();
 	}
+
+	// A body must turn no matter how small the rotation of a single step is
+	TEST_CASE("TestPhysicsSlowRotation")
+	{
+		PhysicsTestContext c;
+		c.ZeroGravity();
+
+		// Rotate by 5.0e-7 radians per step
+		const float cAnglePerStep = 5.0e-7f;
+		const float cSimulationTime = 10.0f;
+		const Vec3 cAngularVelocity(0, 0, cAnglePerStep / c.GetStepDeltaTime());
+
+		Body &body = c.CreateBox(RVec3::sZero(), Quat::sIdentity(), EMotionType::Dynamic, EMotionQuality::Discrete, Layers::MOVING, Vec3::sOne());
+		body.SetAllowSleeping(false);
+		body.GetMotionProperties()->SetAngularDamping(0.0f);
+		body.SetAngularVelocity(cAngularVelocity);
+
+		c.Simulate(cSimulationTime);
+
+		const Quat expected = c.PredictOrientation(Quat::sIdentity(), cAngularVelocity, Vec3::sZero(), cSimulationTime);
+		CHECK(expected.GetZ() > 1.0e-4f);
+		CHECK_APPROX_EQUAL(body.GetRotation().GetZ(), expected.GetZ(), 1.0e-7f);
+	}
 }
