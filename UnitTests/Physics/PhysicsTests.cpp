@@ -20,7 +20,6 @@
 #include <Jolt/Physics/Body/BodyLockMulti.h>
 #include <Jolt/Physics/Constraints/PointConstraint.h>
 #include <Jolt/Physics/StateRecorderImpl.h>
-#include <Jolt/Core/FPFlushDenormals.h>
 
 JPH_SUPPRESS_WARNINGS_STD_BEGIN
 #include <cstring>
