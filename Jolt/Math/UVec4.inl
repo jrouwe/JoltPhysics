@@ -595,7 +595,8 @@ UVec4 UVec4::DotV(UVec4Arg inV2) const
 	return _mm_add_epi32(sum, _mm_shuffle_epi32(sum, _MM_SHUFFLE(1, 0, 3, 2)));
 #elif defined(JPH_USE_NEON)
 	uint32x4_t mul = vmulq_u32(mValue, inV2.mValue);
-	return vdupq_n_u32(vaddvq_u32(mul));
+	uint32x4_t sum = vpaddq_u32(mul, mul);
+	return vpaddq_u32(sum, sum);
 #elif defined(JPH_USE_RVV)
 	UVec4 res;
 	const vuint32m1_t zeros = __riscv_vmv_v_x_u32m1(0, 4);
@@ -717,7 +718,9 @@ int UVec4::GetTrues() const
 
 bool UVec4::TestAnyTrue() const
 {
-#if defined(JPH_USE_VSX)
+#if defined(JPH_USE_NEON)
+	return (vget_lane_u64(vreinterpret_u64_u16(vshrn_n_u32(mValue, 16)), 0) & 0x8000800080008000ULL) != 0;
+#elif defined(JPH_USE_VSX)
 	return vec_any_lt((__vector signed int)mValue, vec_splats(0));
 #else
 	return GetTrues() != 0;
@@ -726,7 +729,9 @@ bool UVec4::TestAnyTrue() const
 
 bool UVec4::TestAnyXYZTrue() const
 {
-#if defined(JPH_USE_VSX)
+#if defined(JPH_USE_NEON)
+	return (vget_lane_u64(vreinterpret_u64_u16(vshrn_n_u32(mValue, 16)), 0) & 0x0000800080008000ULL) != 0;
+#elif defined(JPH_USE_VSX)
 	return vec_any_lt((__vector signed int)__builtin_shufflevector(mValue, mValue, 0, 1, 2, 2), vec_splats(0));
 #else
 	return (GetTrues() & 0b111) != 0;
@@ -735,7 +740,9 @@ bool UVec4::TestAnyXYZTrue() const
 
 bool UVec4::TestAllTrue() const
 {
-#if defined(JPH_USE_VSX)
+#if defined(JPH_USE_NEON)
+	return (vget_lane_u64(vreinterpret_u64_u16(vshrn_n_u32(mValue, 16)), 0) & 0x8000800080008000ULL) == 0x8000800080008000ULL;
+#elif defined(JPH_USE_VSX)
 	return vec_all_lt((__vector signed int)mValue, vec_splats(0));
 #else
 	return GetTrues() == 0b1111;
@@ -744,7 +751,9 @@ bool UVec4::TestAllTrue() const
 
 bool UVec4::TestAllXYZTrue() const
 {
-#if defined(JPH_USE_VSX)
+#if defined(JPH_USE_NEON)
+	return (vget_lane_u64(vreinterpret_u64_u16(vshrn_n_u32(mValue, 16)), 0) & 0x0000800080008000ULL) == 0x0000800080008000ULL;
+#elif defined(JPH_USE_VSX)
 	return vec_all_lt((__vector signed int)__builtin_shufflevector(mValue, mValue, 0, 1, 2, 2), vec_splats(0));
 #else
 	return (GetTrues() & 0b111) == 0b111;
@@ -828,9 +837,7 @@ UVec4 UVec4::Expand4Uint16Lo() const
 #if defined(JPH_USE_SSE)
 	return _mm_unpacklo_epi16(mValue, _mm_castps_si128(_mm_setzero_ps()));
 #elif defined(JPH_USE_NEON)
-	uint16x4_t value = vget_low_u16(vreinterpretq_u16_u32(mValue));
-	uint16x4_t zero = vdup_n_u16(0);
-	return vreinterpretq_u32_u16(vcombine_u16(vzip1_u16(value, zero), vzip2_u16(value, zero)));
+	return vmovl_u16(vget_low_u16(vreinterpretq_u16_u32(mValue)));
 #elif defined(JPH_USE_RVV)
 	const vuint16mf2_t v = __riscv_vle16_v_u16mf2(reinterpret_cast<const uint16 *>(mU32), 4);
 	const vuint32m1_t zext = __riscv_vzext_vf2_u32m1(v, 4);
@@ -854,9 +861,7 @@ UVec4 UVec4::Expand4Uint16Hi() const
 #if defined(JPH_USE_SSE)
 	return _mm_unpackhi_epi16(mValue, _mm_castps_si128(_mm_setzero_ps()));
 #elif defined(JPH_USE_NEON)
-	uint16x4_t value = vget_high_u16(vreinterpretq_u16_u32(mValue));
-	uint16x4_t zero = vdup_n_u16(0);
-	return vreinterpretq_u32_u16(vcombine_u16(vzip1_u16(value, zero), vzip2_u16(value, zero)));
+	return vmovl_high_u16(vreinterpretq_u16_u32(mValue));
 #elif defined(JPH_USE_RVV)
 	const vuint16mf2_t v = __riscv_vle16_v_u16mf2(reinterpret_cast<const uint16 *>(&mU32[2]), 4);
 	const vuint32m1_t zext = __riscv_vzext_vf2_u32m1(v, 4);

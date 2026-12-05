@@ -1145,9 +1145,8 @@ bool Vec3::IsNaN() const
 #elif defined(JPH_USE_SSE)
 	return (_mm_movemask_ps(_mm_cmpunord_ps(mValue, mValue)) & 0x7) != 0;
 #elif defined(JPH_USE_NEON)
-	uint32x4_t mask = JPH_NEON_UINT32x4(1, 1, 1, 0);
 	uint32x4_t is_equal = vceqq_f32(mValue, mValue); // If a number is not equal to itself it's a NaN
-	return vaddvq_u32(vandq_u32(is_equal, mask)) != 3;
+	return (vget_lane_u64(vreinterpret_u64_u16(vshrn_n_u32(is_equal, 16)), 0) & 0x0000ffffffffffffULL) != 0x0000ffffffffffffULL;
 #elif defined(JPH_USE_RVV)
 	const vfloat32m1_t v = __riscv_vle32_v_f32m1(mF32, 3);
 	const vbool32_t mask = __riscv_vmfeq_vv_f32m1_b32(v, v, 3);
@@ -1221,16 +1220,24 @@ UVec4 Vec3::ReinterpretAsInt() const
 
 float Vec3::ReduceMin() const
 {
+#if defined(JPH_USE_NEON)
+	return vminvq_f32(vcopyq_laneq_f32(mValue, 3, mValue, 2));
+#else
 	Vec3 v = sMin(mValue, Swizzle<SWIZZLE_Y, SWIZZLE_UNUSED, SWIZZLE_Z>());
 	v = sMin(v, v.Swizzle<SWIZZLE_Z, SWIZZLE_UNUSED, SWIZZLE_UNUSED>());
 	return v.GetX();
+#endif
 }
 
 float Vec3::ReduceMax() const
 {
+#if defined(JPH_USE_NEON)
+	return vmaxvq_f32(vcopyq_laneq_f32(mValue, 3, mValue, 2));
+#else
 	Vec3 v = sMax(mValue, Swizzle<SWIZZLE_Y, SWIZZLE_UNUSED, SWIZZLE_Z>());
 	v = sMax(v, v.Swizzle<SWIZZLE_Z, SWIZZLE_UNUSED, SWIZZLE_UNUSED>());
 	return v.GetX();
+#endif
 }
 
 Vec3 Vec3::GetNormalizedPerpendicular() const
@@ -1261,6 +1268,30 @@ Vec3 Vec3::GetNormalizedPerpendicular() const
 	// Normalize. Since the result has only two nonzero components; one of x^2 / y^2 plus z^2; the squared length is max(xx, yy) + zz. All lanes of the sqrt input are identical.
 	__m128 len = _mm_sqrt_ps(_mm_add_ps(_mm_max_ps(xx, yy), zz));
 	return _mm_div_ps(result, len);
+#elif defined(JPH_USE_NEON)
+	// Build both perpendicular candidates without branches (keeping Z == W):
+	// perp_x = [z, 0, -x, -x] (used when |x| > |y|)
+	// perp_y = [0, z, -y, -y] (used when |x| <= |y|)
+	float32x4_t zero = vdupq_n_f32(0.0f);
+	float32x4_t neg = vsubq_f32(zero, mValue);
+	float32x2_t zero_lo = vdup_n_f32(0.0f);
+	float32x2_t z_hi = vget_high_f32(mValue);
+	float32x4_t perp_x = vcombine_f32(vzip1_f32(z_hi, zero_lo), vdup_laneq_f32(neg, 0));
+	float32x4_t perp_y = vcombine_f32(vzip1_f32(zero_lo, z_hi), vdup_laneq_f32(neg, 1));
+
+	// Compare squared components instead of absolute values (saves the abs computation).
+	float32x4_t sq = vmulq_f32(mValue, mValue);
+	float32x4_t xx = vdupq_laneq_f32(sq, 0);
+	float32x4_t yy = vdupq_laneq_f32(sq, 1);
+	float32x4_t zz = vdupq_laneq_f32(sq, 2);
+	uint32x4_t x_gt_y = vcgtq_f32(xx, yy);
+
+	// Select perpendicular based on |x| > |y|.
+	float32x4_t result = vbslq_f32(x_gt_y, perp_x, perp_y);
+
+	// Normalize.
+	float32x4_t len = vsqrtq_f32(vaddq_f32(vmaxq_f32(xx, yy), zz));
+	return vdivq_f32(result, len);
 #else
 	float x = mF32[0], y = mF32[1], z = mF32[2];
 	float xx = x * x, yy = y * y, zz = z * z;
