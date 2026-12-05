@@ -103,14 +103,21 @@ void ClipPolyVsEdge(const VERTEX_ARRAY &inPolygonToClip, Vec3Arg inEdgeVertex1, 
 	// Get normal that is perpendicular to the edge and the clipping edge normal
 	Vec3 edge = inEdgeVertex2 - inEdgeVertex1;
 	Vec3 edge_normal = inClippingEdgeNormal.Cross(edge);
+	constexpr float cMinEdgeNormalSinSq = 1.0e-6f;
+	if (edge_normal.LengthSq() <= cMinEdgeNormalSinSq * inClippingEdgeNormal.LengthSq() * edge.LengthSq())
+		return;
 
 	// Project vertices of edge on inPolygonToClip
 	Vec3 polygon_normal = (inPolygonToClip[2] - inPolygonToClip[0]).Cross(inPolygonToClip[1] - inPolygonToClip[0]);
 	float polygon_normal_len_sq = polygon_normal.LengthSq();
+	if (polygon_normal_len_sq == 0.0f)
+		return;
 	Vec3 v1 = inEdgeVertex1 + polygon_normal.Dot(inPolygonToClip[0] - inEdgeVertex1) * polygon_normal / polygon_normal_len_sq;
 	Vec3 v2 = inEdgeVertex2 + polygon_normal.Dot(inPolygonToClip[0] - inEdgeVertex2) * polygon_normal / polygon_normal_len_sq;
 	Vec3 v12 = v2 - v1;
 	float v12_len_sq = v12.LengthSq();
+	if (v12_len_sq == 0.0f)
+		return;
 
 	// Determine state of last point
 	Vec3 e1 = inPolygonToClip[inPolygonToClip.size() - 1];
@@ -131,16 +138,21 @@ void ClipPolyVsEdge(const VERTEX_ARRAY &inPolygonToClip, Vec3Arg inEdgeVertex1, 
 			// Solve: (inEdgeVertex1 - X) . edge_normal = 0 and X = e1 + t * (e2 - e1) for X
 			Vec3 e12 = e2 - e1;
 			float denom = e12.Dot(edge_normal);
-			Vec3 clipped_point = denom != 0.0f? e1 + (prev_num / denom) * e12 : e1;
+			if (denom != 0.0f)
+			{
+				Vec3 clipped_point = e1 + (prev_num / denom) * e12;
 
-			// Project point on line segment v1, v2 so see if it falls outside if the edge
-			float projection = (clipped_point - v1).Dot(v12);
-			if (projection < 0.0f)
-				outClippedPolygon.push_back(v1);
-			else if (projection > v12_len_sq)
-				outClippedPolygon.push_back(v2);
+				// Project point on line segment v1, v2 so see if it falls outside if the edge
+				float projection = (clipped_point - v1).Dot(v12);
+				if (projection < 0.0f)
+					outClippedPolygon.push_back(v1);
+				else if (projection > v12_len_sq)
+					outClippedPolygon.push_back(v2);
+				else
+					outClippedPolygon.push_back(clipped_point);
+			}
 			else
-				outClippedPolygon.push_back(clipped_point);
+				cur_inside = prev_inside; // Edge is parallel to plane, treat point as if it were on the same side as the last point
 		}
 
 		// Update previous state
