@@ -1210,7 +1210,7 @@ UVec4 Vec3::ReinterpretAsInt() const
 
 float Vec3::ReduceMin() const
 {
-#ifdef JPH_USE_NEON
+#if defined(JPH_USE_NEON)
 	return vminvq_f32(vcopyq_laneq_f32(mValue, 3, mValue, 2));
 #else
 	Vec3 v = sMin(mValue, Swizzle<SWIZZLE_Y, SWIZZLE_UNUSED, SWIZZLE_Z>());
@@ -1221,7 +1221,7 @@ float Vec3::ReduceMin() const
 
 float Vec3::ReduceMax() const
 {
-#ifdef JPH_USE_NEON
+#if defined(JPH_USE_NEON)
 	return vmaxvq_f32(vcopyq_laneq_f32(mValue, 3, mValue, 2));
 #else
 	Vec3 v = sMax(mValue, Swizzle<SWIZZLE_Y, SWIZZLE_UNUSED, SWIZZLE_Z>());
