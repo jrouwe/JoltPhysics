@@ -5,10 +5,8 @@
 #pragma once
 
 // Include for __rdtsc
-#if defined(JPH_PLATFORM_WINDOWS)
+#if defined(JPH_PLATFORM_WINDOWS) && !(defined(JPH_CPU_X86) && (defined(JPH_COMPILER_CLANG) || defined(JPH_COMPILER_GCC)))
 	#include <intrin.h>
-#elif defined(JPH_CPU_X86) && defined(JPH_COMPILER_GCC)
-	#include <x86intrin.h>
 #elif defined(JPH_CPU_E2K)
 	#include <x86intrin.h>
 #elif defined(JPH_CPU_LOONGARCH)
@@ -29,6 +27,8 @@ JPH_INLINE uint64 GetProcessorTickCount()
 {
 #if defined(JPH_PLATFORM_BLUE)
 	return JPH_PLATFORM_BLUE_GET_TICKS();
+#elif defined(JPH_CPU_X86) && (defined(JPH_COMPILER_CLANG) || defined(JPH_COMPILER_GCC))
+	return __builtin_ia32_rdtsc();
 #elif defined(JPH_CPU_X86)
 	return __rdtsc();
 #elif defined(JPH_CPU_E2K)
