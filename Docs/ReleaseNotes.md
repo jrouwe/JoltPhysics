@@ -32,6 +32,7 @@ For breaking API changes see [this document](https://github.com/jrouwe/JoltPhysi
 * `TaperedCapsuleShape::GetVolume` returned the volume of the bounding box of the shape. It now returns the exact volume.
 * Created workaround for GCC 16 bug that caused corrupted values for `Vec3::sUnitSphere` and `GetTrianglesContextVertexList::sCreateUnitSphereHelper`, see #2258.
 * `CapsuleShape`, `TaperedCapsuleShape` and `TaperedCylinderShape` lost their density and user data settings when the shapes reduced to a simpler shape (e.g. `CapsuleShape` to `SphereShape` because the height is zero).
+* Fixed a tangent ray reporting two hits on a sphere when collecting back faces.
 
 ## v5.7.0
 
