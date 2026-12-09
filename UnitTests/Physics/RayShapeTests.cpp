@@ -416,6 +416,16 @@ TEST_SUITE("RayShapeTests")
 		TestRayHelper(shape, Vec3(-2, 0, 0), Vec3(2, 0, 0));
 		TestRayHelper(shape, Vec3(0, -2, 0), Vec3(0, 2, 0));
 		TestRayHelper(shape, Vec3(0, 0, -2), Vec3(0, 0, 2));
+
+		// A tangent ray hits the sphere only once, even when collecting back faces.
+		RayCastSettings settings;
+		settings.mTreatConvexAsSolid = false;
+		settings.mBackFaceModeConvex = EBackFaceMode::CollideWithBackFaces;
+		AllHitCollisionCollector<CastRayCollector> collector;
+		shape->CastRay({ Vec3(-4, 2, 0), Vec3(8, 0, 0) }, settings, SubShapeIDCreator(), collector);
+		CHECK(collector.mHits.size() == 1);
+		if (!collector.mHits.empty())
+			CHECK(collector.mHits[0].mFraction == 0.5f);
 	}
 
 	TEST_CASE("TestConvexHullShapeRay")
