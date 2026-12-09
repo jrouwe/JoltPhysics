@@ -534,8 +534,14 @@ JPH_SUPPRESS_WARNINGS_STD_BEGIN
 #if defined(JPH_COMPILER_MSVC) || (defined(JPH_COMPILER_CLANG) && defined(_MSC_VER)) // MSVC or clang-cl
 	#include <malloc.h> // for alloca
 #endif
-#if defined(JPH_USE_SSE)
+#if defined(JPH_USE_SSE) && (defined(JPH_COMPILER_MSVC) || defined(JPH_USE_AVX) || defined(JPH_USE_F16C) || defined(JPH_USE_LZCNT) || defined(JPH_USE_TZCNT) || defined(JPH_USE_FMADD))
 	#include <immintrin.h>
+#elif defined(JPH_USE_SSE4_2)
+	#include <nmmintrin.h>
+#elif defined(JPH_USE_SSE4_1)
+	#include <smmintrin.h>
+#elif defined(JPH_USE_SSE)
+	#include <emmintrin.h>
 #elif defined(JPH_USE_NEON)
 	#ifdef JPH_COMPILER_MSVC
 		#include <intrin.h>
