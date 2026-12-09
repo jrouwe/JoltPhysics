@@ -6,7 +6,7 @@
 
 JPH_NAMESPACE_BEGIN
 
-/// This function performs Gauss-Jordan elimination to solve a matrix equation.
+/// This function performs Gaussian elimination with partial pivoting and back substitution to solve a matrix equation.
 /// A must be an NxN matrix and B must be an NxM matrix forming the equation A * x = B
 /// on output B will contain x and A will be destroyed.
 ///
@@ -14,7 +14,7 @@ JPH_NAMESPACE_BEGIN
 /// Set A to the matrix to invert, set B to identity and let GaussianElimination solve
 /// the equation, on return B will be the inverse of A. And A is destroyed.
 ///
-/// Taken and adapted from Numerical Recipes in C paragraph 2.1
+/// Based on Numerical Recipes in C paragraph 2.1 (pivoting) and 2.2 (Gaussian elimination with backsubstitution)
 template <class MatrixA, class MatrixB>
 bool GaussianElimination(MatrixA &ioA, MatrixB &ioB, float inTolerance = 1.0e-16f)
 {
@@ -26,73 +26,59 @@ bool GaussianElimination(MatrixA &ioA, MatrixB &ioB, float inTolerance = 1.0e-16
 	JPH_ASSERT(ioA.GetRows() == n);
 	JPH_ASSERT(ioB.GetRows() == n);
 
-	// Create array for bookkeeping on pivoting
-	int *ipiv = (int *)JPH_STACK_ALLOC(n * sizeof(int));
-	memset(ipiv, 0, n * sizeof(int));
-
+	// Forward elimination, reduce A to upper triangular form
 	for (uint i = 0; i < n; ++i)
 	{
-		// Initialize pivot element as the diagonal
-		uint pivot_row = i, pivot_col = i;
-
-		// Determine pivot element
-		float largest_element = 0.0f;
-		for (uint j = 0; j < n; ++j)
-			if (ipiv[j] != 1)
-				for (uint k = 0; k < n; ++k)
-				{
-					if (ipiv[k] == 0)
-					{
-						float element = abs(ioA(j, k));
-						if (element >= largest_element)
-						{
-							largest_element = element;
-							pivot_row = j;
-							pivot_col = k;
-						}
-					}
-					else if (ipiv[k] > 1)
-					{
-						return false;
-					}
-				}
-
-		// Mark this column as used
-		++ipiv[pivot_col];
-
-		// Exchange rows when needed so that the pivot element is at ioA(pivot_col, pivot_col) instead of at ioA(pivot_row, pivot_col)
-		if (pivot_row != pivot_col)
+		// Determine pivot element: the largest element in column i on or below the diagonal
+		uint pivot_row = i;
+		float largest_element = abs(ioA(i, i));
+		for (uint j = i + 1; j < n; ++j)
 		{
-			for (uint j = 0; j < n; ++j)
-				std::swap(ioA(pivot_row, j), ioA(pivot_col, j));
-			for (uint j = 0; j < m; ++j)
-				std::swap(ioB(pivot_row, j), ioB(pivot_col, j));
+			float element = abs(ioA(j, i));
+			if (element > largest_element)
+			{
+				largest_element = element;
+				pivot_row = j;
+			}
 		}
 
-		// Get diagonal element that we are about to set to 1
-		float diagonal_element = ioA(pivot_col, pivot_col);
-		if (abs(diagonal_element) < inTolerance)
+		// If the whole column is zero the matrix is singular
+		if (largest_element < inTolerance)
 			return false;
 
-		// Divide the whole row by the pivot element, making ioA(pivot_col, pivot_col) = 1
-		for (uint j = 0; j < n; ++j)
-			ioA(pivot_col, j) /= diagonal_element;
-		for (uint j = 0; j < m; ++j)
-			ioB(pivot_col, j) /= diagonal_element;
-		ioA(pivot_col, pivot_col) = 1.0f;
+		// Exchange rows when needed so that the pivot element is at ioA(i, i)
+		if (pivot_row != i)
+		{
+			for (uint j = i; j < n; ++j)
+				std::swap(ioA(pivot_row, j), ioA(i, j));
+			for (uint j = 0; j < m; ++j)
+				std::swap(ioB(pivot_row, j), ioB(i, j));
+		}
 
-		// Next reduce the rows, except for the pivot one,
-		// after this step the pivot_col column is zero except for the pivot element which is 1
-		for (uint j = 0; j < n; ++j)
-			if (j != pivot_col)
-			{
-				float element = ioA(j, pivot_col);
-				for (uint k = 0; k < n; ++k)
-					ioA(j, k) -= ioA(pivot_col, k) * element;
-				for (uint k = 0; k < m; ++k)
-					ioB(j, k) -= ioB(pivot_col, k) * element;
-				ioA(j, pivot_col) = 0.0f;
-			}
+		// Eliminate column i from the rows below the pivot
+		float pivot = ioA(i, i);
+		for (uint j = i + 1; j < n; ++j)
+		{
+			float factor = ioA(j, i) / pivot;
+			for (uint k = i + 1; k < n; ++k)
+				ioA(j, k) -= factor * ioA(i, k);
+			for (uint k = 0; k < m; ++k)
+				ioB(j, k) -= factor * ioB(i, k);
+			ioA(j, i) = 0.0f;
+		}
+	}
+
+	// Back substitution, solve the upper triangular system from the last row up
+	for (uint i = n; i-- > 0; )
+	{
+		float diagonal_element = ioA(i, i);
+		for (uint k = 0; k < m; ++k)
+		{
+			float sum = ioB(i, k);
+			for (uint j = i + 1; j < n; ++j)
+				sum -= ioA(i, j) * ioB(j, k);
+			ioB(i, k) = sum / diagonal_element;
+		}
 	}
 
 	// Success
