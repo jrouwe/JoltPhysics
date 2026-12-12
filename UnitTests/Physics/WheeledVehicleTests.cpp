@@ -388,7 +388,8 @@ TEST_SUITE("WheeledVehicleTests")
 				{
 					const WheelWV *wv = static_cast<const WheelWV *>(w);
 					CHECK(wv->GetContactBodyID() == floor_id);
-					CHECK(wv->GetAngularVelocity() == 0.0f);
+					// Not exactly 0: the drive train leaves round off of the order of 1.0e-14 rad/s on 32 bit builds
+					CHECK_APPROX_EQUAL(wv->GetAngularVelocity(), 0.0f, 1.0e-6f);
 					CHECK(wv->mLongitudinalSlip == 1.0f);
 					CHECK(wv->mCombinedLongitudinalFriction == 0.0f);
 				}
