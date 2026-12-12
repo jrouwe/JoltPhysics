@@ -380,6 +380,7 @@ TEST_SUITE("WheeledVehicleTests")
 			CHECK(constraint->GetWheels().size() == 4);
 			for (Wheel *w : constraint->GetWheels())
 				w->SetAngularVelocity(0.0f);
+			constraint->ResetWarmStart(); // Forget the impulses of the settling phase, warm starting can leave a tiny angular velocity on the wheels
 			c.GetBodyInterface().SetLinearVelocity(body->GetID(), Vec3(0, 0, 10));
 			controller->SetDriverInput(0.0f, 0.0f, brake, 0.0f);
 			for (int i = 0; i < 30; ++i)
@@ -389,8 +390,7 @@ TEST_SUITE("WheeledVehicleTests")
 				{
 					const WheelWV *wv = static_cast<const WheelWV *>(w);
 					CHECK(wv->GetContactBodyID() == floor_id);
-					// Not exactly 0: the drive train leaves round off of the order of 1.0e-14 rad/s on 32 bit builds
-					CHECK_APPROX_EQUAL(wv->GetAngularVelocity(), 0.0f, 1.0e-6f);
+					CHECK(wv->GetAngularVelocity() == 0.0f);
 					CHECK(wv->mLongitudinalSlip == 1.0f);
 					CHECK(wv->mCombinedLongitudinalFriction == 0.0f);
 				}

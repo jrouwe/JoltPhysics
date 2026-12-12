@@ -35,7 +35,7 @@ For breaking API changes see [this document](https://github.com/jrouwe/JoltPhysi
 * `CapsuleShape`, `TaperedCapsuleShape` and `TaperedCylinderShape` lost their density and user data settings when the shapes reduced to a simpler shape (e.g. `CapsuleShape` to `SphereShape` because the height is zero).
 * Fixed a tangent ray reporting two hits on a sphere when collecting back faces.
 * `VehicleConstraint` used the shape origin instead of the center of mass to compute the suspension stiffness for springs using `FrequencyAndDamping` / `MassNormalizedStiffnessAndDamping`. Vehicles whose center of mass is offset along another axis than the up axis will behave differently.
-* `LinearCurve::GetValue` could return a value slightly outside of the range of the two surrounding points because of round off. A tire friction curve that goes to 0 could therefore give a wheel a NaN friction (the default friction combine function of `VehicleConstraint` takes a square root), which removed the tire friction limit on the impulse of that wheel.
+* `LinearCurve::GetValue` could return a value slightly outside of the range of the curve because of floating point round off. A tire friction curve with a minimum value of 0 could produce a slightly negative number resulting in a NaN friction (by default friction is combined with `Sqrt(friction1 * friction2)`).
 
 ## v5.7.0
 
