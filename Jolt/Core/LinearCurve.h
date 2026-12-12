@@ -50,7 +50,7 @@ public:
 
 	/// Sample value on the curve
 	/// @param inX X value to sample at
-	/// @return Interpolated Y value
+	/// @return Interpolated Y value. When inX lies between two adjacent points, the value lies between their Y values.
 	float				GetValue(float inX) const;
 
 	/// Saves the state of this object in binary form to inStream.

@@ -35,7 +35,10 @@ float LinearCurve::GetValue(float inX) const
 		return mPoints.back().mY;
 
 	Points::const_iterator i1 = i2 - 1;
-	return i1->mY + (inX - i1->mX) * (i2->mY - i1->mY) / (i2->mX - i1->mX);
+	float y = i1->mY + (inX - i1->mX) * (i2->mY - i1->mY) / (i2->mX - i1->mX);
+
+	// Round off can place the interpolated value slightly outside of the range spanned by the two points (e.g. below 0 when the curve goes to 0), so clamp it
+	return Clamp(y, min(i1->mY, i2->mY), max(i1->mY, i2->mY));
 }
 
 void LinearCurve::SaveBinaryState(StreamOut &inStream) const

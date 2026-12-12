@@ -34,6 +34,7 @@ For breaking API changes see [this document](https://github.com/jrouwe/JoltPhysi
 * Created workaround for GCC 16 bug that caused corrupted values for `Vec3::sUnitSphere` and `GetTrianglesContextVertexList::sCreateUnitSphereHelper`, see #2258.
 * `CapsuleShape`, `TaperedCapsuleShape` and `TaperedCylinderShape` lost their density and user data settings when the shapes reduced to a simpler shape (e.g. `CapsuleShape` to `SphereShape` because the height is zero).
 * Fixed a tangent ray reporting two hits on a sphere when collecting back faces.
+* `LinearCurve::GetValue` could return a value slightly outside of the range of the two surrounding points because of round off. A tire friction curve that goes to 0 could therefore give a wheel a NaN friction (the default friction combine function of `VehicleConstraint` takes a square root), which removed the tire friction limit on the impulse of that wheel.
 
 ## v5.7.0
 
