@@ -54,4 +54,23 @@ TEST_SUITE("LinearCurveTest")
 		CHECK_APPROX_EQUAL(curve.GetValue(5.0f), 60.0f);
 		CHECK_APPROX_EQUAL(curve.GetValue(5.1f), 60.0f);
 	}
+
+	TEST_CASE("TestValueBetweenPoints")
+	{
+		// Without clamping, round off makes the interpolation evaluate to -/+1.2e-7 at x = 1
+		for (float y1 : { 1.25f, -1.25f })
+		{
+			LinearCurve curve;
+			curve.AddPoint(0.03f, y1);
+			curve.AddPoint(1.0f, 0.0f);
+
+			CHECK(curve.GetValue(1.0f) == 0.0f);
+			for (int i = 3; i <= 100; ++i)
+			{
+				float y = curve.GetValue(0.01f * float(i));
+				CHECK(y >= min(y1, 0.0f));
+				CHECK(y <= max(y1, 0.0f));
+			}
+		}
+	}
 }

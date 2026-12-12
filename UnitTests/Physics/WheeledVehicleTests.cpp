@@ -40,6 +40,7 @@ TEST_SUITE("WheeledVehicleTests")
 		float		mFrontBackLimitedSlipRatio = 1.4f;
 		float		mLeftRightLimitedSlipRatio = 1.4f;
 		bool		mAntiRollbar = true;
+		const LinearCurve *mLongitudinalFriction = nullptr;	// If set, replaces the longitudinal friction curve of every wheel
 	};
 
 	// Helper function to create a vehicle
@@ -89,6 +90,8 @@ TEST_SUITE("WheeledVehicleTests")
 			w->mWidth = inSettings.mWheelWidth;
 			w->mSuspensionMinLength = inSettings.mSuspensionMinLength;
 			w->mSuspensionMaxLength = inSettings.mSuspensionMaxLength;
+			if (inSettings.mLongitudinalFriction != nullptr)
+				static_cast<WheelSettingsWV *>(w)->mLongitudinalFriction = *inSettings.mLongitudinalFriction;
 		}
 
 		WheeledVehicleControllerSettings *controller = new WheeledVehicleControllerSettings;
@@ -343,6 +346,58 @@ TEST_SUITE("WheeledVehicleTests")
 				CHECK(body->GetPosition().GetZ() > 0.5f);
 			else
 				CHECK_APPROX_EQUAL(body->GetPosition().GetZ(), 0, 0.06_r);
+		}
+	}
+
+	// A friction curve that falls to 0 must give a friction of 0 there, not NaN: the default friction combine function takes the square root of it
+	TEST_CASE("TestFrictionCurveFallingToZero")
+	{
+		// The tires have no grip at a slip of 1. With these points, the linear interpolation between the last two points evaluated at x = 1 gives -1.2e-7 when not clamped.
+		LinearCurve friction;
+		friction.AddPoint(0.0f, 0.0f);
+		friction.AddPoint(0.03f, 1.25f);
+		friction.AddPoint(1.0f, 0.0f);
+
+		// Test with the wheels locked by the brakes and with the wheels free to rotate, as the brake impulse and the friction impulse are limited in different ways
+		for (float brake : { 1.0f, 0.0f })
+		{
+			CAPTURE(brake);
+
+			PhysicsTestContext c;
+			BodyID floor_id = c.CreateFloor().GetID();
+
+			VehicleSettings settings;
+			settings.mLongitudinalFriction = &friction;
+			VehicleConstraint *constraint = AddVehicle(c, settings);
+			Body *body = constraint->GetVehicleBody();
+			WheeledVehicleController *controller = static_cast<WheeledVehicleController *>(constraint->GetController());
+
+			// Let the vehicle settle on the ground
+			c.Simulate(1.0f);
+			CheckOnGround(constraint, settings, floor_id);
+
+			// Slide forward with wheels that don't rotate: the longitudinal slip is exactly 1, so the tires have no grip and cannot make the wheels rotate
+			CHECK(constraint->GetWheels().size() == 4);
+			for (Wheel *w : constraint->GetWheels())
+				w->SetAngularVelocity(0.0f);
+			constraint->ResetWarmStart(); // Forget the impulses of the settling phase, warm starting can leave a tiny angular velocity on the wheels
+			c.GetBodyInterface().SetLinearVelocity(body->GetID(), Vec3(0, 0, 10));
+			controller->SetDriverInput(0.0f, 0.0f, brake, 0.0f);
+			for (int i = 0; i < 30; ++i)
+			{
+				c.SimulateSingleStep();
+				for (const Wheel *w : constraint->GetWheels())
+				{
+					const WheelWV *wv = static_cast<const WheelWV *>(w);
+					CHECK(wv->GetContactBodyID() == floor_id);
+					CHECK(wv->GetAngularVelocity() == 0.0f);
+					CHECK(wv->mLongitudinalSlip == 1.0f);
+					CHECK(wv->mCombinedLongitudinalFriction == 0.0f);
+				}
+			}
+
+			// Without grip the wheels cannot slow the vehicle down, only the linear damping of the body does: 10 * (1 - 0.05 / 60)^30 = 9.753 m/s
+			CHECK(body->GetLinearVelocity().GetZ() > 9.7f);
 		}
 	}
 
