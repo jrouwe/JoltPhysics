@@ -425,6 +425,7 @@ void VehicleConstraint::CalculatePitchRollConstraintProperties(RMat44Arg inBodyT
 void VehicleConstraint::SetupVelocityConstraint(float inDeltaTime)
 {
 	RMat44 body_transform = mBody->GetWorldTransform();
+	Vec3 center_of_mass = mBody->GetShape()->GetCenterOfMass();
 
 	for (Wheel *w : mWheels)
 		if (w->mContactBody != nullptr)
@@ -445,8 +446,9 @@ void VehicleConstraint::SetupVelocityConstraint(float inDeltaTime)
 				{
 					// Calculate effective mass based on vehicle configuration (the stiffness of the spring should not be affected by the dynamics of the vehicle): K = 1 / (J M^-1 J^T)
 					// Note that if no suspension force point is supplied we don't know where the force is applied so we assume it is applied at average suspension length
+					// The force point is relative to the shape origin, the inverse inertia is about the center of mass so the lever arm is taken relative to the center of mass
 					Vec3 force_point = settings->mEnableSuspensionForcePoint? settings->mSuspensionForcePoint : settings->mPosition + 0.5f * (settings->mSuspensionMinLength + settings->mSuspensionMaxLength) * settings->mSuspensionDirection;
-					Vec3 force_point_x_neg_up = force_point.Cross(-mUp);
+					Vec3 force_point_x_neg_up = (force_point - center_of_mass).Cross(-mUp);
 					const MotionProperties *mp = mBody->GetMotionProperties();
 					float effective_mass = 1.0f / (mp->GetInverseMass() + force_point_x_neg_up.Dot(mp->GetLocalSpaceInverseInertia().Multiply3x3(force_point_x_neg_up)));
 

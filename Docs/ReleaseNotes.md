@@ -34,6 +34,7 @@ For breaking API changes see [this document](https://github.com/jrouwe/JoltPhysi
 * Created workaround for GCC 16 bug that caused corrupted values for `Vec3::sUnitSphere` and `GetTrianglesContextVertexList::sCreateUnitSphereHelper`, see #2258.
 * `CapsuleShape`, `TaperedCapsuleShape` and `TaperedCylinderShape` lost their density and user data settings when the shapes reduced to a simpler shape (e.g. `CapsuleShape` to `SphereShape` because the height is zero).
 * Fixed a tangent ray reporting two hits on a sphere when collecting back faces.
+* `VehicleConstraint` computed the stiffness of a suspension spring specified by frequency or by mass normalized stiffness with the lever arm taken from the shape origin instead of the center of mass. A vehicle whose center of mass was offset from its shape origin other than along its up axis (e.g. moved forward with an `OffsetCenterOfMassShape`) got the wrong suspension stiffness, so it settled at different suspension lengths and a different pitch or roll than the same vehicle with its shape origin at the center of mass. Such vehicles can now sit and handle differently; springs specified by stiffness and damping are not affected.
 
 ## v5.7.0
 
