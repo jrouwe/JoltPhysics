@@ -205,11 +205,13 @@ void ManifoldBetweenTwoFaces(Vec3Arg inContactPoint1, Vec3Arg inContactPoint2, V
 			plane_normal = first_edge.Cross(penetration_axis).Cross(first_edge);
 		}
 
-		// If penetration axis and plane normal are perpendicular, fall back to the contact points
+		// If penetration axis and plane normal are (nearly) perpendicular, fall back to the contact points
+		constexpr float cMinCosSq = 1.0e-6f;
+		float penetration_axis_len_sq = penetration_axis.LengthSq();
 		float penetration_axis_dot_plane_normal = penetration_axis.Dot(plane_normal);
-		if (penetration_axis_dot_plane_normal != 0.0f)
+		if (Square(penetration_axis_dot_plane_normal) > cMinCosSq * penetration_axis_len_sq * plane_normal.LengthSq())
 		{
-			float penetration_axis_len = penetration_axis.Length();
+			float penetration_axis_len = Sqrt(penetration_axis_len_sq);
 
 			for (Vec3 p2 : clipped_face)
 			{
