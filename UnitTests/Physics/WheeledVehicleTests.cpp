@@ -6,6 +6,7 @@
 #include "PhysicsTestContext.h"
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
 #include <Jolt/Physics/Collision/Shape/OffsetCenterOfMassShape.h>
+#include <Jolt/Physics/Collision/Shape/RotatedTranslatedShape.h>
 #include <Jolt/Physics/Vehicle/WheeledVehicleController.h>
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
 #include "Layers.h"
@@ -397,6 +398,98 @@ TEST_SUITE("WheeledVehicleTests")
 
 			// Without grip the wheels cannot slow the vehicle down, only the linear damping of the body does: 10 * (1 - 0.05 / 60)^30 = 9.753 m/s
 			CHECK(body->GetLinearVelocity().GetZ() > 9.7f);
+		}
+	}
+
+	// When the suspension spring of a wheel is specified by frequency and damping, its stiffness follows from the effective mass of the vehicle at the suspension force point.
+	// That effective mass is a property of the rigid body, so it cannot depend on where the origin of the vehicle's shape is placed relative to its center of mass.
+	TEST_CASE("TestSuspensionIndependentOfShapeOrigin")
+	{
+		const float cHalfWidth = 0.9f, cHalfHeight = 0.2f, cHalfLength = 2.0f;
+		const float cWheelX = 0.9f, cWheelY = -0.18f, cWheelZ = 1.4f;
+		const float cSuspensionMinLength = 0.3f, cSuspensionMaxLength = 0.5f;
+		const RVec3 cCenterOfMassPosition(0, 1, 0);
+
+		// Create a vehicle whose shape origin lies at inShapeOrigin relative to its center of mass, everything else is the same
+		auto create_vehicle = [&](PhysicsTestContext &inContext, Vec3Arg inShapeOrigin, bool inEnableSuspensionForcePoint)
+		{
+			RefConst<Shape> box = new BoxShape(Vec3(cHalfWidth, cHalfHeight, cHalfLength));
+			RefConst<Shape> car_shape = inShapeOrigin.IsNearZero()? box : RotatedTranslatedShapeSettings(-inShapeOrigin, Quat::sIdentity(), box).Create().Get();
+			CHECK_APPROX_EQUAL(car_shape->GetCenterOfMass(), -inShapeOrigin);
+			BodyCreationSettings car_body_settings(car_shape, cCenterOfMassPosition + inShapeOrigin, Quat::sIdentity(), EMotionType::Dynamic, Layers::MOVING);
+			car_body_settings.mOverrideMassProperties = EOverrideMassProperties::CalculateInertia;
+			car_body_settings.mMassPropertiesOverride.mMass = 1500.0f;
+			Body *car_body = inContext.GetBodyInterface().CreateBody(car_body_settings);
+			inContext.GetBodyInterface().AddBody(car_body->GetID(), EActivation::Activate);
+			CHECK(car_body->IsActive());
+
+			VehicleConstraintSettings vehicle;
+			vehicle.mWheels.resize(4);
+			vehicle.mWheels[FL_WHEEL] = new WheelSettingsWV;
+			vehicle.mWheels[FL_WHEEL]->mPosition = Vec3(cWheelX, cWheelY, cWheelZ);
+			vehicle.mWheels[FR_WHEEL] = new WheelSettingsWV;
+			vehicle.mWheels[FR_WHEEL]->mPosition = Vec3(-cWheelX, cWheelY, cWheelZ);
+			vehicle.mWheels[BL_WHEEL] = new WheelSettingsWV;
+			vehicle.mWheels[BL_WHEEL]->mPosition = Vec3(cWheelX, cWheelY, -cWheelZ);
+			vehicle.mWheels[BR_WHEEL] = new WheelSettingsWV;
+			vehicle.mWheels[BR_WHEEL]->mPosition = Vec3(-cWheelX, cWheelY, -cWheelZ);
+			for (WheelSettings *w : vehicle.mWheels)
+			{
+				w->mPosition -= inShapeOrigin; // Wheel positions are relative to the shape origin
+				w->mSuspensionMinLength = cSuspensionMinLength;
+				w->mSuspensionMaxLength = cSuspensionMaxLength;
+				w->mSuspensionSpring = SpringSettings(ESpringMode::FrequencyAndDamping, 1.5f, 0.5f);
+				w->mEnableSuspensionForcePoint = inEnableSuspensionForcePoint;
+				w->mSuspensionForcePoint = w->mPosition + w->mSuspensionDirection * cSuspensionMaxLength + Vec3(0, 0, 0.2f); // A different lever arm than the default force point
+			}
+			WheeledVehicleControllerSettings *controller = new WheeledVehicleControllerSettings;
+			controller->mDifferentials.resize(1);
+			controller->mDifferentials[0].mLeftWheel = FL_WHEEL;
+			controller->mDifferentials[0].mRightWheel = FR_WHEEL;
+			vehicle.mController = controller;
+
+			VehicleConstraint *constraint = new VehicleConstraint(*car_body, vehicle);
+			constraint->SetVehicleCollisionTester(new VehicleCollisionTesterRay(Layers::MOVING));
+			inContext.GetSystem()->AddConstraint(constraint);
+			inContext.GetSystem()->AddStepListener(constraint);
+			return constraint;
+		};
+
+		for (bool enable_suspension_force_point : { false, true })
+		{
+			// The reference vehicle has its shape origin at the center of mass, after 3 seconds it has gone to sleep on its suspension, within its limits
+			PhysicsTestContext c_ref;
+			BodyID floor_ref = c_ref.CreateFloor().GetID();
+			VehicleConstraint *ref = create_vehicle(c_ref, Vec3::sZero(), enable_suspension_force_point);
+			c_ref.Simulate(3.0f);
+			CHECK(!ref->GetVehicleBody()->IsActive());
+			for (const Wheel *w : ref->GetWheels())
+			{
+				CHECK(w->GetContactBodyID() == floor_ref);
+				CHECK(w->GetSuspensionLength() > cSuspensionMinLength + 0.01f);
+				CHECK(w->GetSuspensionLength() < cSuspensionMaxLength - 0.01f);
+			}
+
+			// The same vehicle with its shape origin ahead of, behind, beside and above the center of mass
+			for (Vec3 shape_origin : { Vec3(0, 0, 0.5f), Vec3(0, 0, -0.5f), Vec3(0.3f, 0, 0), Vec3(0.3f, 0.1f, -0.5f) })
+			{
+				PhysicsTestContext c;
+				BodyID floor = c.CreateFloor().GetID();
+				VehicleConstraint *test = create_vehicle(c, shape_origin, enable_suspension_force_point);
+				c.Simulate(3.0f);
+				CHECK(!test->GetVehicleBody()->IsActive());
+
+				// The suspension is compressed the same
+				for (uint w = 0; w < 4; ++w)
+				{
+					CHECK(test->GetWheel(w)->GetContactBodyID() == floor);
+					CHECK_APPROX_EQUAL(test->GetWheel(w)->GetSuspensionLength(), ref->GetWheel(w)->GetSuspensionLength(), 1.0e-3f);
+				}
+
+				// The bodies are in the same pose
+				CHECK_APPROX_EQUAL(test->GetVehicleBody()->GetCenterOfMassPosition(), ref->GetVehicleBody()->GetCenterOfMassPosition(), 1.0e-3_r);
+				CHECK_APPROX_EQUAL(test->GetVehicleBody()->GetRotation(), ref->GetVehicleBody()->GetRotation(), 1.0e-3f);
+			}
 		}
 	}
 }
