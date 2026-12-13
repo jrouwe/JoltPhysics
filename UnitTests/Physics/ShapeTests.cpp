@@ -1300,6 +1300,63 @@ TEST_SUITE("ShapeTests")
 			}
 	}
 
+	// Repro for #2262: a short upright capsule/tapered capsule/cylinder on a large static box must not produce far contact points
+	TEST_CASE("TestShortCapsuleOnBoxManifold")
+	{
+		// Specific cases from issue #2262 plus tapered capsule, cylinder, and tapered cylinder variants
+		struct Case
+		{
+			RefConst<Shape>	mShape;
+			Quat			mRotation;
+		};
+
+		const Case cases[] = {
+			{ new CapsuleShape(0.0031f, 0.0088f), Quat::sIdentity() },
+			{ new CapsuleShape(0.009f, 0.009f), Quat::sIdentity() },
+			{ new CapsuleShape(0.0031f, 0.0088f), Quat::sRotation(Vec3(1, 0, -1).Normalized(), 1.0e-4f) },
+			{ TaperedCapsuleShapeSettings(0.0031f, 0.0088f, 0.007f).Create().Get(), Quat::sIdentity() },
+			{ new CylinderShape(0.0031f, 0.0088f, 0.001f), Quat::sRotation(Vec3::sAxisZ(), 0.49f * JPH_PI) },
+			{ TaperedCylinderShapeSettings(0.02f, 0.002f, 0.02f, 0.001f).Create().Get(), Quat::sRotation(Vec3::sAxisZ(), 0.25f * JPH_PI) },
+		};
+
+		constexpr float cTolerance = 1.0e-3f;
+
+		for (const Case &tc : cases)
+		{
+			PhysicsTestContext c;
+			LoggingContactListener listener;
+			c.GetSystem()->SetContactListener(&listener);
+
+			Body &floor = c.CreateFloor(); // 200 x 2 x 200 box at (0, -1, 0), top face at y = 0
+			Body &body = c.CreateBody(BodyCreationSettings(tc.mShape, RVec3(0, 0, 0), tc.mRotation, EMotionType::Dynamic, Layers::MOVING), EActivation::Activate);
+
+			// Contact points must lie within the bounds of the body before the step (the floor is much larger so this is the tightest bound)
+			AABox bounds = body.GetWorldSpaceBounds();
+			bounds.ExpandBy(Vec3::sReplicate(cTolerance));
+
+			c.SimulateSingleStep();
+
+			int index = listener.Find(LoggingContactListener::EType::Add, floor.GetID(), body.GetID());
+			CHECK(index >= 0);
+			if (index >= 0)
+			{
+				const ContactManifold &manifold = listener.GetEntry(size_t(index)).mManifold;
+				CHECK(manifold.mRelativeContactPointsOn1.size() >= 1);
+				for (ContactPoints::size_type i = 0; i < manifold.mRelativeContactPointsOn1.size(); ++i)
+				{
+					RVec3 p1 = manifold.GetWorldSpaceContactPointOn1(i);
+					RVec3 p2 = manifold.GetWorldSpaceContactPointOn2(i);
+					CAPTURE(p1);
+					CAPTURE(p2);
+					CAPTURE(manifold.mWorldSpaceNormal);
+					CHECK(abs(p1.GetY()) < cTolerance); // On the top face of the floor
+					CHECK(bounds.Contains(Vec3(p1)));
+					CHECK(bounds.Contains(Vec3(p2)));
+				}
+			}
+		}
+	}
+
 	// Checks that GetTrianglesStart / Next returns a closed, outward facing mesh with all vertices on the surface of the shape.
 	// inDistanceToSurface receives the vertex in shape space (i.e. not relative to the center of mass) and should return 0 if the vertex is on the surface.
 	// The volume of the mesh must be in the range [inMinVolume, inMaxVolume].
