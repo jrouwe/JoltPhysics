@@ -287,6 +287,8 @@ public:
 	JPH_INLINE Vec4				FlipSign() const;
 
 	/// Calculate the sine and cosine for each element of this vector (input in radians)
+	/// For very large angles, argument reduction loses precision and the results may fall outside [-1, 1] or become infinite.
+	/// When accumulating angles, wrap them periodically, e.g. to [-PI, PI].
 	inline void					SinCos(Vec4 &outSin, Vec4 &outCos) const;
 
 	/// Calculate the tangent for each element of this vector (input in radians)

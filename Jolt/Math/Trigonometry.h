@@ -9,6 +9,7 @@ JPH_NAMESPACE_BEGIN
 // Note that this file exists because std::sin etc. are not platform independent and will lead to non-deterministic simulation
 
 /// Sine of x (input in radians)
+/// See Vec4::SinCos for limitations on large angles.
 JPH_INLINE float Sin(float inX)
 {
 	Vec4 s, c;
@@ -17,6 +18,7 @@ JPH_INLINE float Sin(float inX)
 }
 
 /// Cosine of x (input in radians)
+/// See Vec4::SinCos for limitations on large angles.
 JPH_INLINE float Cos(float inX)
 {
 	Vec4 s, c;
