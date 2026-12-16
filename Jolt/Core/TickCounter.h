@@ -18,7 +18,7 @@ JPH_NAMESPACE_BEGIN
 #if defined(JPH_PLATFORM_WINDOWS_UWP) || (defined(JPH_PLATFORM_WINDOWS) && defined(JPH_CPU_ARM))
 
 /// Functionality to get the processors cycle counter
-uint64 GetProcessorTickCount(); // Not inline to avoid having to include Windows.h
+JPH_EXPORT uint64 GetProcessorTickCount(); // Not inline to avoid having to include Windows.h
 
 #else
 
