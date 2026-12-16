@@ -16,4 +16,4 @@ echo Generating Ninja Multi-Config for compiler \"$COMPILER\" in folder \"$BUILD
 
 cmake -S . -B $BUILD_DIR -G "Ninja Multi-Config" -DCMAKE_CXX_COMPILER=$COMPILER "${@}"
 
-echo Compile by running \"cmake --build . --config Debug \&\& ./UnitTests\" in folder \"$BUILD_DIR\"
+echo Compile by running \"cmake --build . --config Debug \&\& ./Debug/UnitTests\" in folder \"$BUILD_DIR\"
