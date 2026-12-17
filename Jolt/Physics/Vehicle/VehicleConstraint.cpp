@@ -500,13 +500,20 @@ void VehicleConstraint::SetupVelocityConstraint(float inDeltaTime)
 				// Note that we clamp 1 / cos(alpha) to the range [0.1, 1] in order not to increase the stiffness / damping by too much.
 				Vec3 ws_direction = body_transform.Multiply3x3(settings->mSuspensionDirection);
 				float cos_angle = max(0.1f, ws_direction.Dot(neg_contact_normal));
+				float anti_roll_offset = 0.0f;
+				if (stiffness > 0.0f) // Without stiffness the suspension is rigid and an anti rollbar has no effect
+					anti_roll_offset = w->mAntiRollBarImpulse / (inDeltaTime * stiffness);
 				stiffness /= cos_angle;
 				damping /= cos_angle;
 
 				// Get the value of the constraint equation
 				float c = w->mSuspensionLength - settings->mSuspensionMaxLength - settings->mSuspensionPreloadLength;
 
-				w->mSuspensionPart.CalculateConstraintPropertiesWithStiffnessAndDamping(inDeltaTime, *mBody, r1_plus_u, *w->mContactBody, r2, neg_contact_normal, w->mAntiRollBarImpulse, c, stiffness, damping);
+				// The anti rollbar adds a force F to the spring's -k * x, which is the same as moving the spring's rest position by F / k.
+				// Its impulse cannot be passed as the bias of the constraint since the bias is a velocity.
+				c += anti_roll_offset;
+
+				w->mSuspensionPart.CalculateConstraintPropertiesWithStiffnessAndDamping(inDeltaTime, *mBody, r1_plus_u, *w->mContactBody, r2, neg_contact_normal, 0.0f, c, stiffness, damping);
 			}
 			else
 				w->mSuspensionPart.Deactivate();
