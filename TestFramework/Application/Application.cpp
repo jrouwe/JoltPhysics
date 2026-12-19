@@ -35,6 +35,10 @@
 	#include <Input/Android/KeyboardAndroid.h>
 	#include <Input/Android/MouseAndroid.h>
 	#include <Window/ApplicationWindowAndroid.h>
+#elif defined(JPH_PLATFORM_WASM)
+	#include <Input/Web/KeyboardWeb.h>
+	#include <Input/Web/MouseWeb.h>
+	#include <Window/ApplicationWindowWeb.h>
 #endif
 
 #ifdef JPH_USE_VK
@@ -104,6 +108,8 @@ Application::Application(const char *inApplicationName, [[maybe_unused]] const S
 		mWindow = new ApplicationWindowIOS;
 	#elif defined(JPH_PLATFORM_ANDROID)
 		mWindow = new ApplicationWindowAndroid;
+	#elif defined(JPH_PLATFORM_WASM)
+		mWindow = new ApplicationWindowWeb;
 	#else
 		#error No window defined
 	#endif
@@ -142,6 +148,8 @@ Application::Application(const char *inApplicationName, [[maybe_unused]] const S
 		mKeyboard = new KeyboardMacOS;
 	#elif defined(JPH_PLATFORM_ANDROID)
 		mKeyboard = new KeyboardAndroid;
+	#elif defined(JPH_PLATFORM_WASM)
+		mKeyboard = new KeyboardWeb;
 	#else
 		#error No keyboard defined
 	#endif
@@ -156,6 +164,8 @@ Application::Application(const char *inApplicationName, [[maybe_unused]] const S
 		mMouse = new MouseMacOS;
 	#elif defined(JPH_PLATFORM_ANDROID)
 		mMouse = new MouseAndroid;
+	#elif defined(JPH_PLATFORM_WASM)
+		mMouse = new MouseWeb;
 	#else
 		#error No mouse defined
 	#endif

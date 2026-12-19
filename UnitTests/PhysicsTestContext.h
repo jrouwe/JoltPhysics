@@ -109,6 +109,9 @@ public:
 #ifdef JPH_DEBUG_RENDERER
 	// Write the debug output to a file to be able to replay it with JoltViewer
 	void				RecordDebugOutput(const char *inFileName);
+
+	// Stop recording debug output
+	void				RecordDebugOutputStop();
 #endif // JPH_DEBUG_RENDERER
 
 private:

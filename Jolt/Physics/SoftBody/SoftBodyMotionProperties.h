@@ -63,7 +63,9 @@ public:
 
 	/// Access to the state of rods
 	Quat								GetRodRotation(uint inIndex) const			{ return mRodStates[inIndex].mRotation; }
+	void								SetRodRotation(uint inIndex, QuatArg inR)	{ mRodStates[inIndex].mRotation = inR; }
 	Vec3								GetRodAngularVelocity(uint inIndex) const	{ return mRodStates[inIndex].mAngularVelocity; }
+	void								SetRodAngularVelocity(uint inIndex, Vec3Arg inW) { mRodStates[inIndex].mAngularVelocity = inW; }
 
 	/// Get the materials of the soft body
 	const PhysicsMaterialList &			GetMaterials() const						{ return mSettings->mMaterials; }

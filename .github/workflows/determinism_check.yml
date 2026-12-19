@@ -1,16 +1,16 @@
 name: Determinism Check
 
 env:
-  CONVEX_VS_MESH_HASH: '0xdb728f7503c0fdca'
-  HIGH_SPEED_HASH: '0xaddc231070175f9d'
-  RAGDOLL_HASH: '0xb70bf87ccf581c27'
-  PYRAMID_HASH: '0x74c279c4288ddcb5'
-  CHARACTER_VIRTUAL_HASH: '0xdecf506b4c0601f8'
-  CONVEX_VS_MESH_HASH_DOUBLE: '0x3e8e5630188028cd'
-  HIGH_SPEED_HASH_DOUBLE: '0x72dd4fe13ce3cce'
-  RAGDOLL_HASH_DOUBLE: '0x13d41fb6f6178995'
-  PYRAMID_HASH_DOUBLE: '0xba90080736ae0ee0'
-  CHARACTER_VIRTUAL_HASH_DOUBLE: '0x6e10900f51ccd263'
+  CONVEX_VS_MESH_HASH: '0xa3c7ea66d984748b'
+  HIGH_SPEED_HASH: '0xa97041874c6cc529'
+  RAGDOLL_HASH: '0xc1238c2304dda19'
+  PYRAMID_HASH: '0x393698641b478d29'
+  CHARACTER_VIRTUAL_HASH: '0xf32f89985ee2bd80'
+  CONVEX_VS_MESH_HASH_DOUBLE: '0xd086c94dd2ffcf9'
+  HIGH_SPEED_HASH_DOUBLE: '0x671dd307677948c0'
+  RAGDOLL_HASH_DOUBLE: '0x3567084826df4c15'
+  PYRAMID_HASH_DOUBLE: '0x8bc7889888e7ad1b'
+  CHARACTER_VIRTUAL_HASH_DOUBLE: '0x29959eb211cb7e43'
   EMSCRIPTEN_VERSION: 6.0.8
   NODE_VERSION: 24.x
   UBUNTU_CLANG_VERSION: 22
@@ -493,6 +493,38 @@ jobs:
   powerpcle_gcc:
     runs-on: ubuntu-26.04
     name: PowerPC Little Endian GCC Determinism Check
+    steps:
+    - name: Checkout Code
+      uses: actions/checkout@v7
+    - name: Update index
+      run: sudo apt-get update
+    - name: Install Cross Compiler
+      run: sudo apt-get install g++-${{env.UBUNTU_GCC_VERSION}}-powerpc64le-linux-gnu gcc-${{env.UBUNTU_GCC_VERSION}}-multilib g++-${{env.UBUNTU_GCC_VERSION}}-multilib qemu-user -y
+    - name: Configure CMake
+      working-directory: ${{github.workspace}}/Build
+      run: ./cmake_linux_clang_gcc.sh Distribution powerpc64le-linux-gnu-g++-${{env.UBUNTU_GCC_VERSION}} -DCROSS_COMPILE_ARM=ON -DCROSS_PLATFORM_DETERMINISTIC=ON -DCROSS_COMPILE_ARM_TARGET="" -DTARGET_VIEWER=OFF -DTARGET_SAMPLES=OFF -DTARGET_HELLO_WORLD=OFF -DTARGET_UNIT_TESTS=ON -DTARGET_PERFORMANCE_TEST=ON -DUSE_VSX=OFF
+    - name: Build
+      run: cmake --build ${{github.workspace}}/Build/Linux_Distribution -j $(nproc)
+    - name: Unit Tests
+      working-directory: ${{github.workspace}}/Build/Linux_Distribution
+      run: qemu-ppc64le -L /usr/powerpc64le-linux-gnu/ ./UnitTests
+    - name: Test ConvexVsMesh
+      working-directory: ${{github.workspace}}/Build/Linux_Distribution
+      run: qemu-ppc64le -L /usr/powerpc64le-linux-gnu/ ./PerformanceTest -q=LinearCast -t=max -s=ConvexVsMesh -validate_hash=${CONVEX_VS_MESH_HASH}
+    - name: Test HighSpeed
+      working-directory: ${{github.workspace}}/Build/Linux_Distribution
+      run: qemu-ppc64le -L /usr/powerpc64le-linux-gnu/ ./PerformanceTest -q=LinearCast -t=max -s=HighSpeed -validate_hash=${HIGH_SPEED_HASH}
+# This is really slow so disabled for the moment
+#    - name: Test Ragdoll
+#      working-directory: ${{github.workspace}}/Build/Linux_Distribution
+#      run: qemu-ppc64le -L /usr/powerpc64le-linux-gnu/ ./PerformanceTest -q=LinearCast -t=max -s=Ragdoll -validate_hash=${RAGDOLL_HASH}
+#    - name: Test Pyramid
+#      working-directory: ${{github.workspace}}/Build/Linux_Distribution
+#      run: qemu-ppc64le -L /usr/powerpc64le-linux-gnu/ ./PerformanceTest -q=LinearCast -t=max -s=Pyramid -validate_hash=${PYRAMID_HASH}
+
+  powerpcle_gcc_vsx:
+    runs-on: ubuntu-26.04
+    name: PowerPC Little Endian GCC VSX Determinism Check
     steps:
     - name: Checkout Code
       uses: actions/checkout@v7

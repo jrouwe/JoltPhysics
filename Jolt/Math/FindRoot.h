@@ -38,7 +38,7 @@ inline int FindRoot(const T inA, const T inB, const T inC, T &outX1, T &outX2)
 		return 0;
 	T q = (inB + Sign(inB) * Sqrt(det)) / T(-2);
 	outX1 = q / inA;
-	if (q == T(0))
+	if (det == T(0) || q == T(0))
 	{
 		outX2 = outX1;
 		return 1;

@@ -38,27 +38,33 @@ public:
 		// <=> (x', y') = (a^2 x / (t + a^2), b^2 y / (t + b^2))
 		// Requiring point to be on ellipse (substituting into [1]): g(t) = (a x / (t + a^2))^2 + (b y / (t + b^2))^2 - 1 = 0
 
-		// Newton Raphson iteration, starting at t = 0
-		float t = 0.0f;
-		for (;;)
+		// Newton Raphson iteration. g(t) is convex and decreasing for t > -min(a^2, b^2), so starting at a t for which g(t) >= 0
+		// the iteration approaches the root monotonically from the left. Since a |x| / (t + a^2) >= 1 for t <= a |x| - a^2 (and
+		// similarly for y), t0 = max(a |x| - a^2, b |y| - b^2) is such a starting point (and since the point is outside the ellipse,
+		// so is t = 0). For points far away, where the root t* is much larger than a^2 and b^2, g(t) ~ (a^2 x^2 + b^2 y^2) / t^2 - 1,
+		// so t* ~ sqrt(a^2 x^2 + b^2 y^2) while t0 ~ max(a |x|, b |y|). This means that t0 is approximately within a factor sqrt(2)
+		// of the root. Newton Raphson converges quadratically from there in about 5 steps. Starting at t = 0 would be much slower
+		// as t only grows by a factor ~1.5 per step while it is far below the root (~70 steps for a point at 1e12).
+		float t = max(0.0f, max(mA * abs(inPoint.x) - a_sq, mB * abs(inPoint.y) - b_sq));
+		for (int iteration = 0;; ++iteration)
 		{
 			// Calculate g(t)
 			float t_plus_a_sq = t + a_sq;
 			float t_plus_b_sq = t + b_sq;
-			float gt = Square(mA * inPoint.x / t_plus_a_sq) + Square(mB * inPoint.y / t_plus_b_sq) - 1.0f;
+			float gx_sq = Square(mA * inPoint.x / t_plus_a_sq);
+			float gy_sq = Square(mB * inPoint.y / t_plus_b_sq);
+			float gt = gx_sq + gy_sq - 1.0f;
 
-			// Check if g(t) it is close enough to zero
-			if (abs(gt) < 1.0e-6f)
+			// Check if g(t) it is close enough to zero. Also stop on NaN input and as a safety net when we don't converge.
+			if (!(abs(gt) >= 1.0e-6f) || iteration >= 100)
 				return Float2(a_sq * inPoint.x / t_plus_a_sq, b_sq * inPoint.y / t_plus_b_sq);
 
-			// Get derivative dg/dt = g'(t) = -2 (b^2 y^2 / (t + b^2)^3 + a^2 x^2 / (t + a^2)^3)
-			float gt_accent = -2.0f *
-				(a_sq * Square(inPoint.x) / Cubed(t_plus_a_sq)
-				+ b_sq * Square(inPoint.y) / Cubed(t_plus_b_sq));
+			// Get derivative dg/dt = g'(t) = -2 (a^2 x^2 / (t + a^2)^3 + b^2 y^2 / (t + b^2)^3)
+			// = -2 (gx^2 / (t + a^2) + gy^2 / (t + b^2)), written like this to avoid overflow in (t + a^2)^3 for points far away
+			float gt_accent = -2.0f * (gx_sq / t_plus_a_sq + gy_sq / t_plus_b_sq);
 
 			// Calculate t for next iteration: tn+1 = tn - g(t) / g'(t)
-			float tn = t - gt / gt_accent;
-			t = tn;
+			t -= gt / gt_accent;
 		}
 	}
 

@@ -102,6 +102,14 @@ TEST_SUITE("Mat44Tests")
 		}
 
 		{
+			// Quadratic with a repeated root
+			float x1, x2;
+			CHECK(FindRoot(1.0f, -2.0f, 1.0f, x1, x2) == 1);
+			CHECK(x1 == 1.0f);
+			CHECK(x2 == 1.0f);
+		}
+
+		{
 			// Quadratic without solution
 			float x1, x2;
 			CHECK(FindRoot(2.0f, 1.0f, 8.0f, x1, x2) == 0);

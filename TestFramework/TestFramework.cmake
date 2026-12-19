@@ -1,5 +1,5 @@
-if (NOT CROSS_COMPILE_ARM AND (JPH_USE_VK OR JPH_USE_DX12 OR JPH_USE_MTL))
-	# We have Vulkan/DirectX/Metal so we can compile TestFramework
+if (NOT CROSS_COMPILE_ARM AND (JPH_USE_VK OR JPH_USE_DX12 OR JPH_USE_MTL OR JPH_USE_WGPU))
+	# We have Vulkan/DirectX/Metal/WebGPU so we can compile TestFramework
 	set(TEST_FRAMEWORK_AVAILABLE TRUE)
 
 	# Root
@@ -175,6 +175,57 @@ if (NOT CROSS_COMPILE_ARM AND (JPH_USE_VK OR JPH_USE_DX12 OR JPH_USE_MTL))
 		)
 	endif()
 
+	if (EMSCRIPTEN)
+		# Web browser source files
+		set(TEST_FRAMEWORK_SRC_FILES
+			${TEST_FRAMEWORK_SRC_FILES}
+			${TEST_FRAMEWORK_ROOT}/Input/Web/KeyboardWeb.cpp
+			${TEST_FRAMEWORK_ROOT}/Input/Web/KeyboardWeb.h
+			${TEST_FRAMEWORK_ROOT}/Input/Web/MouseWeb.cpp
+			${TEST_FRAMEWORK_ROOT}/Input/Web/MouseWeb.h
+			${TEST_FRAMEWORK_ROOT}/Utils/AssetStream.cpp
+			${TEST_FRAMEWORK_ROOT}/Utils/Log.cpp
+			${TEST_FRAMEWORK_ROOT}/Window/ApplicationWindowWeb.cpp
+			${TEST_FRAMEWORK_ROOT}/Window/ApplicationWindowWeb.h
+		)
+
+		# Include the WebGPU renderer
+		if (JPH_USE_WGPU)
+			# WebGPU source files
+			set(TEST_FRAMEWORK_SRC_FILES
+				${TEST_FRAMEWORK_SRC_FILES}
+				${TEST_FRAMEWORK_ROOT}/Renderer/WGPU/PipelineStateWGPU.cpp
+				${TEST_FRAMEWORK_ROOT}/Renderer/WGPU/PipelineStateWGPU.h
+				${TEST_FRAMEWORK_ROOT}/Renderer/WGPU/PixelShaderWGPU.h
+				${TEST_FRAMEWORK_ROOT}/Renderer/WGPU/RendererWGPU.cpp
+				${TEST_FRAMEWORK_ROOT}/Renderer/WGPU/RendererWGPU.h
+				${TEST_FRAMEWORK_ROOT}/Renderer/WGPU/RenderInstancesWGPU.cpp
+				${TEST_FRAMEWORK_ROOT}/Renderer/WGPU/RenderInstancesWGPU.h
+				${TEST_FRAMEWORK_ROOT}/Renderer/WGPU/RenderPrimitiveWGPU.cpp
+				${TEST_FRAMEWORK_ROOT}/Renderer/WGPU/RenderPrimitiveWGPU.h
+				${TEST_FRAMEWORK_ROOT}/Renderer/WGPU/TextureWGPU.cpp
+				${TEST_FRAMEWORK_ROOT}/Renderer/WGPU/TextureWGPU.h
+				${TEST_FRAMEWORK_ROOT}/Renderer/WGPU/VertexShaderWGPU.h
+			)
+
+			# WGSL shaders, these are compiled at runtime
+			set(TEST_FRAMEWORK_WGSL_SHADERS
+				${PHYSICS_REPO_ROOT}/Assets/Shaders/WGPU/FontPixelShader.wgsl
+				${PHYSICS_REPO_ROOT}/Assets/Shaders/WGPU/FontVertexShader.wgsl
+				${PHYSICS_REPO_ROOT}/Assets/Shaders/WGPU/LinePixelShader.wgsl
+				${PHYSICS_REPO_ROOT}/Assets/Shaders/WGPU/LineVertexShader.wgsl
+				${PHYSICS_REPO_ROOT}/Assets/Shaders/WGPU/TriangleDepthPixelShader.wgsl
+				${PHYSICS_REPO_ROOT}/Assets/Shaders/WGPU/TriangleDepthVertexShader.wgsl
+				${PHYSICS_REPO_ROOT}/Assets/Shaders/WGPU/TrianglePixelShader.wgsl
+				${PHYSICS_REPO_ROOT}/Assets/Shaders/WGPU/TriangleVertexShader.wgsl
+				${PHYSICS_REPO_ROOT}/Assets/Shaders/WGPU/UIPixelShader.wgsl
+				${PHYSICS_REPO_ROOT}/Assets/Shaders/WGPU/UIPixelShaderUntextured.wgsl
+				${PHYSICS_REPO_ROOT}/Assets/Shaders/WGPU/UIVertexShader.wgsl
+			)
+			set(TEST_FRAMEWORK_SRC_FILES_SHADERS ${TEST_FRAMEWORK_SRC_FILES_SHADERS} ${TEST_FRAMEWORK_WGSL_SHADERS})
+		endif()
+	endif()
+
 	if (APPLE)
 		# macOS / iOS source files
 		set(TEST_FRAMEWORK_SRC_FILES
@@ -342,6 +393,10 @@ if (NOT CROSS_COMPILE_ARM AND (JPH_USE_VK OR JPH_USE_DX12 OR JPH_USE_MTL))
 	if (LINUX)
 		# Linux configuration
 		target_link_libraries(TestFramework LINK_PUBLIC Jolt X11)
+	endif()
+	if (EMSCRIPTEN)
+		# Web browser configuration
+		target_link_libraries(TestFramework LINK_PUBLIC Jolt)
 	endif()
 	if (ANDROID)
 		# Android configuration (the native app glue is expected to be in the include path)

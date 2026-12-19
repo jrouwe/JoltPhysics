@@ -23,6 +23,8 @@ public:
 	using Type = __m128;
 #elif defined(JPH_USE_NEON)
 	using Type = float32x4_t;
+#elif defined(JPH_USE_VSX)
+	using Type = __vector float;
 #else
 	using Type = Vec4::Type;
 #endif
@@ -123,6 +125,10 @@ public:
 	JPH_INLINE float			GetX() const									{ return vgetq_lane_f32(mValue, 0); }
 	JPH_INLINE float			GetY() const									{ return vgetq_lane_f32(mValue, 1); }
 	JPH_INLINE float			GetZ() const									{ return vgetq_lane_f32(mValue, 2); }
+#elif defined(JPH_USE_VSX)
+	JPH_INLINE float			GetX() const									{ return vec_extract(mValue, 0); }
+	JPH_INLINE float			GetY() const									{ return vec_extract(mValue, 1); }
+	JPH_INLINE float			GetZ() const									{ return vec_extract(mValue, 2); }
 #else
 	JPH_INLINE float			GetX() const									{ return mF32[0]; }
 	JPH_INLINE float			GetY() const									{ return mF32[1]; }

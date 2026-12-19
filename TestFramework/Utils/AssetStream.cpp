@@ -101,6 +101,16 @@ AssetStream::MemoryStreamBuf::pos_type AssetStream::MemoryStreamBuf::seekpos(pos
 
 #else
 
+#ifdef JPH_PLATFORM_WASM
+
+String AssetStream::sGetAssetsBasePath()
+{
+	// Assets are preloaded in the virtual file system
+	return "/Assets/";
+}
+
+#else
+
 String AssetStream::sGetAssetsBasePath()
 {
 	static String result = []() {
@@ -135,6 +145,8 @@ String AssetStream::sGetAssetsBasePath()
 
 	return result;
 }
+
+#endif // JPH_PLATFORM_WASM
 
 bool AssetStream::sExists(const String &inFileName)
 {

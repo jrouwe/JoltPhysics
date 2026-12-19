@@ -296,7 +296,7 @@ Ref<VehicleControllerSettings> MotorcycleController::GetSettings() const
 	ToSettings(*settings);
 	settings->mMaxLeanAngle = mMaxLeanAngle;
 	settings->mLeanSpringConstant = mLeanSpringConstant;
-	settings->mLeanSpringDamping = settings->mLeanSpringDamping;
+	settings->mLeanSpringDamping = mLeanSpringDamping;
 	settings->mLeanSpringIntegrationCoefficient = mLeanSpringIntegrationCoefficient;
 	settings->mLeanSpringIntegrationCoefficientDecay = mLeanSpringIntegrationCoefficientDecay;
 	settings->mLeanSmoothingFactor = mLeanSmoothingFactor;

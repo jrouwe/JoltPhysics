@@ -29,6 +29,7 @@ There are a number of user configurable C++ defines that turn on/off certain fea
 		<li>JPH_DEFAULT_ALLOCATE_ALIGNMENT - Indicates the default alignment of a memory allocation on this platform. Defaults to __STDCPP_DEFAULT_NEW_ALIGNMENT__.</li>
 		<li>JPH_DISABLE_CUSTOM_ALLOCATOR - Disables the ability to override the memory allocator.</li>
 		<li>JPH_DISABLE_TEMP_ALLOCATOR - Disables the temporary memory allocator, used mainly to allow ASAN to do its job.</li>
+		<li>JPH_DISABLE_VSX - Disables the use of VSX on PowerPC and falls back to the scalar code (CMake option: USE_VSX).</li>
 		<li>JPH_DOUBLE_PRECISION - Compiles the library so that all positions are stored in doubles instead of floats. This makes larger worlds possible.</li>
 		<li>JPH_ENABLE_ASSERTS - Compiles the library so that it rises an assert in case of failures. The library ignores these failures otherwise.</li>
 		<li>JPH_ENABLE_DETERMINISM_LOG - Turn on a lot of extra logging to help debug determinism issues when JPH_CROSS_PLATFORM_DETERMINISTIC is turned on.</li>
@@ -60,6 +61,7 @@ There are a number of user configurable C++ defines that turn on/off certain fea
 		<li>JPH_USE_SSE4_1 - Enable SSE4.1 CPU instructions (default: on, x86/x64 only)</li>
 		<li>JPH_USE_SSE4_2 - Enable SSE4.2 CPU instructions (default: on, x86/x64 only)</li>
 		<li>JPH_USE_TZCNT - Enable the tzcnt CPU instruction (default: on, x86/x64 only)</li>
+		<li>JPH_USE_VSX - Enable VSX on PowerPC (default: on for 64-bit PowerPC Little Endian, define JPH_DISABLE_VSX to turn off)</li>
 	</ul>
 </details>
 
@@ -225,6 +227,15 @@ To implement your custom memory allocator override Allocate, Free, Reallocate, A
 		<li>Run: <code>./cmake_linux_emscripten.sh</code></li>
 		<li>Go to the <code>WASM_Debug</code> folder</li>
 		<li>Run: <code>make -j$(nproc) && node UnitTests.js</code></li>
+	</ul>
+	To run the Samples in a web browser:
+	<ul>
+		<li>If you want to use the hair simulation, install the <a href="https://vulkan.lunarg.com/sdk/home#linux">Vulkan SDK</a> and source its <code>setup-env.sh</code>. The <code>slangc</code> compiler from the SDK is used to compile the HLSL compute shaders to WGSL.</li>
+		<li>Run: <code>./cmake_linux_emscripten.sh Release -DUSE_WASM_THREADS=ON -DUSE_WASM_SIMD=ON</code> (leave out <code>-DUSE_WASM_THREADS=ON</code> to run single threaded)</li>
+		<li>Go to the <code>WASM_Release</code> folder</li>
+		<li>Run: <code>make -j$(nproc) Samples</code></li>
+		<li>Run: <code>emrun --no_browser --port 8080 .</code> (any web server works, but multithreading requires the page to be served with the headers <code>Cross-Origin-Opener-Policy: same-origin</code> and <code>Cross-Origin-Embedder-Policy: require-corp</code>, which emrun does). When serving with Apache you can use the <code>Build/Web/.htaccess</code> file to enable this.</li>
+		<li>Open <code>http://localhost:8080/Samples.html</code> in a browser that supports WebGPU and WebAssembly JavaScript Promise Integration (JSPI), e.g. Chrome or Edge. Command line arguments can be passed as URL parameters separated by <code>&amp;</code>, e.g. <code>Samples.html?HairTest&amp;-uiscale=2</code>.</li>
 	</ul>
 </details>
 

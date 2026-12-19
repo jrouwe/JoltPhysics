@@ -41,6 +41,12 @@ using ComputeSystemResult = Result<Ref<ComputeSystem>>;
 extern JPH_EXPORT ComputeSystemResult	CreateComputeSystemVK();
 #endif
 
+#ifdef JPH_USE_WGPU
+/// Factory function to create a compute system using WebGPU.
+/// Note that this needs to be linked with -sJSPI or -sASYNCIFY as it needs to block on asynchronous WebGPU operations.
+extern JPH_EXPORT ComputeSystemResult	CreateComputeSystemWGPU();
+#endif
+
 #ifdef JPH_USE_CPU_COMPUTE
 /// Factory function to create a compute system that falls back to CPU.
 /// This is intended mainly for debugging purposes and is not optimized for performance

@@ -51,6 +51,8 @@ ShapeSettings::ShapeResult TaperedCylinderShapeSettings::Create() const
 		{
 			// Convert to regular cylinder
 			CylinderShapeSettings settings(mHalfHeight, mTopRadius, mConvexRadius, mMaterial);
+			settings.SetDensity(mDensity);
+			settings.mUserData = mUserData;
 			shape = new CylinderShape(settings, mCachedResult);
 		}
 		else

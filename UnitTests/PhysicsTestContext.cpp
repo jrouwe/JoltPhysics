@@ -32,9 +32,7 @@ PhysicsTestContext::PhysicsTestContext(float inDeltaTime, int inCollisionSteps, 
 PhysicsTestContext::~PhysicsTestContext()
 {
 #ifdef JPH_DEBUG_RENDERER
-	delete mDebugRenderer;
-	delete mStreamWrapper;
-	delete mStream;
+	RecordDebugOutputStop();
 #endif // JPH_DEBUG_RENDERER
 	delete mSystem;
 	delete mJobSystem;
@@ -182,6 +180,18 @@ void PhysicsTestContext::RecordDebugOutput(const char *inFileName)
 		delete mStream;
 		mStream = nullptr;
 	}
+}
+
+void PhysicsTestContext::RecordDebugOutputStop()
+{
+	delete mDebugRenderer;
+	mDebugRenderer = nullptr;
+
+	delete mStreamWrapper;
+	mStreamWrapper = nullptr;
+
+	delete mStream;
+	mStream = nullptr;
 }
 
 #endif // JPH_DEBUG_RENDERER

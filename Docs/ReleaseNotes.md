@@ -4,6 +4,14 @@ For breaking API changes see [this document](https://github.com/jrouwe/JoltPhysi
 
 ## Unreleased changes
 
+### New functionality
+
+* The Samples application now runs in a web browser using WebGPU. See [Build/README.md](Build/README.md) for build instructions.
+* Added a WebGPU implementation of `ComputeSystem` (`CreateComputeSystemWGPU`, enabled through the `JPH_USE_WGPU` CMake option when compiling with emscripten). Needs the Vulkan SDK to work. The application needs to be linked with `-sJSPI` or `-sASYNCIFY` because the `ComputeQueue` interface is blocking.
+* Added the `JPH_USE_WASM_THREADS` CMake option to compile the WASM build with multithreading support.
+* Added support for PowerPC VSX, the SIMD extension for PowerPC. It is used automatically on 64-bit PowerPC Little Endian.
+* `GaussianElimination` now uses Gaussian elimination with partial pivoting and back substitution instead of Gauss-Jordan elimination with full pivoting.
+
 ### Bug fixes
 
 * Floating point exceptions are now disabled while executing compute shaders on the CPU. GPUs don't raise FP exceptions and MSVC can vectorize the emulated shader code using SIMD lanes with uninitialized data, causing spurious FP exceptions (e.g. an overflow in `HairGridNormalize`).
@@ -11,11 +19,25 @@ For breaking API changes see [this document](https://github.com/jrouwe/JoltPhysi
 * `ConvexHullShape::GetTrianglesNext` would not split faces into multiple batches when the number of triangles in a single face was bigger than `inMaxTrianglesRequested`. In this case it would return 0 which made the calling code think that all triangles were collected when they were not.
 * `DVec3::ToVec3RoundUp/Down` could round in the wrong direction on SSE4.1, AVX and NEON when the CPU was set to flush denormals to zero. `FPFlushDenormals` now also sets the denormals-are-zero flag on x86 so that it treats denormal inputs the same as on ARM.
 * `HeightFieldShape::GetTrianglesNext` could return the same triangles multiple times when the output buffer was full in the middle of a block.
+* A body that rotated 1.0e-6 radians or less per step kept its angular velocity but never rotated, e.g. at 600 Hz every angular velocity below 6e-4 rad/s was lost. Lowered the cut off to 1.0e-15 radians.
 * `HeightFieldShape::Clone` of a height field without any collision returned a shape that had uninitialized buffers and could report collision.
 * `HeightFieldShapeSettings::CalculateBitsPerSampleForError` read out of bounds when `mSampleCount` was not a multiple of `mBlockSize`.
 * A flat `HeightFieldShape` with a number of blocks per side that is not a power of 2 could return collisions and triangles beyond its far edges (and read out of bounds) because the inside-out height range of the padding blocks became valid after dequantization.
 * On MinGW, `SharedMutex::try_lock` / `try_lock_shared` could trigger a libstdc++ assert (`__ret == 0`) in debug builds when multiple threads used a mutex for the first time simultaneously. The mutex is now initialized in its constructor. See [bug report](https://sourceforge.net/p/mingw-w64/bugs/1044/).
 * `MotionProperties::SetMassProperties` replaced small but valid inertia tensors (all principal moments below about 1e-6 kg m^2) with the inertia of a sphere of radius 1 m. The degenerate inertia check is now relative to the mass of the body.
+* `EmptyShape` did not save its center of mass in `SaveBinaryState`, so it was lost when restoring the shape.
+* `TriangleShape` with a convex radius counted the convex radius twice in `ESupportMode::IncludeConvexRadius` and `ESupportMode::Default` mode, and ignored it in `ESupportMode::ExcludeConvexRadius` mode. This e.g. caused triangle vs plane collisions to report collisions too early with too large a penetration depth. The convex radius is now also scaled.
+* `RotatedTranslatedShape::CollideSoftBodyVertices` did not transform the scale before passing it to the inner shape, resulting in incorrect soft body collision when the shape was rotated and non-uniformly scaled.
+* `CapsuleShape::GetSupportingFace` returned the side of the cylinder for every direction when the cylinder was shorter than `cCapsuleProjectionSlop` (2 cm). When such a capsule was resting on one of its ends, its contact points could be up to its radius away from its deepest point, so it could sink into the floor. The supporting face of a capsule now goes through the support points of the two spheres (like `TaperedCapsuleShape`) instead of lying on the side of the cylinder.
+* `ManifoldBetweenTwoFaces` and `ClipPolyVsEdge` could produce contact points far away (or off the polygon edge) when a 2-vertex supporting edge was parallel or nearly parallel to the penetration axis, or when projecting clipped points onto a plane nearly perpendicular to the penetration axis (such as an upright short capsule on a large box). Both paths now guard against near-degenerate angles/edges and fall back to the single contact point.
+* `Vec3::ReinterpretAsInt`, `Vec4::ReinterpretAsInt` and `UVec4::ReinterpretAsFloat` violated the strict aliasing rule on platforms that don't use SSE or NEON (e.g. PowerPC, LoongArch and RISC-V). When compiled with GCC 16 and link time optimizations this caused the simulation to produce incorrect results (the `PhysicsDeterminismTests` failed and could hang on PowerPC 64-bit Little Endian).
+* `TaperedCapsuleShape::GetVolume` returned the volume of the bounding box of the shape. It now returns the exact volume.
+* Created workaround for GCC 16 bug that caused corrupted values for `Vec3::sUnitSphere` and `GetTrianglesContextVertexList::sCreateUnitSphereHelper`, see #2258.
+* `CapsuleShape`, `TaperedCapsuleShape` and `TaperedCylinderShape` lost their density and user data settings when the shapes reduced to a simpler shape (e.g. `CapsuleShape` to `SphereShape` because the height is zero).
+* Fixed a tangent ray reporting two hits on a sphere when collecting back faces.
+* `VehicleConstraint` used the shape origin instead of the center of mass to compute the suspension stiffness for springs using `FrequencyAndDamping` / `MassNormalizedStiffnessAndDamping`. Vehicles whose center of mass is offset along another axis than the up axis will behave differently.
+* `LinearCurve::GetValue` could return a value slightly outside of the range of the curve because of floating point round off. A tire friction curve with a minimum value of 0 could produce a slightly negative number resulting in a NaN friction (by default friction is combined with `Sqrt(friction1 * friction2)`).
+* `Ellipse::GetClosestPoint` never returned for a point very far away (e.g. a swing very far outside the limits in `SwingTwistConstraint` or `SixDOFConstraint`), which caused `PhysicsSystem::Update` to hang.
 
 ## v5.7.0
 

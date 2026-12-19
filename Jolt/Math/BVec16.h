@@ -17,6 +17,8 @@ public:
 	using Type = __m128i;
 #elif defined(JPH_USE_NEON)
 	using Type = uint8x16_t;
+#elif defined(JPH_USE_VSX)
+	using Type = __vector unsigned char;
 #else
 	using Type = struct { uint64 mData[2]; };
 #endif

@@ -7,10 +7,11 @@
 
 void AtomicAddVelocityAndDensity(uint inIndex, int4 inValue)
 {
-	JPH_AtomicAdd(gVelocityAndDensity[inIndex].x, inValue.x);
-	JPH_AtomicAdd(gVelocityAndDensity[inIndex].y, inValue.y);
-	JPH_AtomicAdd(gVelocityAndDensity[inIndex].z, inValue.z);
-	JPH_AtomicAdd(gVelocityAndDensity[inIndex].w, inValue.w);
+	uint index = 4 * inIndex;
+	JPH_AtomicAdd(gVelocityAndDensity[index], inValue.x);
+	JPH_AtomicAdd(gVelocityAndDensity[index + 1], inValue.y);
+	JPH_AtomicAdd(gVelocityAndDensity[index + 2], inValue.z);
+	JPH_AtomicAdd(gVelocityAndDensity[index + 3], inValue.w);
 }
 
 JPH_SHADER_FUNCTION_BEGIN(void, main, cHairPerVertexBatch, 1, 1)
