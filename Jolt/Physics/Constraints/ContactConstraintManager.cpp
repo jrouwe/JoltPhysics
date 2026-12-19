@@ -826,6 +826,7 @@ JPH_INLINE ContactConstraintManager::ContactConstraint<Type1, Type2> *ContactCon
 	constraint->mInvInertiaScale2 = inSettings.mInvInertiaScale2;
 	constraint->mCachedManifoldHandle = inCachedManifoldHandle;
 	constraint->mNumContactPoints = inNumContactPoints;
+	constraint->mReportContactSolved = inSettings.mReportContactSolved;
 
 #ifdef JPH_TRACK_SIMULATION_STATS
 	// Track new contact constraints
@@ -1633,8 +1634,8 @@ void ContactConstraintManager::sWarmStartConstraint(ContactConstraintBase &ioCon
 		sSetVelocities<Type1, Type2>(ioMotionProperties1, ioMotionProperties2, linear_velocity1, angular_velocity1, linear_velocity2, angular_velocity2);
 }
 
-template <class MotionPropertiesCallback>
-void ContactConstraintManager::WarmStartVelocityConstraints(const uint32 *inConstraintOffsetBegin, const uint32 *inConstraintOffsetEnd, float inWarmStartImpulseRatio, MotionPropertiesCallback &ioCallback)
+template <class Callback>
+void ContactConstraintManager::WarmStartVelocityConstraints(const uint32 *inConstraintOffsetBegin, const uint32 *inConstraintOffsetEnd, float inWarmStartImpulseRatio, Callback &ioCallback)
 {
 	JPH_PROFILE_FUNCTION();
 
@@ -1685,6 +1686,8 @@ void ContactConstraintManager::WarmStartVelocityConstraints(const uint32 *inCons
 			ioCallback(motion_properties1);
 		if (body2.IsDynamic())
 			ioCallback(motion_properties2);
+		if (constraint.mReportContactSolved)
+			ioCallback.MarkOnContactSolvedCallback();
 	}
 }
 
@@ -1887,6 +1890,85 @@ void ContactConstraintManager::StoreAppliedImpulses(const uint32 *inConstraintOf
 		// Dispatch to the correct templated form
 		table[(int)constraint.mBody1->GetMotionType()][(int)constraint.mBody2->GetMotionType()](constraint, *mWriteCache);
 	}
+}
+
+static_assert(SolvedContactManifold::NormalImpulses::Capacity >= uint(ContactConstraintManager::MaxContactPoints), "SolvedContactManifold must be able to hold all contact points of a constraint");
+
+template <EMotionType Type1, EMotionType Type2>
+void ContactConstraintManager::sReportContactSolved(const ContactConstraintBase &inConstraint, const ManifoldCache &inManifoldCache, ContactListener *inContactListener)
+{
+	const ContactConstraint<Type1, Type2> &constraint = static_cast<const ContactConstraint<Type1, Type2> &>(inConstraint);
+
+	SolvedContactManifold manifold;
+	manifold.mWorldSpaceNormal = constraint.GetWorldSpaceNormal();
+	for (uint32 i = 0; i < constraint.mNumContactPoints; ++i)
+		manifold.mNormalImpulses.push_back(constraint.mContactPoints[i].mNonPenetrationConstraint.GetTotalLambda());
+	Vec3 t1, t2;
+	constraint.GetTangents(t1, t2);
+	manifold.mFrictionImpulse = constraint.mFrictionConstraint1.GetTotalLambda() * t1 + constraint.mFrictionConstraint2.GetTotalLambda() * t2;
+	manifold.mAngularFrictionImpulse = constraint.mAngularFrictionConstraint.GetTotalLambda();
+
+	// Calculate the friction point by averaging the contact points on body 1 and body 2 (bodies have not moved since the constraint was set up).
+	// The solver applies friction at the average of the contact points on body 1 to body 1 and at the average of the contact points on body 2 to body 2,
+	// we report the point halfway between them, which is consistent with what EstimateCollisionResponse returns.
+	const MKeyValue *kv = inManifoldCache.FromHandle(constraint.mCachedManifoldHandle);
+	const CachedManifold &cached_manifold = kv->GetValue();
+	Vec3 friction_point1 = Vec3::sZero(), friction_point2 = Vec3::sZero();
+	for (uint32 i = 0; i < constraint.mNumContactPoints; ++i)
+	{
+		friction_point1 += Vec3::sLoadFloat3Unsafe(cached_manifold.mContactPoints[i].mPosition1);
+		friction_point2 += Vec3::sLoadFloat3Unsafe(cached_manifold.mContactPoints[i].mPosition2);
+	}
+	float inv_num_points = 1.0f / float(constraint.mNumContactPoints);
+	friction_point1 *= inv_num_points;
+	friction_point2 *= inv_num_points;
+	RVec3 ws_friction_point1 = constraint.mBody1->GetCenterOfMassPosition() + constraint.mBody1->GetRotation() * friction_point1;
+	RVec3 ws_friction_point2 = constraint.mBody2->GetCenterOfMassPosition() + constraint.mBody2->GetRotation() * friction_point2;
+	manifold.mFrictionPoint = Real(0.5) * (ws_friction_point1 + ws_friction_point2);
+	const SubShapeIDPair &sub_shape_id_pair = kv->GetKey();
+	manifold.mSubShapeID1 = sub_shape_id_pair.GetSubShapeID1();
+	manifold.mSubShapeID2 = sub_shape_id_pair.GetSubShapeID2();
+
+	// The key of the cached manifold identifies the sub shapes
+	inContactListener->OnContactSolved(*constraint.mBody1, *constraint.mBody2, manifold);
+}
+
+void ContactConstraintManager::ReportContactsSolved(const uint32 *inConstraintOffsetBegin, [[maybe_unused]] const uint32 *inConstraintOffsetEnd, uint inNumToReport) const
+{
+	JPH_ASSERT(mContactListener != nullptr); // Can only be requested from a contact listener callback
+
+	// Build dispatch table
+	using DispatchFunc = void (*)(const ContactConstraintBase &, const ManifoldCache &, ContactListener *);
+	static const DispatchFunc table[3][3] = {
+		{
+			nullptr, // Static vs static doesn't exist
+			nullptr, // Static vs kinematic doesn't exist
+			sReportContactSolved<EMotionType::Static, EMotionType::Dynamic>
+		},
+		{
+			nullptr, // Kinematic vs static doesn't exist
+			nullptr, // Kinematic vs kinematic doesn't exist
+			sReportContactSolved<EMotionType::Kinematic, EMotionType::Dynamic>
+		},
+		{
+			sReportContactSolved<EMotionType::Dynamic, EMotionType::Static>,
+			sReportContactSolved<EMotionType::Dynamic, EMotionType::Kinematic>,
+			sReportContactSolved<EMotionType::Dynamic, EMotionType::Dynamic>
+		}
+	};
+
+	for (const uint32 *constraint_offset = inConstraintOffsetBegin; inNumToReport > 0; ++constraint_offset)
+	{
+		JPH_ASSERT(constraint_offset < inConstraintOffsetEnd);		
+		const ContactConstraintBase &constraint = *reinterpret_cast<const ContactConstraintBase *>(mConstraints + *constraint_offset);
+		if (!constraint.mReportContactSolved)
+			continue;
+		--inNumToReport;
+
+		// Dispatch to the correct templated form
+		table[(int)constraint.mBody1->GetMotionType()][(int)constraint.mBody2->GetMotionType()](constraint, *mWriteCache, mContactListener);
+	}
+	JPH_ASSERT(inNumToReport == 0);
 }
 
 template <EMotionType Type1, EMotionType Type2>

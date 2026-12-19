@@ -175,9 +175,15 @@ public:
 		outBody2 = constraint.mBody2;
 	}
 
+	/// Check if ContactListener::OnContactSolved should be called for a given constraint
+	inline bool					GetReportContactSolved(uint32 inConstraintOffset) const
+	{
+		return reinterpret_cast<const ContactConstraintBase *>(mConstraints + inConstraintOffset)->mReportContactSolved;
+	}
+
 	/// Apply last frame's impulses as an initial guess for this frame's impulses
-	template <class MotionPropertiesCallback>
-	void						WarmStartVelocityConstraints(const uint32 *inConstraintOffsetBegin, const uint32 *inConstraintOffsetEnd, float inWarmStartImpulseRatio, MotionPropertiesCallback &ioCallback);
+	template <class Callback>
+	void						WarmStartVelocityConstraints(const uint32 *inConstraintOffsetBegin, const uint32 *inConstraintOffsetEnd, float inWarmStartImpulseRatio, Callback &ioCallback);
 
 	/// Solve velocity constraints, when almost nothing changes this should only apply very small impulses
 	/// since we're warm starting with the total impulse applied in the last frame above.
@@ -213,6 +219,9 @@ public:
 
 	/// Save back the lambdas to the contact cache for the next warm start
 	void						StoreAppliedImpulses(const uint32 *inConstraintOffsetBegin, const uint32 *inConstraintOffsetEnd) const;
+
+	/// Calls ContactListener::OnContactSolved for the constraints in the requested range, stops after inNumToReport constraints have been reported
+	void						ReportContactsSolved(const uint32 *inConstraintOffsetBegin, const uint32 *inConstraintOffsetEnd, uint inNumToReport) const;
 
 	/// Solve position constraints.
 	/// This is using the approach described in 'Modeling and Solving Constraints' by Erin Catto presented at GDC 2007.
@@ -476,6 +485,7 @@ private:
 		float					mInvInertiaScale2;
 		uint32					mCachedManifoldHandle;
 		uint32					mNumContactPoints;
+		bool					mReportContactSolved;			///< If ContactListener::OnContactSolved should be called after solving (see ContactSettings::mReportContactSolved)
 	};
 
 	/// Contact constraint class, used for solving penetrations
@@ -540,6 +550,10 @@ private:
 	/// Internal helper function to store lambdas applied during sSolveVelocityConstraint.
 	template <EMotionType Type1, EMotionType Type2>
 	static void					sStoreAppliedImpulses(ContactConstraintBase &ioConstraint, ManifoldCache &inManifoldCache);
+
+	/// Internal helper function to call ContactListener::OnContactSolved for a constraint.
+	template <EMotionType Type1, EMotionType Type2>
+	static void					sReportContactSolved(const ContactConstraintBase &inConstraint, const ManifoldCache &inManifoldCache, ContactListener *inContactListener);
 
 	/// Internal helper function to solve a single position constraint. Templated to the motion type to reduce the amount of branches and calculations.
 	template <EMotionType Type1, EMotionType Type2>

@@ -310,7 +310,10 @@ private:
 
 	/// Helper function that solves the velocity of a CCD contact
 	template <EMotionType Type2>
-	static void					sSolveCCDContact(Body &ioBody1, float inInvM1, Mat44Arg inInvI1, Vec3Arg inR1PlusU, Body &ioBody2, Vec3Arg inR2, Vec3Arg inContactNormal, float inNormalVelocityBias, Vec3Arg inFrictionDirection, const ContactSettings &inContactSettings);
+	static void					sSolveCCDContact(Body &ioBody1, float inInvM1, Mat44Arg inInvI1, Vec3Arg inR1PlusU, Body &ioBody2, Vec3Arg inR2, Vec3Arg inContactNormal, float inNormalVelocityBias, Vec3Arg inFrictionDirection, const ContactSettings &inContactSettings, float &outNormalImpulse, Vec3 &outFrictionImpulse);
+
+	/// Calls ContactListener::OnContactSolved for a contact resolved by continuous collision detection
+	void						ReportCCDContactSolved(const Body &inBody1, const Body &inBody2, const PhysicsUpdateContext::Step::CCDBody &inCCDBody, float inNormalImpulse, Vec3Arg inFrictionImpulse) const;
 
 	/// Number of constraints to process at once in JobDetermineActiveConstraints
 	static constexpr int		cDetermineActiveConstraintsBatchSize = 64;

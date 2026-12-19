@@ -722,4 +722,224 @@ TEST_SUITE("ContactListenerTests")
 		CHECK(listener.Contains(EType::Validate, floor.GetID(), body2.GetID()));
 		CHECK(listener.Contains(EType::Add, floor.GetID(), body2.GetID()));
 	}
+
+	// Check that OnContactSolved reports the impulses applied by the solver, and only for contacts that requested it
+	TEST_CASE("TestContactSolved")
+	{
+		// Contact listener that requests OnContactSolved for contacts with mReportBody and sums the reported impulses
+		class ContactListenerImpl : public ContactListener
+		{
+		public:
+			virtual void	OnContactAdded(const Body &inBody1, const Body &inBody2, const ContactManifold &inManifold, ContactSettings &ioSettings) override
+			{
+				ioSettings.mReportContactSolved = inBody1.GetID() == mReportBody || inBody2.GetID() == mReportBody;
+				mNumManifoldPoints = (int)inManifold.mRelativeContactPointsOn1.size();
+			}
+
+			virtual void	OnContactPersisted(const Body &inBody1, const Body &inBody2, const ContactManifold &inManifold, ContactSettings &ioSettings) override
+			{
+				OnContactAdded(inBody1, inBody2, inManifold, ioSettings);
+			}
+
+			virtual void	OnContactSolved(const Body &inBody1, const Body &inBody2, const SolvedContactManifold &inManifold) override
+			{
+				CHECK(inBody1.GetID() < inBody2.GetID());
+				CHECK(!inManifold.mNormalImpulses.empty());
+				CHECK(inManifold.mWorldSpaceNormal.IsNormalized());
+				CHECK_APPROX_EQUAL(inManifold.mWorldSpaceNormal.Dot(inManifold.mFrictionImpulse), 0.0f, 1.0e-5f);
+				bool valid_callback = inBody1.GetID() == mReportBody || inBody2.GetID() == mReportBody;
+				CHECK(valid_callback);
+
+				mNumCalls.fetch_add(1, memory_order_relaxed);
+				mNumPoints = (int)inManifold.mNormalImpulses.size();
+				mNormal = inManifold.mWorldSpaceNormal;
+				mFrictionPoint = inManifold.mFrictionPoint;
+
+				// Sum the impulse that body 2 received
+				for (float normal_impulse : inManifold.mNormalImpulses)
+				{
+					CHECK(normal_impulse >= 0.0f);
+					mNormalImpulse += normal_impulse * inManifold.mWorldSpaceNormal;
+				}
+				mNormalImpulse += inManifold.mFrictionImpulse;
+			}
+
+			BodyID				mReportBody;
+			Vec3				mNormalImpulse = Vec3::sZero();
+			Vec3				mNormal = Vec3::sZero();
+			RVec3				mFrictionPoint = RVec3::sZero();
+			std::atomic<int>	mNumCalls { 0 };
+			int					mNumPoints = 0;
+			int					mNumManifoldPoints = 0;
+		};
+
+		// A box resting on the floor: the impulses of one update sum to the weight of the box times the delta time, independent of the number of collision steps
+		for (int collision_steps : { 1, 2 })
+		{
+			PhysicsTestContext c(1.0f / 60.0f, collision_steps);
+			ContactListenerImpl listener;
+			c.GetSystem()->SetContactListener(&listener);
+
+			Body &floor = c.CreateFloor();
+			Body &box1 = c.CreateBox(RVec3(0, 1, 0), Quat::sIdentity(), EMotionType::Dynamic, EMotionQuality::Discrete, Layers::MOVING, Vec3::sOne());
+			Body &box2 = c.CreateBox(RVec3(5, 1, 0), Quat::sIdentity(), EMotionType::Dynamic, EMotionQuality::Discrete, Layers::MOVING, Vec3::sOne());
+			box1.SetAllowSleeping(false);
+			box2.SetAllowSleeping(false);
+			listener.mReportBody = box1.GetID();
+			CHECK(floor.GetID() < box1.GetID());
+
+			// Let the boxes settle
+			c.Simulate(1.0f);
+
+			listener.mNormalImpulse = Vec3::sZero();
+			listener.mNumCalls = 0;
+			c.SimulateSingleStep();
+			float expected_impulse = -c.GetSystem()->GetGravity().GetY() / box1.GetMotionProperties()->GetInverseMass() * c.GetDeltaTime();
+			CHECK(listener.mNumCalls == collision_steps); // Once per collision step, box2 should not have reported anything
+			CHECK(listener.mNumPoints == 4); // Box face resting on the floor
+			CHECK(listener.mNumPoints == listener.mNumManifoldPoints);
+			CHECK_APPROX_EQUAL(listener.mFrictionPoint, RVec3::sZero(), 1.0e-3f); // Center of the bottom face of the box
+			CHECK_APPROX_EQUAL(listener.mNormal, Vec3::sAxisY(), 1.0e-3f); // Floor is body 1, normal points to the box
+			CHECK_APPROX_EQUAL(listener.mNormalImpulse, Vec3(0, expected_impulse, 0), 1.0e-4f * expected_impulse);
+		}
+
+		// A fast sphere hitting the floor through continuous collision detection: the reported impulse stops it
+		for (bool swapped : { false, true })
+		{
+			PhysicsTestContext c;
+			c.ZeroGravity();
+			ContactListenerImpl listener;
+			c.GetSystem()->SetContactListener(&listener);
+
+			Body *floor = nullptr;
+			if (!swapped)
+				floor = &c.CreateFloor();
+			Body &sphere = c.CreateSphere(RVec3(0, 1, 0), 0.1f, EMotionType::Dynamic, EMotionQuality::LinearCast, Layers::MOVING);
+			if (swapped)
+				floor = &c.CreateFloor();
+			if (floor->GetID() > sphere.GetID())
+				CHECK(swapped);
+			else
+				CHECK(!swapped);
+			sphere.SetLinearVelocity(Vec3(0, -100, 0)); // Passes the floor in a single step
+			listener.mReportBody = sphere.GetID();
+
+			c.SimulateSingleStep();
+			float expected_impulse = 100.0f / sphere.GetMotionProperties()->GetInverseMass();
+			CHECK(listener.mNumCalls == 1);
+			CHECK(listener.mNumPoints == 1);
+			CHECK_APPROX_EQUAL(listener.mFrictionPoint, RVec3::sZero(), 1.0e-3f); // Contact point on the floor
+			CHECK_APPROX_EQUAL(listener.mNormal, swapped? -Vec3::sAxisY() : Vec3::sAxisY(), 1.0e-4f);
+			CHECK_APPROX_EQUAL(listener.mNormalImpulse, swapped? Vec3(0, -expected_impulse, 0) : Vec3(0, expected_impulse, 0), 1.0e-4f * expected_impulse);
+			CHECK(sphere.GetLinearVelocity().GetY() > -1.0f);
+		}
+	}
+
+	// Check that OnContactSolved calls for the same body never overlap when islands are solved in parallel by multiple threads (including a large island that is split)
+	TEST_CASE("TestContactSolvedMultiThreaded")
+	{
+		static constexpr uint cMaxBodyIndex = 256;
+
+		// Contact listener that requests OnContactSolved for every contact, tracks overlapping calls and sums the impulses on the floor
+		class ContactListenerImpl : public ContactListener
+		{
+		public:
+			virtual void	OnContactAdded([[maybe_unused]] const Body &inBody1, [[maybe_unused]] const Body &inBody2, [[maybe_unused]] const ContactManifold &inManifold, ContactSettings &ioSettings) override
+			{
+				ioSettings.mReportContactSolved = true;
+			}
+
+			virtual void	OnContactPersisted(const Body &inBody1, const Body &inBody2, const ContactManifold &inManifold, ContactSettings &ioSettings) override
+			{
+				OnContactAdded(inBody1, inBody2, inManifold, ioSettings);
+			}
+
+			virtual void	OnContactSolved(const Body &inBody1, const Body &inBody2, const SolvedContactManifold &inManifold) override
+			{
+				// Track calls in flight per dynamic body (static bodies are shared between islands, but they are never modified)
+				uint idx1 = inBody1.GetID().GetIndex(), idx2 = inBody2.GetID().GetIndex();
+				CHECK(idx1 < cMaxBodyIndex);
+				CHECK(idx2 < cMaxBodyIndex);
+				std::atomic<int> *in_flight1 = inBody1.IsDynamic()? &mBodyInFlight[idx1] : nullptr;
+				std::atomic<int> *in_flight2 = inBody2.IsDynamic()? &mBodyInFlight[idx2] : nullptr;
+				if (in_flight1 != nullptr && in_flight1->fetch_add(1, memory_order_relaxed) != 0)
+					mBodyOverlap.store(true, memory_order_relaxed);
+				if (in_flight2 != nullptr && in_flight2->fetch_add(1, memory_order_relaxed) != 0)
+					mBodyOverlap.store(true, memory_order_relaxed);
+
+				// Sum the impulse on the floor
+				if (inBody1.GetID() == mFloor || inBody2.GetID() == mFloor)
+				{
+					float normal_impulse = 0.0f;
+					for (float impulse : inManifold.mNormalImpulses)
+						normal_impulse += impulse;
+
+					// Atomically add to the total
+					float delta = normal_impulse * abs(inManifold.mWorldSpaceNormal.GetY());
+					float old_value = mFloorNormalImpulse.load(memory_order_relaxed);
+					while (!mFloorNormalImpulse.compare_exchange_weak(old_value, old_value + delta, memory_order_relaxed)) { }
+				}
+				mNumCalls.fetch_add(1, memory_order_relaxed);
+
+				if (in_flight1 != nullptr)
+					in_flight1->fetch_sub(1, memory_order_relaxed);
+				if (in_flight2 != nullptr)
+					in_flight2->fetch_sub(1, memory_order_relaxed);
+			}
+
+			BodyID				mFloor;
+			std::atomic<int>	mBodyInFlight[cMaxBodyIndex] { };
+			std::atomic<bool>	mBodyOverlap { false };
+			std::atomic<int>	mNumCalls { 0 };
+			std::atomic<float>	mFloorNormalImpulse { 0.0f };
+		};
+
+		PhysicsTestContext c(1.0f / 60.0f, 1, 7); // Ensure we have 7 threads even if the system has less cores
+		CHECK(c.GetSystem()->GetPhysicsSettings().mUseLargeIslandSplitter);
+		ContactListenerImpl listener;
+		c.GetSystem()->SetContactListener(&listener);
+
+		Body &floor = c.CreateFloor();
+		listener.mFloor = floor.GetID();
+
+		// A pyramid of bricks forms a single large island that the large island splitter will split. Each brick is a compound
+		// with a front and a back half, so that each brick resting on another one creates two contacts for the same body pair.
+		Ref<StaticCompoundShapeSettings> brick = new StaticCompoundShapeSettings;
+		brick->AddShape(Vec3(0, 0, -0.25f), Quat::sIdentity(), new BoxShape(Vec3(0.5f, 0.25f, 0.25f)));
+		brick->AddShape(Vec3(0, 0, 0.25f), Quat::sIdentity(), new BoxShape(Vec3(0.5f, 0.25f, 0.25f)));
+		constexpr int cNumRows = 16;
+		float total_mass = 0.0f;
+		for (int row = 0; row < cNumRows; ++row)
+			for (int i = 0; i < cNumRows - row; ++i)
+			{
+				Body &body = c.CreateBody(brick, RVec3(1.02f * (i - 0.5f * (cNumRows - row - 1)), 0.25f + 0.5f * row, 0), Quat::sIdentity(), EMotionType::Dynamic, EMotionQuality::Discrete, Layers::MOVING, EActivation::Activate);
+				body.SetAllowSleeping(false);
+				total_mass += 1.0f / body.GetMotionProperties()->GetInverseMass();
+			}
+
+		// Small stacks of bricks, each forms its own island so that they are solved (and reported) in parallel
+		constexpr int cNumStacks = 20;
+		constexpr int cStackHeight = 3;
+		for (int stack = 0; stack < cNumStacks; ++stack)
+			for (int i = 0; i < cStackHeight; ++i)
+			{
+				Body &body = c.CreateBody(brick, RVec3(3.0f * (stack - 0.5f * (cNumStacks - 1)), 0.25f + 0.5f * i, 5.0f), Quat::sIdentity(), EMotionType::Dynamic, EMotionQuality::Discrete, Layers::MOVING, EActivation::Activate);
+				body.SetAllowSleeping(false);
+				total_mass += 1.0f / body.GetMotionProperties()->GetInverseMass();
+			}
+
+		// Let the pyramid settle
+		c.Simulate(1.0f);
+		CHECK(listener.mNumCalls > 0);
+		CHECK(!listener.mBodyOverlap);
+
+		// The impulse on the floor balances the weight of the pyramid
+		listener.mFloorNormalImpulse = 0.0f;
+		listener.mNumCalls = 0;
+		c.SimulateSingleStep();
+		float expected_impulse = -c.GetSystem()->GetGravity().GetY() * total_mass * c.GetDeltaTime();
+		CHECK(listener.mNumCalls > cNumRows * (cNumRows - 1) + 2 * cNumStacks * (cStackHeight - 1)); // Two calls per brick resting on another brick
+		CHECK_APPROX_EQUAL(listener.mFloorNormalImpulse.load(), expected_impulse, 5.0e-3f * expected_impulse);
+		CHECK(!listener.mBodyOverlap);
+	}
 }

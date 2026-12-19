@@ -9,7 +9,6 @@
 #include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
 #include <Jolt/Physics/Collision/Shape/SphereShape.h>
 #include <Jolt/Physics/Collision/Shape/StaticCompoundShape.h>
-#include <Jolt/Physics/Collision/EstimateCollisionResponse.h>
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
 #include <Layers.h>
 #include <Renderer/DebugRendererImp.h>
@@ -92,6 +91,12 @@ void ContactListenerTest::PostPhysicsUpdate(float inDeltaTime)
 		}
 	}
 	mPredictedVelocities.clear();
+
+	// All requested OnContactSolved callbacks should have been received
+	lock_guard impulses_lock(mPredictedImpulsesMutex);
+	for (const UnorderedMap<SubShapeIDPair, PredictedImpulses>::value_type &v : mPredictedImpulses)
+		Trace("Missing OnContactSolved callback for body: %08x and body: %08x", v.first.GetBody1ID().GetIndex(), v.first.GetBody2ID().GetIndex());
+	mPredictedImpulses.clear();
 }
 
 ValidateResult ContactListenerTest::OnContactValidate(const Body &inBody1, const Body &inBody2, RVec3Arg inBaseOffset, const CollideShapeResult &inCollisionResult)
@@ -143,9 +148,66 @@ void ContactListenerTest::OnContactAdded(const Body &inBody1, const Body &inBody
 		mPredictedVelocities.push_back({ inBody1.GetID(), result.mLinearVelocity1, result.mAngularVelocity1 });
 		mPredictedVelocities.push_back({ inBody2.GetID(), result.mLinearVelocity2, result.mAngularVelocity2 });
 	}
+
+	// Request a callback when the contact has been solved so we can compare the predicted impulses with the actual impulses (sensors are not solved)
+	if (!ioSettings.mIsSensor)
+	{
+		ioSettings.mReportContactSolved = true;
+
+		lock_guard lock(mPredictedImpulsesMutex);
+		mPredictedImpulses[SubShapeIDPair(inBody1.GetID(), inManifold.mSubShapeID1, inBody2.GetID(), inManifold.mSubShapeID2)] = { inManifold.mBaseOffset + result.mFrictionPoint, result };
+	}
 }
 
 void ContactListenerTest::OnContactPersisted(const Body &inBody1, const Body &inBody2, const ContactManifold &inManifold, ContactSettings &ioSettings)
 {
 	MakeBody5PartialSensor(inBody1, inBody2, inManifold, ioSettings);
+}
+
+void ContactListenerTest::OnContactSolved(const Body &inBody1, const Body &inBody2, const SolvedContactManifold &inManifold)
+{
+	// Find the predicted impulses
+	PredictedImpulses predicted;
+	{
+		lock_guard lock(mPredictedImpulsesMutex);
+		UnorderedMap<SubShapeIDPair, PredictedImpulses>::iterator i = mPredictedImpulses.find(SubShapeIDPair(inBody1.GetID(), inManifold.mSubShapeID1, inBody2.GetID(), inManifold.mSubShapeID2));
+		if (i == mPredictedImpulses.end())
+		{
+			Trace("Unrequested OnContactSolved callback for body: %08x and body: %08x", inBody1.GetID().GetIndex(), inBody2.GetID().GetIndex());
+			return;
+		}
+		predicted = i->second;
+		mPredictedImpulses.erase(i);
+	}
+	const CollisionEstimationResult &result = predicted.mResult;
+
+	// Compare normal impulses
+	String impulses_str, predicted_impulses_str;
+	float max_diff_normal = 0.0f;
+	bool num_points_differ = inManifold.mNormalImpulses.size() != result.mContactImpulse.size();
+	for (uint i = 0; i < inManifold.mNormalImpulses.size(); ++i)
+	{
+		impulses_str += StringFormat("%f ", (double)inManifold.mNormalImpulses[i]);
+		if (i < result.mContactImpulse.size())
+		{
+			predicted_impulses_str += StringFormat("%f ", (double)result.mContactImpulse[i]);
+			max_diff_normal = max(max_diff_normal, abs(inManifold.mNormalImpulses[i] - result.mContactImpulse[i]));
+		}
+	}
+
+	// Compare friction
+	float diff_friction = (inManifold.mFrictionImpulse - result.mFrictionImpulse).Length();
+	float diff_angular_friction = abs(inManifold.mAngularFrictionImpulse - result.mAngularFrictionImpulse);
+	float diff_friction_point = float((inManifold.mFrictionPoint - predicted.mFrictionPoint).Length());
+
+	Trace("Solved contact between body: %08x and body: %08x, impulses: %s, friction: %s, angular friction: %f, friction point: %s",
+		inBody1.GetID().GetIndex(), inBody2.GetID().GetIndex(),
+		impulses_str.c_str(), ConvertToString(inManifold.mFrictionImpulse).c_str(), (double)inManifold.mAngularFrictionImpulse, ConvertToString(inManifold.mFrictionPoint).c_str());
+
+	const float cTolerance = 1.0e-3f;
+	if (num_points_differ || max_diff_normal > cTolerance || diff_friction > cTolerance || diff_angular_friction > cTolerance || diff_friction_point > cTolerance)
+		Trace("Mispredicted impulses for body: %08x and body: %08x, predicted impulses: %s, predicted friction: %s, predicted angular friction: %f, predicted friction point: %s, diff_normal=%f, diff_friction=%f, diff_angular_friction=%f, diff_friction_point=%f",
+			inBody1.GetID().GetIndex(), inBody2.GetID().GetIndex(),
+			predicted_impulses_str.c_str(), ConvertToString(result.mFrictionImpulse).c_str(), (double)result.mAngularFrictionImpulse, ConvertToString(predicted.mFrictionPoint).c_str(),
+			(double)max_diff_normal, (double)diff_friction, (double)diff_angular_friction, (double)diff_friction_point);
 }
