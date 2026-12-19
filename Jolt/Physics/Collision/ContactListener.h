@@ -52,23 +52,31 @@ public:
 	Vec3					mRelativeAngularSurfaceVelocity = Vec3::sZero(); ///< Relative angular surface velocity between the bodies (world space angular surface velocity of body 2 - world space angular surface velocity of body 1). Note that this angular velocity is relative to the center of mass of body 1, so if you want it relative to body 2's center of mass you need to add body 2 angular velocity x (body 1 world space center of mass - body 2 world space center of mass) to mRelativeLinearSurfaceVelocity.
 };
 
+/// Contact points of a SolvedContactManifold, xyz = contact point relative to SolvedContactManifold::mFrictionPoint, w = normal impulse
+using SolvedContactPoints = StaticArray<Vec4, 4>;
+
 /// Impulses that the constraint solver applied to resolve a contact during a collision step, see ContactListener::OnContactSolved.
-/// The normal impulses are applied per contact point, the friction impulses are applied at mFrictionPoint (the average of the contact points, halfway between the contact points on body 1 and body 2).
-/// The linear impulse applied to body 2 is mWorldSpaceNormal * sum(mNormalImpulses) + mFrictionImpulse, the angular impulse applied to body 2 around mFrictionPoint
-/// is mWorldSpaceNormal * mAngularFrictionImpulse (plus the torque resulting from the linear impulses). Body 1 receives the opposite impulses.
+///
+/// The totals mLinearImpulse, mAngularImpulse1 and mAngularImpulse2 describe the full effect of the contact on both bodies: the change in velocity of body 2 due to this contact is
+/// mLinearImpulse / mass and inverse inertia * mAngularImpulse2, body 1 receives -mLinearImpulse and mAngularImpulse1. The angular impulses are relative to the center of mass of each
+/// body at the time the impulses were applied, so they don't depend on where the bodies are when the callback is made.
+///
+/// The individual impulses are provided too: the normal impulse per contact point (in mRelativeContactPoints) and the friction impulses that are applied at mFrictionPoint.
+/// Note that the solver applies the impulses to body 1 at the contact points on body 1 and to body 2 at the contact points on body 2.
+/// The points in this structure are halfway between them (they differ along the contact normal by the penetration depth or separation distance).
 class SolvedContactManifold
 {
 public:
-	/// Array of normal impulses
-	using NormalImpulses = StaticArray<float, 4>;
-
-	Vec3					mWorldSpaceNormal;					///< Normal of the contact, pointing from body 1 to body 2 (same as ContactManifold::mWorldSpaceNormal)
-	NormalImpulses			mNormalImpulses;					///< Impulse along mWorldSpaceNormal per contact point (kg m / s), positive pushes the bodies apart. In the same order as the contact points of the ContactManifold passed to OnContactAdded / OnContactPersisted (a contact resolved by continuous collision detection has a single entry in the array).
 	RVec3					mFrictionPoint;						///< World space point at which the friction impulses were applied
-	Vec3					mFrictionImpulse;					///< Linear friction impulse in world space, perpendicular to mWorldSpaceNormal (kg m / s)
-	float					mAngularFrictionImpulse;			///< Angular friction impulse around mWorldSpaceNormal (kg m^2 / s)
+	Vec3					mWorldSpaceNormal;					///< Normal of the contact, pointing from body 1 to body 2 (same as ContactManifold::mWorldSpaceNormal)
+	Vec3					mLinearImpulse;						///< Total linear impulse applied to body 2 (= mWorldSpaceNormal * sum(mRelativeContactPoints[i].w) + mFrictionImpulse), body 1 receives -mLinearImpulse (kg m / s)
+	Vec3					mAngularImpulse1;					///< Total angular impulse applied to body 1 around its center of mass (kg m^2 / s)
+	Vec3					mAngularImpulse2;					///< Total angular impulse applied to body 2 around its center of mass (kg m^2 / s)
+	Vec3					mFrictionImpulse;					///< Linear friction impulse applied to body 2 at mFrictionPoint, perpendicular to mWorldSpaceNormal (kg m / s)
+	float					mAngularFrictionImpulse;			///< Angular friction impulse applied to body 2 around mWorldSpaceNormal (kg m^2 / s)
 	SubShapeID				mSubShapeID1;						///< Sub shapes that formed this manifold (same as ContactManifold::mSubShapeID1)
 	SubShapeID				mSubShapeID2;						///< Sub shapes that formed this manifold (same as ContactManifold::mSubShapeID2)
+	SolvedContactPoints		mRelativeContactPoints;				///< (x, y, z): World space contact points relative to mFrictionPoint. w: Impulse along mWorldSpaceNormal applied to body 2 (kg m / s), positive pushes the bodies apart.
 };
 
 /// Return value for the OnContactValidate callback. Determines if the contact is being processed or not.

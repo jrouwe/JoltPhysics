@@ -730,47 +730,45 @@ TEST_SUITE("ContactListenerTests")
 		class ContactListenerImpl : public ContactListener
 		{
 		public:
-			virtual void	OnContactAdded(const Body &inBody1, const Body &inBody2, const ContactManifold &inManifold, ContactSettings &ioSettings) override
+			virtual void			OnContactAdded(const Body &inBody1, const Body &inBody2, const ContactManifold &inManifold, ContactSettings &ioSettings) override
 			{
 				ioSettings.mReportContactSolved = inBody1.GetID() == mReportBody || inBody2.GetID() == mReportBody;
-				mNumManifoldPoints = (int)inManifold.mRelativeContactPointsOn1.size();
+				mNumContactManifoldPoints = (int)inManifold.mRelativeContactPointsOn1.size();
 			}
 
-			virtual void	OnContactPersisted(const Body &inBody1, const Body &inBody2, const ContactManifold &inManifold, ContactSettings &ioSettings) override
+			virtual void			OnContactPersisted(const Body &inBody1, const Body &inBody2, const ContactManifold &inManifold, ContactSettings &ioSettings) override
 			{
 				OnContactAdded(inBody1, inBody2, inManifold, ioSettings);
 			}
 
-			virtual void	OnContactSolved(const Body &inBody1, const Body &inBody2, const SolvedContactManifold &inManifold) override
+			virtual void			OnContactSolved(const Body &inBody1, const Body &inBody2, const SolvedContactManifold &inManifold) override
 			{
 				CHECK(inBody1.GetID() < inBody2.GetID());
-				CHECK(!inManifold.mNormalImpulses.empty());
+				CHECK(!inManifold.mRelativeContactPoints.empty());
 				CHECK(inManifold.mWorldSpaceNormal.IsNormalized());
 				CHECK_APPROX_EQUAL(inManifold.mWorldSpaceNormal.Dot(inManifold.mFrictionImpulse), 0.0f, 1.0e-5f);
 				bool valid_callback = inBody1.GetID() == mReportBody || inBody2.GetID() == mReportBody;
 				CHECK(valid_callback);
 
 				mNumCalls.fetch_add(1, memory_order_relaxed);
-				mNumPoints = (int)inManifold.mNormalImpulses.size();
-				mNormal = inManifold.mWorldSpaceNormal;
-				mFrictionPoint = inManifold.mFrictionPoint;
+				mSolvedManifold = inManifold;
 
 				// Sum the impulse that body 2 received
-				for (float normal_impulse : inManifold.mNormalImpulses)
+				float normal_impulse = 0.0f;
+				for (const Vec4 &p : inManifold.mRelativeContactPoints)
 				{
-					CHECK(normal_impulse >= 0.0f);
-					mNormalImpulse += normal_impulse * inManifold.mWorldSpaceNormal;
+					CHECK(p.GetW() >= 0.0f);
+					normal_impulse += p.GetW();
 				}
-				mNormalImpulse += inManifold.mFrictionImpulse;
+				CHECK_APPROX_EQUAL(inManifold.mLinearImpulse, normal_impulse * inManifold.mWorldSpaceNormal + inManifold.mFrictionImpulse, 1.0e-4f * inManifold.mLinearImpulse.Length());
+				mTotalLinearImpulse += inManifold.mLinearImpulse;
 			}
 
-			BodyID				mReportBody;
-			Vec3				mNormalImpulse = Vec3::sZero();
-			Vec3				mNormal = Vec3::sZero();
-			RVec3				mFrictionPoint = RVec3::sZero();
-			std::atomic<int>	mNumCalls { 0 };
-			int					mNumPoints = 0;
-			int					mNumManifoldPoints = 0;
+			BodyID					mReportBody;
+			Vec3					mTotalLinearImpulse = Vec3::sZero();			///< Sum of SolvedContactManifold::mLinearImpulse over all calls
+			SolvedContactManifold	mSolvedManifold;								///< Manifold of the last OnContactSolved call
+			std::atomic<int>		mNumCalls { 0 };
+			int						mNumContactManifoldPoints = 0;					///< Number of points of the ContactManifold of the last OnContactAdded / OnContactPersisted call
 		};
 
 		// A box resting on the floor: the impulses of one update sum to the weight of the box times the delta time, independent of the number of collision steps
@@ -791,16 +789,20 @@ TEST_SUITE("ContactListenerTests")
 			// Let the boxes settle
 			c.Simulate(1.0f);
 
-			listener.mNormalImpulse = Vec3::sZero();
+			listener.mTotalLinearImpulse = Vec3::sZero();
 			listener.mNumCalls = 0;
 			c.SimulateSingleStep();
 			float expected_impulse = -c.GetSystem()->GetGravity().GetY() / box1.GetMotionProperties()->GetInverseMass() * c.GetDeltaTime();
 			CHECK(listener.mNumCalls == collision_steps); // Once per collision step, box2 should not have reported anything
-			CHECK(listener.mNumPoints == 4); // Box face resting on the floor
-			CHECK(listener.mNumPoints == listener.mNumManifoldPoints);
-			CHECK_APPROX_EQUAL(listener.mFrictionPoint, RVec3::sZero(), 1.0e-3f); // Center of the bottom face of the box
-			CHECK_APPROX_EQUAL(listener.mNormal, Vec3::sAxisY(), 1.0e-3f); // Floor is body 1, normal points to the box
-			CHECK_APPROX_EQUAL(listener.mNormalImpulse, Vec3(0, expected_impulse, 0), 1.0e-4f * expected_impulse);
+			const SolvedContactManifold &m = listener.mSolvedManifold;
+			CHECK(m.mRelativeContactPoints.size() == 4); // Box face resting on the floor
+			CHECK((int)m.mRelativeContactPoints.size() == listener.mNumContactManifoldPoints);
+			CHECK_APPROX_EQUAL(m.mFrictionPoint, RVec3::sZero(), 1.0e-3f); // Center of the bottom face of the box
+			for (const Vec4 &p : m.mRelativeContactPoints)
+				CHECK_APPROX_EQUAL(Vec3(p).Abs(), Vec3(1, 0, 1), 1.0e-3f); // Corners of the bottom face of the box
+			CHECK_APPROX_EQUAL(m.mAngularImpulse2, Vec3::sZero(), 1.0e-3f * expected_impulse / collision_steps); // Box rests evenly on the floor
+			CHECK_APPROX_EQUAL(m.mWorldSpaceNormal, Vec3::sAxisY(), 1.0e-3f); // Floor is body 1, normal points to the box
+			CHECK_APPROX_EQUAL(listener.mTotalLinearImpulse, Vec3(0, expected_impulse, 0), 1.0e-4f * expected_impulse);
 		}
 
 		// A fast sphere hitting the floor through continuous collision detection: the reported impulse stops it
@@ -821,18 +823,91 @@ TEST_SUITE("ContactListenerTests")
 				CHECK(swapped);
 			else
 				CHECK(!swapped);
-			sphere.SetLinearVelocity(Vec3(0, -100, 0)); // Passes the floor in a single step
+			const Vec3 cInitialVelocity(5, -100, 0);
+			sphere.SetLinearVelocity(cInitialVelocity); // Passes the floor in a single step, sideways velocity creates friction
 			listener.mReportBody = sphere.GetID();
 
 			c.SimulateSingleStep();
 			float expected_impulse = 100.0f / sphere.GetMotionProperties()->GetInverseMass();
 			CHECK(listener.mNumCalls == 1);
-			CHECK(listener.mNumPoints == 1);
-			CHECK_APPROX_EQUAL(listener.mFrictionPoint, RVec3::sZero(), 1.0e-3f); // Contact point on the floor
-			CHECK_APPROX_EQUAL(listener.mNormal, swapped? -Vec3::sAxisY() : Vec3::sAxisY(), 1.0e-4f);
-			CHECK_APPROX_EQUAL(listener.mNormalImpulse, swapped? Vec3(0, -expected_impulse, 0) : Vec3(0, expected_impulse, 0), 1.0e-4f * expected_impulse);
-			CHECK(sphere.GetLinearVelocity().GetY() > -1.0f);
+			const SolvedContactManifold &m = listener.mSolvedManifold;
+			CHECK(m.mRelativeContactPoints.size() == 1);
+			CHECK_APPROX_EQUAL(float(m.mFrictionPoint.GetY()), 0.0f, 1.0e-3f); // Contact point on the floor
+			CHECK(Vec3(m.mRelativeContactPoints[0]) == Vec3::sZero()); // Single point at the contact center
+			CHECK_APPROX_EQUAL(m.mWorldSpaceNormal, swapped? -Vec3::sAxisY() : Vec3::sAxisY(), 1.0e-4f);
+			CHECK_APPROX_EQUAL(m.mLinearImpulse.GetY(), swapped? -expected_impulse : expected_impulse, 1.0e-4f * expected_impulse);
+			CHECK(abs(m.mFrictionImpulse.GetX()) > 0.0f);
+
+			// The impulses explain the change in velocity of the sphere (the floor is static)
+			Vec3 sphere_linear_impulse = swapped? -m.mLinearImpulse : m.mLinearImpulse;
+			Vec3 sphere_angular_impulse = swapped? m.mAngularImpulse1 : m.mAngularImpulse2;
+			const MotionProperties *mp = sphere.GetMotionProperties();
+			CHECK_APPROX_EQUAL(mp->GetLinearVelocity(), cInitialVelocity + mp->GetInverseMass() * sphere_linear_impulse, 1.0e-3f);
+			CHECK(mp->GetAngularVelocity().Length() > 0.0f);
+			CHECK_APPROX_EQUAL(mp->GetAngularVelocity(), mp->GetInverseInertiaForRotation(Mat44::sIdentity()).Multiply3x3(sphere_angular_impulse), 1.0e-3f);
+			CHECK(mp->GetLinearVelocity().GetY() > -1.0f);
 		}
+	}
+
+	// Check that the impulses reported by OnContactSolved explain the change in velocity of both bodies
+	TEST_CASE("TestContactSolvedAngularImpulse")
+	{
+		class ContactListenerImpl : public ContactListener
+		{
+		public:
+			virtual void		OnContactAdded([[maybe_unused]] const Body &inBody1, [[maybe_unused]] const Body &inBody2, [[maybe_unused]] const ContactManifold &inManifold, ContactSettings &ioSettings) override
+			{
+				ioSettings.mReportContactSolved = true;
+			}
+
+			virtual void		OnContactSolved(const Body &inBody1, const Body &inBody2, const SolvedContactManifold &inManifold) override
+			{
+				++mNumCalls;
+				mBody1 = inBody1.GetID();
+				mLinearImpulse = inManifold.mLinearImpulse;
+				mAngularImpulse1 = inManifold.mAngularImpulse1;
+				mAngularImpulse2 = inManifold.mAngularImpulse2;
+			}
+
+			std::atomic<int>	mNumCalls = 0;
+			BodyID				mBody1;
+			Vec3				mLinearImpulse;
+			Vec3				mAngularImpulse1;
+			Vec3				mAngularImpulse2;
+		};
+
+		PhysicsTestContext c;
+		c.ZeroGravity();
+		ContactListenerImpl listener;
+		c.GetSystem()->SetContactListener(&listener);
+
+		// Two boxes that touch with an offset so that the contact is not centered on either box
+		Body &box1 = c.CreateBox(RVec3::sZero(), Quat::sIdentity(), EMotionType::Dynamic, EMotionQuality::Discrete, Layers::MOVING, Vec3::sReplicate(0.5f));
+		Body &box2 = c.CreateBox(RVec3(0.3f, 1.0f, 0.2f), Quat::sIdentity(), EMotionType::Dynamic, EMotionQuality::Discrete, Layers::MOVING, Vec3(0.5f, 0.5f, 1.0f));
+		box1.SetFriction(1.0f);
+		box2.SetFriction(1.0f);
+
+		// Box 2 moves down onto box 1 and sideways so that friction applies a torque
+		const Vec3 cInitialVelocity(2.0f, -1.0f, 1.0f);
+		box2.SetLinearVelocity(cInitialVelocity);
+
+		c.SimulateSingleStep();
+		CHECK(listener.mNumCalls == 1);
+		CHECK(listener.mBody1 == box1.GetID());
+		CHECK(listener.mLinearImpulse.Length() > 0.0f);
+		CHECK(listener.mAngularImpulse1.Length() > 0.0f);
+		CHECK(listener.mAngularImpulse2.Length() > 0.0f);
+
+		// The bodies only collide with each other, so the reported impulses should explain their change in velocity.
+		// Use the inertia at the time of the contact (bodies have since rotated a little bit).
+		const MotionProperties *mp1 = box1.GetMotionProperties();
+		const MotionProperties *mp2 = box2.GetMotionProperties();
+		CHECK_APPROX_EQUAL(mp1->GetLinearVelocity(), -mp1->GetInverseMass() * listener.mLinearImpulse, 1.0e-4f);
+		CHECK_APPROX_EQUAL(mp2->GetLinearVelocity(), cInitialVelocity + mp2->GetInverseMass() * listener.mLinearImpulse, 1.0e-4f);
+		Mat44 inv_inertia1 = mp1->GetInverseInertiaForRotation(Mat44::sIdentity());
+		Mat44 inv_inertia2 = mp2->GetInverseInertiaForRotation(Mat44::sIdentity());
+		CHECK_APPROX_EQUAL(mp1->GetAngularVelocity(), inv_inertia1.Multiply3x3(listener.mAngularImpulse1), 1.0e-3f);
+		CHECK_APPROX_EQUAL(mp2->GetAngularVelocity(), inv_inertia2.Multiply3x3(listener.mAngularImpulse2), 1.0e-3f);
 	}
 
 	// Check that OnContactSolved calls for the same body never overlap when islands are solved in parallel by multiple threads (including a large island that is split)
@@ -871,8 +946,8 @@ TEST_SUITE("ContactListenerTests")
 				if (inBody1.GetID() == mFloor || inBody2.GetID() == mFloor)
 				{
 					float normal_impulse = 0.0f;
-					for (float impulse : inManifold.mNormalImpulses)
-						normal_impulse += impulse;
+					for (const Vec4 &p : inManifold.mRelativeContactPoints)
+						normal_impulse += p.GetW();
 
 					// Atomically add to the total
 					float delta = normal_impulse * abs(inManifold.mWorldSpaceNormal.GetY());

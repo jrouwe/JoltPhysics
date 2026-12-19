@@ -1892,7 +1892,7 @@ void ContactConstraintManager::StoreAppliedImpulses(const uint32 *inConstraintOf
 	}
 }
 
-static_assert(SolvedContactManifold::NormalImpulses::Capacity >= uint(ContactConstraintManager::MaxContactPoints), "SolvedContactManifold must be able to hold all contact points of a constraint");
+static_assert(SolvedContactPoints::Capacity >= uint(ContactConstraintManager::MaxContactPoints), "SolvedContactManifold must be able to hold all contact points of a constraint");
 
 template <EMotionType Type1, EMotionType Type2>
 void ContactConstraintManager::sReportContactSolved(const ContactConstraintBase &inConstraint, const ManifoldCache &inManifoldCache, ContactListener *inContactListener)
@@ -1901,39 +1901,62 @@ void ContactConstraintManager::sReportContactSolved(const ContactConstraintBase 
 
 	SolvedContactManifold manifold;
 	manifold.mWorldSpaceNormal = constraint.GetWorldSpaceNormal();
-	for (uint32 i = 0; i < constraint.mNumContactPoints; ++i)
-		manifold.mNormalImpulses.push_back(constraint.mContactPoints[i].mNonPenetrationConstraint.GetTotalLambda());
 	Vec3 t1, t2;
 	constraint.GetTangents(t1, t2);
 	manifold.mFrictionImpulse = constraint.mFrictionConstraint1.GetTotalLambda() * t1 + constraint.mFrictionConstraint2.GetTotalLambda() * t2;
 	manifold.mAngularFrictionImpulse = constraint.mAngularFrictionConstraint.GetTotalLambda();
 
-	// Calculate the friction point by averaging the contact points on body 1 and body 2 (bodies have not moved since the constraint was set up).
-	// The solver applies friction at the average of the contact points on body 1 to body 1 and at the average of the contact points on body 2 to body 2,
-	// we report the point halfway between them, which is consistent with what EstimateCollisionResponse returns.
+	// Calculate the contact points from the cached manifold (bodies have not moved since the constraint was set up, so this reproduces the lever arms the solver used).
+	const Body &body1 = *constraint.mBody1;
+	const Body &body2 = *constraint.mBody2;
+	RVec3 com1 = body1.GetCenterOfMassPosition();
+	RVec3 com2 = body2.GetCenterOfMassPosition();
+	Mat44 rotation1 = Mat44::sRotation(body1.GetRotation());
+	Mat44 rotation2 = Mat44::sRotation(body2.GetRotation());
 	const MKeyValue *kv = inManifoldCache.FromHandle(constraint.mCachedManifoldHandle);
 	const CachedManifold &cached_manifold = kv->GetValue();
-	// Note that we cannot use sLoadFloat3Unsafe here, it would read mNonPenetrationLambda which can be written by another thread (when an island is split,
-	// the thread that processes the final batch reports while other threads can still be storing the applied impulses of their last batch).
-	Vec3 friction_point1 = Vec3::sZero(), friction_point2 = Vec3::sZero();
+	Vec3 r1[MaxContactPoints], r2[MaxContactPoints]; // Contact points relative to the center of mass of body 1 and 2
+	Vec3 friction_r1 = Vec3::sZero(), friction_r2 = Vec3::sZero();
 	for (uint32 i = 0; i < constraint.mNumContactPoints; ++i)
 	{
 		const CachedContactPoint &ccp = cached_manifold.mContactPoints[i];
-		friction_point1 += Vec3(ccp.mPosition1);
-		friction_point2 += Vec3(ccp.mPosition2);
+		// Note that we cannot use sLoadFloat3Unsafe here, it would read mNonPenetrationLambda which can be written by another thread (when an island is split,
+		// the thread that processes the final batch reports while other threads can still be storing the applied impulses of their last batch). TSAN detects this.
+		r1[i] = rotation1.Multiply3x3(Vec3(ccp.mPosition1));
+		r2[i] = rotation2.Multiply3x3(Vec3(ccp.mPosition2));
+		friction_r1 += r1[i];
+		friction_r2 += r2[i];
 	}
 	float inv_num_points = 1.0f / float(constraint.mNumContactPoints);
-	friction_point1 *= inv_num_points;
-	friction_point2 *= inv_num_points;
-	RVec3 ws_friction_point1 = constraint.mBody1->GetCenterOfMassPosition() + constraint.mBody1->GetRotation() * friction_point1;
-	RVec3 ws_friction_point2 = constraint.mBody2->GetCenterOfMassPosition() + constraint.mBody2->GetRotation() * friction_point2;
-	manifold.mFrictionPoint = Real(0.5) * (ws_friction_point1 + ws_friction_point2);
+	friction_r1 *= inv_num_points;
+	friction_r2 *= inv_num_points;
+
+	// The contact center is halfway between the friction points on body 1 and 2 (consistent with what EstimateCollisionResponse returns)
+	manifold.mFrictionPoint = Real(0.5) * ((com1 + friction_r1) + (com2 + friction_r2));
+	Vec3 com1_plus_com2 = Vec3(com1 - manifold.mFrictionPoint) + Vec3(com2 - manifold.mFrictionPoint); // Sum of the centers of mass relative to the contact center
+
+	// Accumulate the impulses in the same way the solver applied them: the normal impulses at the contact points, the friction impulses at the friction points
+	Vec3 normal = manifold.mWorldSpaceNormal;
+	Vec3 angular_friction = manifold.mAngularFrictionImpulse * normal;
+	manifold.mLinearImpulse = manifold.mFrictionImpulse;
+	manifold.mAngularImpulse1 = -friction_r1.Cross(manifold.mFrictionImpulse) - angular_friction;
+	manifold.mAngularImpulse2 = friction_r2.Cross(manifold.mFrictionImpulse) + angular_friction;
+	for (uint32 i = 0; i < constraint.mNumContactPoints; ++i)
+	{
+		float lambda = constraint.mContactPoints[i].mNonPenetrationConstraint.GetTotalLambda();
+		Vec3 impulse = lambda * normal;
+		manifold.mLinearImpulse += impulse;
+		manifold.mAngularImpulse1 -= r1[i].Cross(impulse);
+		manifold.mAngularImpulse2 += r2[i].Cross(impulse);
+		manifold.mRelativeContactPoints.push_back(Vec4(0.5f * (com1_plus_com2 + r1[i] + r2[i]), lambda)); // Halfway between the contact points on body 1 and 2
+	}
+
+	// The key of the cached manifold identifies the sub shapes
 	const SubShapeIDPair &sub_shape_id_pair = kv->GetKey();
 	manifold.mSubShapeID1 = sub_shape_id_pair.GetSubShapeID1();
 	manifold.mSubShapeID2 = sub_shape_id_pair.GetSubShapeID2();
 
-	// The key of the cached manifold identifies the sub shapes
-	inContactListener->OnContactSolved(*constraint.mBody1, *constraint.mBody2, manifold);
+	inContactListener->OnContactSolved(body1, body2, manifold);
 }
 
 void ContactConstraintManager::ReportContactsSolved(const uint32 *inConstraintOffsetBegin, [[maybe_unused]] const uint32 *inConstraintOffsetEnd, uint inNumToReport) const

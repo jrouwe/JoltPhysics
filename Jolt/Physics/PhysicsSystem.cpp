@@ -2131,15 +2131,23 @@ void PhysicsSystem::ReportCCDContactSolved(const Body &inBody1, const Body &inBo
 	ContactListener *listener = mContactManager.GetContactListener();
 	JPH_ASSERT(listener != nullptr); // Can only be requested from a contact listener callback
 
-	// Fill in the impulses, the normal points from the CCD body (inBody1) to the body that was hit
+	// The impulse is applied at a single point to both bodies, the CCD body (inBody1) was at the time of impact when it was applied
+	RVec3 contact_point = inCCDBody.mContactPointOn2;
+	Vec3 r_ccd = Vec3(contact_point - (inBody1.GetCenterOfMassPosition() + inCCDBody.mFraction * inCCDBody.mDeltaPosition));
+	Vec3 r_hit = Vec3(contact_point - inBody2.GetCenterOfMassPosition());
+
+	// Fill in the impulses, the normal points from the CCD body (inBody1) to the body that was hit (which receives the positive impulse)
 	SolvedContactManifold manifold;
+	manifold.mFrictionPoint = contact_point;
 	manifold.mWorldSpaceNormal = inCCDBody.mContactNormal;
-	manifold.mNormalImpulses.push_back(inNormalImpulse);
-	manifold.mFrictionPoint = inCCDBody.mContactPointOn2;
 	manifold.mFrictionImpulse = inFrictionImpulse;
 	manifold.mAngularFrictionImpulse = 0.0f;
+	manifold.mLinearImpulse = inNormalImpulse * inCCDBody.mContactNormal + inFrictionImpulse;
+	manifold.mAngularImpulse1 = -r_ccd.Cross(manifold.mLinearImpulse);
+	manifold.mAngularImpulse2 = r_hit.Cross(manifold.mLinearImpulse);
 	manifold.mSubShapeID1 = inCCDBody.mSubShapeID1;
 	manifold.mSubShapeID2 = inCCDBody.mSubShapeID2;
+	manifold.mRelativeContactPoints.push_back(Vec4(Vec3::sZero(), inNormalImpulse));
 
 	// Sort the bodies as in the other contact callbacks, flipping the directions so the impulses stay the same
 	if (inBody1.GetID() < inBody2.GetID())
@@ -2148,6 +2156,8 @@ void PhysicsSystem::ReportCCDContactSolved(const Body &inBody1, const Body &inBo
 	{
 		manifold.mWorldSpaceNormal = -manifold.mWorldSpaceNormal;
 		manifold.mFrictionImpulse = -manifold.mFrictionImpulse;
+		manifold.mLinearImpulse = -manifold.mLinearImpulse;
+		std::swap(manifold.mAngularImpulse1, manifold.mAngularImpulse2);
 		std::swap(manifold.mSubShapeID1, manifold.mSubShapeID2);
 		listener->OnContactSolved(inBody2, inBody1, manifold);
 	}

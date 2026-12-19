@@ -184,25 +184,27 @@ void ContactListenerTest::OnContactSolved(const Body &inBody1, const Body &inBod
 	// Compare normal impulses
 	String impulses_str, predicted_impulses_str;
 	float max_diff_normal = 0.0f;
-	bool num_points_differ = inManifold.mNormalImpulses.size() != result.mContactImpulse.size();
-	for (uint i = 0; i < inManifold.mNormalImpulses.size(); ++i)
+	bool num_points_differ = inManifold.mRelativeContactPoints.size() != result.mContactImpulse.size();
+	for (uint i = 0; i < inManifold.mRelativeContactPoints.size(); ++i)
 	{
-		impulses_str += StringFormat("%f ", (double)inManifold.mNormalImpulses[i]);
+		float normal_impulse = inManifold.mRelativeContactPoints[i].GetW();
+		impulses_str += StringFormat("%f ", (double)normal_impulse);
 		if (i < result.mContactImpulse.size())
 		{
 			predicted_impulses_str += StringFormat("%f ", (double)result.mContactImpulse[i]);
-			max_diff_normal = max(max_diff_normal, abs(inManifold.mNormalImpulses[i] - result.mContactImpulse[i]));
+			max_diff_normal = max(max_diff_normal, abs(normal_impulse - result.mContactImpulse[i]));
 		}
 	}
 
 	// Compare friction
 	float diff_friction = (inManifold.mFrictionImpulse - result.mFrictionImpulse).Length();
 	float diff_angular_friction = abs(inManifold.mAngularFrictionImpulse - result.mAngularFrictionImpulse);
-	float diff_friction_point = float((inManifold.mFrictionPoint - predicted.mFrictionPoint).Length());
+	RVec3 friction_point = inManifold.mFrictionPoint;
+	float diff_friction_point = float((friction_point - predicted.mFrictionPoint).Length());
 
 	Trace("Solved contact between body: %08x and body: %08x, impulses: %s, friction: %s, angular friction: %f, friction point: %s",
 		inBody1.GetID().GetIndex(), inBody2.GetID().GetIndex(),
-		impulses_str.c_str(), ConvertToString(inManifold.mFrictionImpulse).c_str(), (double)inManifold.mAngularFrictionImpulse, ConvertToString(inManifold.mFrictionPoint).c_str());
+		impulses_str.c_str(), ConvertToString(inManifold.mFrictionImpulse).c_str(), (double)inManifold.mAngularFrictionImpulse, ConvertToString(friction_point).c_str());
 
 	const float cTolerance = 1.0e-3f;
 	if (num_points_differ || max_diff_normal > cTolerance || diff_friction > cTolerance || diff_angular_friction > cTolerance || diff_friction_point > cTolerance)
