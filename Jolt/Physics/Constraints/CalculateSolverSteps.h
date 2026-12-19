@@ -74,7 +74,7 @@ public:
 		/* Nothing to do */
 	}
 
-	JPH_INLINE void				MarkOnContactSolvedCallback()
+	JPH_INLINE void				MarkOnContactSolvedCallback() const
 	{
 		/* Nothing to do */
 	}
