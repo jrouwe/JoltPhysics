@@ -986,6 +986,8 @@ A number of these jobs will run in parallel. Each job takes the next unprocessed
 
 When an island consists of more than LargeIslandSplitter::cLargeIslandTreshold contacts plus constraints it is considered a large island. In order to not do all work on a single thread, this island will be split up by the LargeIslandSplitter. This follows an algorithm described in High-Performance Physical Simulations on Next-Generation Architecture with Many Cores by Chen et al. This is basically a greedy algorithm that tries to group contacts and constraints into groups where no contact or constraint affects the same body. Within a group, the order of execution does not matter since every memory location is only read/written once, so we can parallelize the update. At the end of each group, we need to synchronize the CPU cores before starting on the next group. When the number of groups becomes too large, a final group is created that contains all other contacts and constraints and these are solved on a single thread. The groups are processed PhysicsSettings::mNumVelocitySteps times so the end result is almost the same as an island that was not split up (only the evaluation order changes in a consistent way).
 
+When an island has been solved, [ContactListener::OnContactSolved](@ref ContactListener::OnContactSolved) is called for every contact in the island for which [ContactSettings::mReportContactSolved](@ref ContactSettings::mReportContactSolved) was set. All callbacks for an island are made from the thread that finished solving it (for a large island, the thread that processed the final batch), so callbacks for the same dynamic body never run at the same time. Callbacks for different islands can run in parallel.
+
 ## Pre Integrate {#pre-integrate}
 
 This job prepares the CCD buffers.
@@ -1006,7 +1008,7 @@ A number of jobs will run in parallel and pick up bodies that have been schedule
 
 ## Resolve CCD Contacts {#resolve-ccd-contacts}
 
-This job will take the collision results from the previous job and update position and velocity of the involved bodies. If an object hits another object, its time will be 'stolen' (it will move less far than it should according to its velocity).
+This job will take the collision results from the previous job and update position and velocity of the involved bodies. If an object hits another object, its time will be 'stolen' (it will move less far than it should according to its velocity). If [ContactSettings::mReportContactSolved](@ref ContactSettings::mReportContactSolved) was set for the hit, [ContactListener::OnContactSolved](@ref ContactListener::OnContactSolved) is called with the impulse that was applied to resolve it.
 
 ## Finalize Contact Cache, Contact Removed Callbacks {#finalize-contact-cache}
 

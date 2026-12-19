@@ -826,6 +826,7 @@ JPH_INLINE ContactConstraintManager::ContactConstraint<Type1, Type2> *ContactCon
 	constraint->mInvInertiaScale2 = inSettings.mInvInertiaScale2;
 	constraint->mCachedManifoldHandle = inCachedManifoldHandle;
 	constraint->mNumContactPoints = inNumContactPoints;
+	constraint->mReportContactSolved = inSettings.mReportContactSolved;
 
 #ifdef JPH_TRACK_SIMULATION_STATS
 	// Track new contact constraints
@@ -1633,8 +1634,8 @@ void ContactConstraintManager::sWarmStartConstraint(ContactConstraintBase &ioCon
 		sSetVelocities<Type1, Type2>(ioMotionProperties1, ioMotionProperties2, linear_velocity1, angular_velocity1, linear_velocity2, angular_velocity2);
 }
 
-template <class MotionPropertiesCallback>
-void ContactConstraintManager::WarmStartVelocityConstraints(const uint32 *inConstraintOffsetBegin, const uint32 *inConstraintOffsetEnd, float inWarmStartImpulseRatio, MotionPropertiesCallback &ioCallback)
+template <class Callback>
+void ContactConstraintManager::WarmStartVelocityConstraints(const uint32 *inConstraintOffsetBegin, const uint32 *inConstraintOffsetEnd, float inWarmStartImpulseRatio, Callback &ioCallback)
 {
 	JPH_PROFILE_FUNCTION();
 
@@ -1685,6 +1686,8 @@ void ContactConstraintManager::WarmStartVelocityConstraints(const uint32 *inCons
 			ioCallback(motion_properties1);
 		if (body2.IsDynamic())
 			ioCallback(motion_properties2);
+		if (constraint.mReportContactSolved)
+			ioCallback.MarkOnContactSolvedCallback();
 	}
 }
 
@@ -1887,6 +1890,111 @@ void ContactConstraintManager::StoreAppliedImpulses(const uint32 *inConstraintOf
 		// Dispatch to the correct templated form
 		table[(int)constraint.mBody1->GetMotionType()][(int)constraint.mBody2->GetMotionType()](constraint, *mWriteCache);
 	}
+}
+
+static_assert(SolvedContactPoints::Capacity >= uint(ContactConstraintManager::MaxContactPoints), "SolvedContactManifold must be able to hold all contact points of a constraint");
+
+template <EMotionType Type1, EMotionType Type2>
+void ContactConstraintManager::sReportContactSolved(const ContactConstraintBase &inConstraint, const ManifoldCache &inManifoldCache, ContactListener *inContactListener)
+{
+	const ContactConstraint<Type1, Type2> &constraint = static_cast<const ContactConstraint<Type1, Type2> &>(inConstraint);
+
+	SolvedContactManifold manifold;
+	manifold.mWorldSpaceNormal = constraint.GetWorldSpaceNormal();
+	Vec3 t1, t2;
+	constraint.GetTangents(t1, t2);
+	manifold.mFrictionImpulse = constraint.mFrictionConstraint1.GetTotalLambda() * t1 + constraint.mFrictionConstraint2.GetTotalLambda() * t2;
+	manifold.mAngularFrictionImpulse = constraint.mAngularFrictionConstraint.GetTotalLambda();
+
+	// Calculate the contact points from the cached manifold (bodies have not moved since the constraint was set up, so this reproduces the lever arms the solver used).
+	const Body &body1 = *constraint.mBody1;
+	const Body &body2 = *constraint.mBody2;
+	RVec3 com1 = body1.GetCenterOfMassPosition();
+	RVec3 com2 = body2.GetCenterOfMassPosition();
+	Mat44 rotation1 = Mat44::sRotation(body1.GetRotation());
+	Mat44 rotation2 = Mat44::sRotation(body2.GetRotation());
+	const MKeyValue *kv = inManifoldCache.FromHandle(constraint.mCachedManifoldHandle);
+	const CachedManifold &cached_manifold = kv->GetValue();
+	Vec3 r1[MaxContactPoints], r2[MaxContactPoints]; // Contact points relative to the center of mass of body 1 and 2
+	Vec3 friction_r1 = Vec3::sZero(), friction_r2 = Vec3::sZero();
+	for (uint32 i = 0; i < constraint.mNumContactPoints; ++i)
+	{
+		const CachedContactPoint &ccp = cached_manifold.mContactPoints[i];
+		// Note that we cannot use sLoadFloat3Unsafe here, it would read mNonPenetrationLambda which can be written by another thread (when an island is split,
+		// the thread that processes the final batch reports while other threads can still be storing the applied impulses of their last batch). TSAN detects this.
+		r1[i] = rotation1.Multiply3x3(Vec3(ccp.mPosition1));
+		r2[i] = rotation2.Multiply3x3(Vec3(ccp.mPosition2));
+		friction_r1 += r1[i];
+		friction_r2 += r2[i];
+	}
+	float inv_num_points = 1.0f / float(constraint.mNumContactPoints);
+	friction_r1 *= inv_num_points;
+	friction_r2 *= inv_num_points;
+
+	// The contact center is halfway between the friction points on body 1 and 2 (consistent with what EstimateCollisionResponse returns)
+	manifold.mFrictionPoint = Real(0.5) * ((com1 + friction_r1) + (com2 + friction_r2));
+	Vec3 com1_plus_com2 = Vec3(com1 - manifold.mFrictionPoint) + Vec3(com2 - manifold.mFrictionPoint); // Sum of the centers of mass relative to the contact center
+
+	// Accumulate the impulses in the same way the solver applied them: the normal impulses at the contact points, the friction impulses at the friction points
+	Vec3 normal = manifold.mWorldSpaceNormal;
+	Vec3 angular_friction = manifold.mAngularFrictionImpulse * normal;
+	manifold.mLinearImpulse = manifold.mFrictionImpulse;
+	manifold.mAngularImpulse1 = -friction_r1.Cross(manifold.mFrictionImpulse) - angular_friction;
+	manifold.mAngularImpulse2 = friction_r2.Cross(manifold.mFrictionImpulse) + angular_friction;
+	for (uint32 i = 0; i < constraint.mNumContactPoints; ++i)
+	{
+		float lambda = constraint.mContactPoints[i].mNonPenetrationConstraint.GetTotalLambda();
+		Vec3 impulse = lambda * normal;
+		manifold.mLinearImpulse += impulse;
+		manifold.mAngularImpulse1 -= r1[i].Cross(impulse);
+		manifold.mAngularImpulse2 += r2[i].Cross(impulse);
+		manifold.mRelativeContactPoints.push_back(Vec4(0.5f * (com1_plus_com2 + r1[i] + r2[i]), lambda)); // Halfway between the contact points on body 1 and 2
+	}
+
+	// The key of the cached manifold identifies the sub shapes
+	const SubShapeIDPair &sub_shape_id_pair = kv->GetKey();
+	manifold.mSubShapeID1 = sub_shape_id_pair.GetSubShapeID1();
+	manifold.mSubShapeID2 = sub_shape_id_pair.GetSubShapeID2();
+
+	inContactListener->OnContactSolved(body1, body2, manifold);
+}
+
+void ContactConstraintManager::ReportContactsSolved(const uint32 *inConstraintOffsetBegin, [[maybe_unused]] const uint32 *inConstraintOffsetEnd, uint inNumToReport) const
+{
+	JPH_ASSERT(mContactListener != nullptr); // Can only be requested from a contact listener callback
+
+	// Build dispatch table
+	using DispatchFunc = void (*)(const ContactConstraintBase &, const ManifoldCache &, ContactListener *);
+	static const DispatchFunc table[3][3] = {
+		{
+			nullptr, // Static vs static doesn't exist
+			nullptr, // Static vs kinematic doesn't exist
+			sReportContactSolved<EMotionType::Static, EMotionType::Dynamic>
+		},
+		{
+			nullptr, // Kinematic vs static doesn't exist
+			nullptr, // Kinematic vs kinematic doesn't exist
+			sReportContactSolved<EMotionType::Kinematic, EMotionType::Dynamic>
+		},
+		{
+			sReportContactSolved<EMotionType::Dynamic, EMotionType::Static>,
+			sReportContactSolved<EMotionType::Dynamic, EMotionType::Kinematic>,
+			sReportContactSolved<EMotionType::Dynamic, EMotionType::Dynamic>
+		}
+	};
+
+	for (const uint32 *constraint_offset = inConstraintOffsetBegin; inNumToReport > 0; ++constraint_offset)
+	{
+		JPH_ASSERT(constraint_offset < inConstraintOffsetEnd);		
+		const ContactConstraintBase &constraint = *reinterpret_cast<const ContactConstraintBase *>(mConstraints + *constraint_offset);
+		if (!constraint.mReportContactSolved)
+			continue;
+		--inNumToReport;
+
+		// Dispatch to the correct templated form
+		table[(int)constraint.mBody1->GetMotionType()][(int)constraint.mBody2->GetMotionType()](constraint, *mWriteCache, mContactListener);
+	}
+	JPH_ASSERT(inNumToReport == 0);
 }
 
 template <EMotionType Type1, EMotionType Type2>

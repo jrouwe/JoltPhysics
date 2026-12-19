@@ -336,6 +336,8 @@ bool LargeIslandSplitter::SplitIsland(uint32 inIslandIndex, const IslandBuilder 
 			ioStepsCalculator(body1->GetMotionPropertiesUnchecked());
 		if (body2->IsDynamic())
 			ioStepsCalculator(body2->GetMotionPropertiesUnchecked());
+		if (inContactManager.GetReportContactSolved(*c))
+			ioStepsCalculator.MarkOnContactSolvedCallback();
 	}
 
 	// Assign the constraints to a split
@@ -360,8 +362,8 @@ bool LargeIslandSplitter::SplitIsland(uint32 inIslandIndex, const IslandBuilder 
 	splits.mIslandIndex = inIslandIndex;
 	splits.mNumSplits = 0;
 	splits.mNumIterations = ioStepsCalculator.GetNumVelocitySteps() + 1; // Iteration 0 is used for warm starting
-	splits.mNumVelocitySteps = ioStepsCalculator.GetNumVelocitySteps();
 	splits.mNumPositionSteps = ioStepsCalculator.GetNumPositionSteps();
+	splits.mNumOnContactSolvedCallbacks = ioStepsCalculator.GetNumOnContactSolvedCallbacks();
 	splits.mItemsProcessed.store(0, memory_order_release);
 
 	// Allocate space to store the sorted constraint and contact indices per split

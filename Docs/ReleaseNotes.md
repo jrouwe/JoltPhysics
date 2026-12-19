@@ -11,6 +11,7 @@ For breaking API changes see [this document](https://github.com/jrouwe/JoltPhysi
 * Added the `JPH_USE_WASM_THREADS` CMake option to compile the WASM build with multithreading support.
 * Added support for PowerPC VSX, the SIMD extension for PowerPC. It is used automatically on 64-bit PowerPC Little Endian.
 * `GaussianElimination` now uses Gaussian elimination with partial pivoting and back substitution instead of Gauss-Jordan elimination with full pivoting.
+* Added `ContactListener::OnContactSolved` which reports the impulses that the velocity solver applied to a contact (per point normal impulses, friction impulses and angular friction impulse). It is opt-in per contact through `ContactSettings::mReportContactSolved` and is also called for contacts resolved by continuous collision detection.
 
 ### Bug fixes
 

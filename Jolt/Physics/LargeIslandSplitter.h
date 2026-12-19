@@ -125,8 +125,8 @@ public:
 		uint32				mIslandIndex;										///< Index of the island that was split
 		uint				mNumSplits;											///< Number of splits that were created (excluding the non-parallel split)
 		int					mNumIterations;										///< Number of iterations to do
-		int					mNumVelocitySteps;									///< Number of velocity steps to do (cached for 2nd sub step)
 		int					mNumPositionSteps;									///< Number of position steps to do
+		uint				mNumOnContactSolvedCallbacks;						///< How many contacts need an OnContactSolved callback
 		atomic<uint64>		mStatus;											///< Status of the split, see EIterationStatus
 		atomic<uint>		mItemsProcessed;									///< Number of items that have been marked as processed
 	};
@@ -158,6 +158,13 @@ public:
 	{
 		JPH_ASSERT(inSplitIslandIndex < mNumSplitIslands);
 		return mSplitIslands[inSplitIslandIndex].mIslandIndex;
+	}
+
+	/// Get the number of OnContactSolved callbacks that need to be called for a particular split island index
+	inline uint				GetNumOnContactSolvedCallbacks(uint inSplitIslandIndex) const
+	{
+		JPH_ASSERT(inSplitIslandIndex < mNumSplitIslands);
+		return mSplitIslands[inSplitIslandIndex].mNumOnContactSolvedCallbacks;
 	}
 
 	/// Prepare the island splitter for iterating over the split islands again for position solving. Marks all batches as startable.

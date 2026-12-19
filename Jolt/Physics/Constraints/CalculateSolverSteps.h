@@ -29,6 +29,12 @@ public:
 		mApplyDefaultPosition |= num_position_steps == 0;
 	}
 
+	/// Mark one constraint that needs an OnContactSolved callback
+	JPH_INLINE void				MarkOnContactSolvedCallback()
+	{
+		++mNumOnContactSolvedCallbacks;
+	}
+
 	/// Must be called after all bodies/constraints have been processed
 	JPH_INLINE void				Finalize()
 	{
@@ -42,6 +48,7 @@ public:
 	/// Get the results of the calculation
 	JPH_INLINE uint				GetNumPositionSteps() const					{ return mNumPositionSteps; }
 	JPH_INLINE uint				GetNumVelocitySteps() const					{ return mNumVelocitySteps; }
+	JPH_INLINE uint				GetNumOnContactSolvedCallbacks() const		{ return mNumOnContactSolvedCallbacks; }
 
 private:
 	const PhysicsSettings &		mSettings;
@@ -51,6 +58,8 @@ private:
 
 	bool						mApplyDefaultVelocity = false;
 	bool						mApplyDefaultPosition = false;
+
+	uint						mNumOnContactSolvedCallbacks = 0;
 };
 /// @endcond
 
@@ -61,6 +70,11 @@ class DummyCalculateSolverSteps
 public:
 	template <class Type>
 	JPH_INLINE void				operator () (const Type *) const
+	{
+		/* Nothing to do */
+	}
+
+	JPH_INLINE void				MarkOnContactSolvedCallback() const
 	{
 		/* Nothing to do */
 	}
