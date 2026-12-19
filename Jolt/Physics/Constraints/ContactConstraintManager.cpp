@@ -1913,11 +1913,14 @@ void ContactConstraintManager::sReportContactSolved(const ContactConstraintBase 
 	// we report the point halfway between them, which is consistent with what EstimateCollisionResponse returns.
 	const MKeyValue *kv = inManifoldCache.FromHandle(constraint.mCachedManifoldHandle);
 	const CachedManifold &cached_manifold = kv->GetValue();
+	// Note that we cannot use sLoadFloat3Unsafe here, it would read mNonPenetrationLambda which can be written by another thread (when an island is split,
+	// the thread that processes the final batch reports while other threads can still be storing the applied impulses of their last batch).
 	Vec3 friction_point1 = Vec3::sZero(), friction_point2 = Vec3::sZero();
 	for (uint32 i = 0; i < constraint.mNumContactPoints; ++i)
 	{
-		friction_point1 += Vec3::sLoadFloat3Unsafe(cached_manifold.mContactPoints[i].mPosition1);
-		friction_point2 += Vec3::sLoadFloat3Unsafe(cached_manifold.mContactPoints[i].mPosition2);
+		const CachedContactPoint &ccp = cached_manifold.mContactPoints[i];
+		friction_point1 += Vec3(ccp.mPosition1);
+		friction_point2 += Vec3(ccp.mPosition2);
 	}
 	float inv_num_points = 1.0f / float(constraint.mNumContactPoints);
 	friction_point1 *= inv_num_points;
