@@ -6,7 +6,7 @@ For breaking API changes see [this document](https://github.com/jrouwe/JoltPhysi
 
 ### New functionality
 
-* The Samples application now runs in a web browser using WebGPU. See [Build/README.md](Build/README.md) for build instructions.
+* The Samples application now runs in a web browser using WebGPU. See [Build/README.md](../Build/README.md) for build instructions.
 * Added a WebGPU implementation of `ComputeSystem` (`CreateComputeSystemWGPU`, enabled through the `JPH_USE_WGPU` CMake option when compiling with emscripten). Needs the Vulkan SDK to work. The application needs to be linked with `-sJSPI` or `-sASYNCIFY` because the `ComputeQueue` interface is blocking.
 * Added the `JPH_USE_WASM_THREADS` CMake option to compile the WASM build with multithreading support.
 * Added support for PowerPC VSX, the SIMD extension for PowerPC. It is used automatically on 64-bit PowerPC Little Endian.
@@ -43,7 +43,7 @@ For breaking API changes see [this document](https://github.com/jrouwe/JoltPhysi
 
 ### New functionality
 
-* The Samples application now runs on iOS and Android. See [Build/README.md](Build/README.md) for more information about the controls.
+* The Samples application now runs on iOS and Android. See [Build/README.md](../Build/README.md) for more information about the controls.
 * Added support for 64-bit `ObjectLayer`. This e.g. allows for more groups in case you're using `ObjectLayerPairFilterMask`.
 * Added `ModifyShapes` overload to `MutableCompoundShape`. Adds the ability to change position, rotation and shape at the same time.
 * `EstimateCollisionResponse` now takes surface velocities into account.
@@ -83,7 +83,7 @@ For breaking API changes see [this document](https://github.com/jrouwe/JoltPhysi
 #### Multi Threading
 
 * Changed the queue in `JobSystemThreadPool` so that a worker thread that doesn't wake up cannot prevent new jobs from being added to the queue.
-* Fixed macOS thread performance checker warnings. Note that this requires suppressing 1 warning on the application side. See [Build/README.md](Build/README.md).
+* Fixed macOS thread performance checker warnings. Note that this requires suppressing 1 warning on the application side. See [Build/README.md](../Build/README.md).
 * `Semaphore::Acquire` ignored `sem_wait`'s `EINTR`. `JobSystemWithBarrier` could finish a wait early on Linux.
 * Fixed a race condition in `JobSystemWithBarrier` where a job that was added to a barrier could finish before the barrier counted it. When this happened, `WaitForJobs` could return too early resulting in memory corruption and a hang.
 * Suppressing clang thread safety analysis warnings which appeared under XCode 27.
