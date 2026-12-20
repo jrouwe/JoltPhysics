@@ -38,14 +38,14 @@ TEST_SUITE("BroadPhaseTests")
 
 		// Test that we hit the box at its current location and not where we're going to move it to
 		AllHitCollisionCollector<RayCastBodyCollector> collector;
-		broadphase.CastRay({ Vec3(0, 2, 0), Vec3(0, -2, 0) }, collector, BroadPhaseLayerFilter(), ObjectLayerFilter());
+		broadphase.CastRay({ RVec3(0, 2, 0), Vec3(0, -2, 0) }, collector, BroadPhaseLayerFilter(), ObjectLayerFilter());
 		CHECK(collector.mHits.size() == 1);
 		CHECK(collector.mHits[0].mBodyID == id);
 		CHECK_APPROX_EQUAL(collector.mHits[0].mFraction, 0.5f);
 		collector.Reset();
-		broadphase.CastRay({ Vec3(2, 2, 0), Vec3(0, -2, 0) }, collector, BroadPhaseLayerFilter(), ObjectLayerFilter());
+		broadphase.CastRay({ RVec3(2, 2, 0), Vec3(0, -2, 0) }, collector, BroadPhaseLayerFilter(), ObjectLayerFilter());
 		CHECK(collector.mHits.empty());
-		broadphase.CastRay({ Vec3(4, 2, 0), Vec3(0, -2, 0) }, collector, BroadPhaseLayerFilter(), ObjectLayerFilter());
+		broadphase.CastRay({ RVec3(4, 2, 0), Vec3(0, -2, 0) }, collector, BroadPhaseLayerFilter(), ObjectLayerFilter());
 		CHECK(collector.mHits.empty());
 
 		// Move the body
@@ -53,31 +53,31 @@ TEST_SUITE("BroadPhaseTests")
 		broadphase.NotifyBodiesAABBChanged(&id, 1, true);
 
 		// Test that we hit the box at its previous and current location
-		broadphase.CastRay({ Vec3(0, 2, 0), Vec3(0, -2, 0) }, collector, BroadPhaseLayerFilter(), ObjectLayerFilter());
+		broadphase.CastRay({ RVec3(0, 2, 0), Vec3(0, -2, 0) }, collector, BroadPhaseLayerFilter(), ObjectLayerFilter());
 		CHECK(collector.mHits.size() == 1);
 		CHECK(collector.mHits[0].mBodyID == id);
 		CHECK_APPROX_EQUAL(collector.mHits[0].mFraction, 0.5f);
 		collector.Reset();
-		broadphase.CastRay({ Vec3(2, 2, 0), Vec3(0, -2, 0) }, collector, BroadPhaseLayerFilter(), ObjectLayerFilter());
+		broadphase.CastRay({ RVec3(2, 2, 0), Vec3(0, -2, 0) }, collector, BroadPhaseLayerFilter(), ObjectLayerFilter());
 		CHECK(collector.mHits.size() == 1);
 		CHECK(collector.mHits[0].mBodyID == id);
 		CHECK_APPROX_EQUAL(collector.mHits[0].mFraction, 0.5f);
 		collector.Reset();
-		broadphase.CastRay({ Vec3(4, 2, 0), Vec3(0, -2, 0) }, collector, BroadPhaseLayerFilter(), ObjectLayerFilter());
+		broadphase.CastRay({ RVec3(4, 2, 0), Vec3(0, -2, 0) }, collector, BroadPhaseLayerFilter(), ObjectLayerFilter());
 		CHECK(collector.mHits.empty());
 
 		// Optimize the broadphase
 		broadphase.Optimize();
 
 		// Test that we hit the box only at the new location
-		broadphase.CastRay({ Vec3(0, 2, 0), Vec3(0, -2, 0) }, collector, BroadPhaseLayerFilter(), ObjectLayerFilter());
+		broadphase.CastRay({ RVec3(0, 2, 0), Vec3(0, -2, 0) }, collector, BroadPhaseLayerFilter(), ObjectLayerFilter());
 		CHECK(collector.mHits.empty());
-		broadphase.CastRay({ Vec3(2, 2, 0), Vec3(0, -2, 0) }, collector, BroadPhaseLayerFilter(), ObjectLayerFilter());
+		broadphase.CastRay({ RVec3(2, 2, 0), Vec3(0, -2, 0) }, collector, BroadPhaseLayerFilter(), ObjectLayerFilter());
 		CHECK(collector.mHits.size() == 1);
 		CHECK(collector.mHits[0].mBodyID == id);
 		CHECK_APPROX_EQUAL(collector.mHits[0].mFraction, 0.5f);
 		collector.Reset();
-		broadphase.CastRay({ Vec3(4, 2, 0), Vec3(0, -2, 0) }, collector, BroadPhaseLayerFilter(), ObjectLayerFilter());
+		broadphase.CastRay({ RVec3(4, 2, 0), Vec3(0, -2, 0) }, collector, BroadPhaseLayerFilter(), ObjectLayerFilter());
 		CHECK(collector.mHits.empty());
 
 		// Move the body again (so that for the next optimize we'll have to discard a tree)
@@ -85,14 +85,14 @@ TEST_SUITE("BroadPhaseTests")
 		broadphase.NotifyBodiesAABBChanged(&id, 1, true);
 
 		// Test that we hit the box at its previous and current location
-		broadphase.CastRay({ Vec3(0, 2, 0), Vec3(0, -2, 0) }, collector, BroadPhaseLayerFilter(), ObjectLayerFilter());
+		broadphase.CastRay({ RVec3(0, 2, 0), Vec3(0, -2, 0) }, collector, BroadPhaseLayerFilter(), ObjectLayerFilter());
 		CHECK(collector.mHits.empty());
-		broadphase.CastRay({ Vec3(2, 2, 0), Vec3(0, -2, 0) }, collector, BroadPhaseLayerFilter(), ObjectLayerFilter());
+		broadphase.CastRay({ RVec3(2, 2, 0), Vec3(0, -2, 0) }, collector, BroadPhaseLayerFilter(), ObjectLayerFilter());
 		CHECK(collector.mHits.size() == 1);
 		CHECK(collector.mHits[0].mBodyID == id);
 		CHECK_APPROX_EQUAL(collector.mHits[0].mFraction, 0.5f);
 		collector.Reset();
-		broadphase.CastRay({ Vec3(4, 2, 0), Vec3(0, -2, 0) }, collector, BroadPhaseLayerFilter(), ObjectLayerFilter());
+		broadphase.CastRay({ RVec3(4, 2, 0), Vec3(0, -2, 0) }, collector, BroadPhaseLayerFilter(), ObjectLayerFilter());
 		CHECK(collector.mHits.size() == 1);
 		CHECK(collector.mHits[0].mBodyID == id);
 		CHECK_APPROX_EQUAL(collector.mHits[0].mFraction, 0.5f);
@@ -102,11 +102,11 @@ TEST_SUITE("BroadPhaseTests")
 		broadphase.Optimize();
 
 		// Test that we hit the box only at the new location
-		broadphase.CastRay({ Vec3(0, 2, 0), Vec3(0, -2, 0) }, collector, BroadPhaseLayerFilter(), ObjectLayerFilter());
+		broadphase.CastRay({ RVec3(0, 2, 0), Vec3(0, -2, 0) }, collector, BroadPhaseLayerFilter(), ObjectLayerFilter());
 		CHECK(collector.mHits.empty());
-		broadphase.CastRay({ Vec3(2, 2, 0), Vec3(0, -2, 0) }, collector, BroadPhaseLayerFilter(), ObjectLayerFilter());
+		broadphase.CastRay({ RVec3(2, 2, 0), Vec3(0, -2, 0) }, collector, BroadPhaseLayerFilter(), ObjectLayerFilter());
 		CHECK(collector.mHits.empty());
-		broadphase.CastRay({ Vec3(4, 2, 0), Vec3(0, -2, 0) }, collector, BroadPhaseLayerFilter(), ObjectLayerFilter());
+		broadphase.CastRay({ RVec3(4, 2, 0), Vec3(0, -2, 0) }, collector, BroadPhaseLayerFilter(), ObjectLayerFilter());
 		CHECK(collector.mHits.size() == 1);
 		CHECK(collector.mHits[0].mBodyID == id);
 		CHECK_APPROX_EQUAL(collector.mHits[0].mFraction, 0.5f);

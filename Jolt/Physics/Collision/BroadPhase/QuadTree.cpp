@@ -1072,14 +1072,17 @@ JPH_INLINE void QuadTree::WalkTree(const ObjectLayerFilter &inObjectLayerFilter,
 #endif // JPH_TRACK_BROADPHASE_STATS
 }
 
-void QuadTree::CastRay(const RayCast &inRay, RayCastBodyCollector &ioCollector, const ObjectLayerFilter &inObjectLayerFilter, const TrackingVector &inTracking) const
+void QuadTree::CastRay(const RRayCast &inRay, RayCastBodyCollector &ioCollector, const ObjectLayerFilter &inObjectLayerFilter, const TrackingVector &inTracking) const
 {
 	class Visitor
 	{
 	public:
 		/// Constructor
-		JPH_INLINE				Visitor(const RayCast &inRay, RayCastBodyCollector &ioCollector) :
+		JPH_INLINE				Visitor(const RRayCast &inRay, RayCastBodyCollector &ioCollector) :
 			mOrigin(inRay.mOrigin),
+#ifdef JPH_DOUBLE_PRECISION
+			mOriginOffset(inRay.mOrigin - DVec3(mOrigin)),
+#endif
 			mInvDirection(inRay.mDirection),
 			mCollector(ioCollector)
 		{
@@ -1103,7 +1106,16 @@ void QuadTree::CastRay(const RayCast &inRay, RayCastBodyCollector &ioCollector, 
 		JPH_INLINE int			VisitNodes(Vec4Arg inBoundsMinX, Vec4Arg inBoundsMinY, Vec4Arg inBoundsMinZ, Vec4Arg inBoundsMaxX, Vec4Arg inBoundsMaxY, Vec4Arg inBoundsMaxZ, UVec4 &ioChildNodeIDs, int inStackTop)
 		{
 			// Test the ray against 4 bounding boxes
+#ifdef JPH_DOUBLE_PRECISION
+			// First subtract the rounded origin from the bounds, then let RayAABox4 subtract the remainder.
+			// This keeps the ray in the same local space as the bounds even far from the world origin.
+			Vec4 x = mOrigin.SplatX(), y = mOrigin.SplatY(), z = mOrigin.SplatZ();
+			Vec4 fraction = RayAABox4(mOriginOffset, mInvDirection,
+				inBoundsMinX - x, inBoundsMinY - y, inBoundsMinZ - z,
+				inBoundsMaxX - x, inBoundsMaxY - y, inBoundsMaxZ - z);
+#else
 			Vec4 fraction = RayAABox4(mOrigin, mInvDirection, inBoundsMinX, inBoundsMinY, inBoundsMinZ, inBoundsMaxX, inBoundsMaxY, inBoundsMaxZ);
+#endif
 
 			// Sort so that highest values are first (we want to first process closer hits and we process stack top to bottom)
 			return SortReverseAndStore(fraction, mCollector.GetEarlyOutFraction(), ioChildNodeIDs, &mFractionStack[inStackTop]);
@@ -1125,6 +1137,9 @@ void QuadTree::CastRay(const RayCast &inRay, RayCastBodyCollector &ioCollector, 
 
 	private:
 		Vec3					mOrigin;
+#ifdef JPH_DOUBLE_PRECISION
+		Vec3					mOriginOffset;
+#endif
 		RayInvDirection			mInvDirection;
 		RayCastBodyCollector &	mCollector;
 		Array<float, STLLocalAllocator<float, cStackSize>> mFractionStack;

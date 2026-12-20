@@ -1745,7 +1745,7 @@ bool SamplesApp::CastProbe(float inProbeLength, float &outFraction, RVec3 &outPo
 	case EProbeMode::BroadPhaseRay:
 		{
 			// Create ray
-			RayCast ray { Vec3(start), direction };
+			RRayCast ray { start, direction };
 
 			// Cast ray
 			AllHitCollisionCollector<RayCastBodyCollector> collector;

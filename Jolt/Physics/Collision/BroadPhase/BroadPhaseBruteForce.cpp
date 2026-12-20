@@ -85,12 +85,15 @@ void BroadPhaseBruteForce::NotifyBodiesLayerChanged(BodyID * ioBodies, int inNum
 	// Do nothing, we directly reference the body
 }
 
-void BroadPhaseBruteForce::CastRay(const RayCast &inRay, RayCastBodyCollector &ioCollector, const BroadPhaseLayerFilter &inBroadPhaseLayerFilter, const ObjectLayerFilter &inObjectLayerFilter) const
+void BroadPhaseBruteForce::CastRay(const RRayCast &inRay, RayCastBodyCollector &ioCollector, const BroadPhaseLayerFilter &inBroadPhaseLayerFilter, const ObjectLayerFilter &inObjectLayerFilter) const
 {
 	shared_lock lock(mMutex);
 
 	// Load ray
 	Vec3 origin(inRay.mOrigin);
+#ifdef JPH_DOUBLE_PRECISION
+	Vec3 offset(inRay.mOrigin - DVec3(origin));
+#endif
 	RayInvDirection inv_direction(inRay.mDirection);
 
 	// For all bodies
@@ -104,7 +107,11 @@ void BroadPhaseBruteForce::CastRay(const RayCast &inRay, RayCastBodyCollector &i
 		{
 			// Test intersection with ray
 			const AABox &bounds = body.GetWorldSpaceBounds();
+#ifdef JPH_DOUBLE_PRECISION
+			float fraction = RayAABox(offset, inv_direction, bounds.mMin - origin, bounds.mMax - origin);
+#else
 			float fraction = RayAABox(origin, inv_direction, bounds.mMin, bounds.mMax);
+#endif
 			if (fraction < early_out_fraction)
 			{
 				// Store hit

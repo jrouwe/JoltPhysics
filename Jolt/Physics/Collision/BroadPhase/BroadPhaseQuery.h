@@ -12,7 +12,7 @@
 
 JPH_NAMESPACE_BEGIN
 
-struct RayCast;
+struct RRayCast;
 class BroadPhaseCastResult;
 class AABox;
 class OrientedBox;
@@ -32,7 +32,7 @@ public:
 	virtual				~BroadPhaseQuery() = default;
 
 	/// Cast a ray and add any hits to ioCollector
-	virtual void		CastRay(const RayCast &inRay, RayCastBodyCollector &ioCollector, const BroadPhaseLayerFilter &inBroadPhaseLayerFilter = { }, const ObjectLayerFilter &inObjectLayerFilter = { }) const = 0;
+	virtual void		CastRay(const RRayCast &inRay, RayCastBodyCollector &ioCollector, const BroadPhaseLayerFilter &inBroadPhaseLayerFilter = { }, const ObjectLayerFilter &inObjectLayerFilter = { }) const = 0;
 
 	/// Get bodies intersecting with inBox and any hits to ioCollector
 	virtual void		CollideAABox(const AABox &inBox, CollideShapeBodyCollector &ioCollector, const BroadPhaseLayerFilter &inBroadPhaseLayerFilter = { }, const ObjectLayerFilter &inObjectLayerFilter = { }) const = 0;
