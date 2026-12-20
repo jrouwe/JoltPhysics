@@ -4,12 +4,16 @@ The performance test application contains a couple of simple scenes to test perf
 
 ## Commandline options
 
-- -s=[scene]: This allows you to select a scene, [scene] can be;
-    - Ragdoll: A scene with 16 piles of 10 ragdolls (3680 bodies) with motors active dropping on a level section.
-	- RagdollSinglePile: A single pile of 160 ragdolls (3680 bodies) with motors active dropping on a level section.
-    - ConvexVsMesh: A simpler scene of 484 convex shapes (sphere, box, convex hull, capsule) falling on a 2000 triangle mesh.
+- -s=[scene]: Select a scene. Without `JPH_OBJECT_STREAM`, the default scene and `-s=Ragdoll` both use ConvexVsMesh.
+	- Ragdoll: Drops 16 piles of 10 motorized ragdolls (3680 bodies) onto a level section. This is the default with `JPH_OBJECT_STREAM`.
+	- RagdollSinglePile: Drops the same 160 ragdolls in one pile. Requires `JPH_OBJECT_STREAM`.
+	- ConvexVsMesh: Drops 1764 convex shapes (boxes, spheres, capsules and convex hulls) onto a mesh of 20000 triangles.
+	- ConvexHullPile: Drops a pile of complex convex hulls onto a flat floor.
 	- Pyramid: A pyramid of 1240 boxes stacked on top of each other to profile large island splitting.
 	- LargeMesh: Searches for the biggest MeshShape that can be created and then drops 4410 boxes on that mesh.
+	- CharacterVirtual: Simulates virtual characters moving over uneven terrain.
+	- MaxBodies: Simulates the maximum number of bodies the physics system supports. The temporary allocator alone uses 8 GiB.
+	- HighSpeed: Fires fast-moving objects inside an enclosed box.
 - -i=[iterations]: Number of physics steps before the test finishes.
 - -q=[quality]: This limits the motion quality types that the test will run on. By default it will test both. [quality] can be:
     - Discrete: Discrete collision detection

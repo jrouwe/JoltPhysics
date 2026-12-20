@@ -201,7 +201,13 @@ int main(int argc, char** argv)
 		{
 			// Print usage
 			Trace("Usage:\n"
-				  "-s=<scene>: Select scene (Ragdoll, RagdollSinglePile, ConvexVsMesh, Pyramid)\n"
+				  "-s=<scene>: Select scene ("
+#ifdef JPH_OBJECT_STREAM
+				  "Ragdoll, RagdollSinglePile, "
+#else
+				  "Ragdoll (alias for ConvexVsMesh), "
+#endif // JPH_OBJECT_STREAM
+				  "ConvexVsMesh, ConvexHullPile, Pyramid, LargeMesh, CharacterVirtual, MaxBodies, HighSpeed)\n"
 				  "-i=<num physics steps>: Number of physics steps to simulate (default 500)\n"
 				  "-q=<quality>: Test only with specified quality (Discrete, LinearCast)\n"
 				  "-t=<num threads>: Test only with N threads (default is to iterate over 1 .. num hardware threads)\n"
