@@ -106,8 +106,8 @@ public:
 		/// Fetch the next batch to process
 		EStatus				FetchNextBatch(uint32 &outConstraintsBegin, uint32 &outConstraintsEnd, uint32 &outContactsBegin, uint32 &outContactsEnd, int &outSubStep, ESubStepStage &outSubStepStage);
 
-		/// Mark a batch as processed
-		void				MarkBatchProcessed(uint inNumProcessed);
+		/// Mark a batch as processed, returns true if this was the last batch of the last sub step (only one thread will receive true)
+		bool				MarkBatchProcessed(uint inNumProcessed);
 
 		enum EIterationStatus : uint64
 		{
@@ -144,6 +144,7 @@ public:
 		uint32				mIslandIndex;										///< Index of the island that was split
 		uint				mNumSplits;											///< Number of splits that were created (excluding the non-parallel split)
 		int					mNumSubSteps;										///< Number of sub-steps to do
+		uint				mNumOnContactSolvedCallbacks;						///< How many contacts need an OnContactSolved callback
 		atomic<uint64>		mStatus;											///< Status of the split, see EIterationStatus
 		atomic<uint>		mItemsProcessed;									///< Number of items that have been marked as processed
 	};
@@ -168,7 +169,8 @@ public:
 	EStatus					FetchNextBatch(uint &outSplitIslandIndex, uint32 *&outConstraintsBegin, uint32 *&outConstraintsEnd, uint32 *&outContactsBegin, uint32 *&outContactsEnd, int &outSubStep, ESubStepStage &outSubStepStage);
 
 	/// Mark a batch as processed
-	void					MarkBatchProcessed(uint inSplitIslandIndex, const uint32 *inConstraintsBegin, const uint32 *inConstraintsEnd, const uint32 *inContactsBegin, const uint32 *inContactsEnd);
+	/// Returns true if this was the final batch of the island (the last batch of the last sub step), at that point all work on the island has been completed
+	bool					MarkBatchProcessed(uint inSplitIslandIndex, const uint32 *inConstraintsBegin, const uint32 *inConstraintsEnd, const uint32 *inContactsBegin, const uint32 *inContactsEnd);
 
 	/// Get the island index of the island that was split for a particular split island index
 	inline uint32			GetIslandIndex(uint inSplitIslandIndex) const
@@ -182,6 +184,13 @@ public:
 	{
 		JPH_ASSERT(inSplitIslandIndex < mNumSplitIslands);
 		return mSplitIslands[inSplitIslandIndex].mNumSubSteps;
+	}
+
+	/// Get the number of OnContactSolved callbacks that need to be called for a particular split island index
+	inline uint				GetNumOnContactSolvedCallbacks(uint inSplitIslandIndex) const
+	{
+		JPH_ASSERT(inSplitIslandIndex < mNumSplitIslands);
+		return mSplitIslands[inSplitIslandIndex].mNumOnContactSolvedCallbacks;
 	}
 
 	/// Reset the island splitter

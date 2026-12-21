@@ -47,8 +47,36 @@ public:
 	float					mInvMassScale2 = 1.0f;				///< Scale factor for the inverse mass of body 2 (0 = infinite mass, 1 = use original mass, 2 = body has half the mass). For the same contact pair, you should strive to keep the value the same over time.
 	float					mInvInertiaScale2 = 1.0f;			///< Scale factor for the inverse inertia of body 2 (usually same as mInvMassScale2)
 	bool					mIsSensor;							///< If the contact should be treated as a sensor vs body contact (no collision response)
+	bool					mReportContactSolved = false;		///< If ContactListener::OnContactSolved should be called for this contact after the velocity constraints have been solved (needs to be set again in every OnContactAdded / OnContactPersisted)
 	Vec3					mRelativeLinearSurfaceVelocity = Vec3::sZero(); ///< Relative linear surface velocity between the bodies (world space surface velocity of body 2 - world space surface velocity of body 1), can be used to create a conveyor belt effect
 	Vec3					mRelativeAngularSurfaceVelocity = Vec3::sZero(); ///< Relative angular surface velocity between the bodies (world space angular surface velocity of body 2 - world space angular surface velocity of body 1). Note that this angular velocity is relative to the center of mass of body 1, so if you want it relative to body 2's center of mass you need to add body 2 angular velocity x (body 1 world space center of mass - body 2 world space center of mass) to mRelativeLinearSurfaceVelocity.
+};
+
+/// Contact points of a SolvedContactManifold, xyz = contact point relative to SolvedContactManifold::mFrictionPoint, w = normal impulse
+using SolvedContactPoints = StaticArray<Vec4, 4>;
+
+/// Impulses that the constraint solver applied to resolve a contact during a collision step, see ContactListener::OnContactSolved.
+///
+/// The totals mLinearImpulse, mAngularImpulse1 and mAngularImpulse2 describe the full effect of the contact on both bodies: the change in velocity of body 2 due to this contact is
+/// mLinearImpulse / mass and inverse inertia * mAngularImpulse2, body 1 receives -mLinearImpulse and mAngularImpulse1. The angular impulses are relative to the center of mass of each
+/// body at the time the impulses were applied, so they don't depend on where the bodies are when the callback is made.
+///
+/// The individual impulses are provided too: the normal impulse per contact point (in mRelativeContactPoints) and the friction impulses that are applied at mFrictionPoint.
+/// Note that the solver applies the impulses to body 1 at the contact points on body 1 and to body 2 at the contact points on body 2.
+/// The points in this structure are halfway between them (they differ along the contact normal by the penetration depth or separation distance).
+class SolvedContactManifold
+{
+public:
+	RVec3					mFrictionPoint;						///< World space point at which the friction impulses were applied
+	Vec3					mWorldSpaceNormal;					///< Normal of the contact, pointing from body 1 to body 2 (same as ContactManifold::mWorldSpaceNormal)
+	Vec3					mLinearImpulse;						///< Total linear impulse applied to body 2 (= mWorldSpaceNormal * sum(mRelativeContactPoints[i].w) + mFrictionImpulse), body 1 receives -mLinearImpulse (kg m / s)
+	Vec3					mAngularImpulse1;					///< Total angular impulse applied to body 1 around its center of mass (kg m^2 / s)
+	Vec3					mAngularImpulse2;					///< Total angular impulse applied to body 2 around its center of mass (kg m^2 / s)
+	Vec3					mFrictionImpulse;					///< Linear friction impulse applied to body 2 at mFrictionPoint, perpendicular to mWorldSpaceNormal (kg m / s)
+	float					mAngularFrictionImpulse;			///< Angular friction impulse applied to body 2 around mWorldSpaceNormal (kg m^2 / s)
+	SubShapeID				mSubShapeID1;						///< Sub shapes that formed this manifold (same as ContactManifold::mSubShapeID1)
+	SubShapeID				mSubShapeID2;						///< Sub shapes that formed this manifold (same as ContactManifold::mSubShapeID2)
+	SolvedContactPoints		mRelativeContactPoints;				///< (x, y, z): World space contact points relative to mFrictionPoint. w: Impulse along mWorldSpaceNormal applied to body 2 (kg m / s), positive pushes the bodies apart.
 };
 
 /// Return value for the OnContactValidate callback. Determines if the contact is being processed or not.
@@ -70,7 +98,7 @@ enum class ValidateResult
 /// use PhysicsSystem::GetBodyInterface / PhysicsSystem::GetBodyLockInterface but must use PhysicsSystem::GetBodyInterfaceNoLock / PhysicsSystem::GetBodyLockInterfaceNoLock instead.
 /// If you use a locking interface, the simulation will deadlock. You're only allowed to read from the bodies and you can't change physics state.
 ///
-/// While a callback can come from multiple threads, all callbacks relating to a single body pair are serialized.
+/// While a callback can come from multiple threads, all callbacks relating to a single body pair are serialized. The same body may be involved in multiple callbacks (for different body pairs) at the same time.
 /// For EMotionQuality::Discrete bodies, during every 'collision step' in a PhysicsSystem::Update, you will receive at most one OnContactAdded/Persisted/Removed call per body/sub shape pair.
 /// For EMotionQuality::LinearCast bodies, you may get an OnContactAdded followed by an OnContactPersisted for the same body/sub shape pair.
 /// This happens when a body collides both in the discrete and the continuous collision detection stage.
@@ -120,6 +148,26 @@ public:
 	/// detect this by keeping the old shape (before adding/removing a part) around until the next PhysicsSystem::Update (when the OnContactPersisted
 	/// callbacks are triggered) and resolving the sub shape ID against both the old and new shape to see if they still refer to the same child shape.
 	virtual void			OnContactPersisted([[maybe_unused]] const Body &inBody1, [[maybe_unused]] const Body &inBody2, [[maybe_unused]] const ContactManifold &inManifold, [[maybe_unused]] ContactSettings &ioSettings) { /* Do nothing */ }
+
+	/// Called after the velocity constraints of a collision step have been solved, for every contact for which ContactSettings::mReportContactSolved was set to true
+	/// in OnContactAdded / OnContactPersisted. This is called once per collision step, so with multiple collision steps per PhysicsSystem::Update you need to
+	/// sum the impulses of all calls to get the impulse of the update. The impulses are the sum of the impulses applied during all solver sub steps.
+	///
+	/// It is also called for a contact found by continuous collision detection (EMotionQuality::LinearCast) with the impulse that was applied to resolve it.
+	/// That impulse is applied at a single point (ContactManifold may contain more points) and has no angular friction.
+	///
+	/// The callback is only made for contacts that the solver resolves, so it is not called for:
+	/// - Sensor contacts (ContactSettings::mIsSensor).
+	/// - Contacts for which neither body can move, e.g. because ContactSettings::mInvMassScale1 / mInvMassScale2 were set to 0.
+	/// - Contacts that were dropped because the contact constraint buffer was full (see EPhysicsUpdateError::ContactConstraintsFull).
+	/// - Contacts with soft bodies, these are reported through the SoftBodyContactListener.
+	///
+	/// Note that this callback is called when all bodies are locked, so don't use any locking functions! See detailed class description of ContactListener.
+	/// No guarantees are made about the state of the bodies. They may have already moved since the contact was added.
+	/// Store information in OnContactAdded / OnContactPersisted if you need to know the state of the bodies at the time of contact.
+	///
+	/// Body 1 and 2 will be sorted such that body 1 ID < body 2 ID, so body 1 may not be dynamic.
+	virtual void			OnContactSolved([[maybe_unused]] const Body &inBody1, [[maybe_unused]] const Body &inBody2, [[maybe_unused]] const SolvedContactManifold &inManifold) { /* Do nothing */ }
 
 	/// Called whenever a contact was detected last update but is not detected anymore.
 	///

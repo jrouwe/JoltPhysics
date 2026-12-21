@@ -156,7 +156,7 @@ To implement your custom memory allocator override Allocate, Free, Reallocate, A
 				<li>If you want to build the Samples, JoltViewer or use the ComputeSystem, install the <a href="https://vulkan.lunarg.com/sdk/home#linux">Vulkan SDK</a>. Note that the Vulkan development packages usually do not include dxc so install the full SDK. Jolt uses dxc to cross compile hlsl shaders to Vulkan. See the helper script <code>ubuntu26_install_vulkan_sdk.sh</code> in this folder.</li>
 				<li>Run: <code>./cmake_ninja.sh</code></li>
 				<li>Go to the <code>Ninja_MultiConfig</code> folder</li>
-				<li>Run: <code>cmake --build . --config Debug && ./UnitTests</code></li>
+				<li>Run: <code>cmake --build . --config Debug && ./Debug/UnitTests</code></li>
 				<li>If you built the samples you can run: <code>./Debug/Samples</code></li>
 			</ul>
 		</details>

@@ -176,6 +176,12 @@ public:
 		outBody2 = constraint.mBody2;
 	}
 
+	/// Check if ContactListener::OnContactSolved should be called for a given constraint
+	inline bool					GetReportContactSolved(uint32 inConstraintOffset) const
+	{
+		return reinterpret_cast<const ContactConstraint *>(mConstraints + inConstraintOffset)->mReportContactSolved;
+	}
+
 	/// Apply last frame's impulses as an initial guess for this frame's impulses
 	void						WarmStartVelocityConstraints(const uint32 *inConstraintOffsetBegin, const uint32 *inConstraintOffsetEnd, BodyState *ioBodyStates, float inWarmStartImpulseRatio);
 
@@ -212,7 +218,11 @@ public:
 	void						SolveVelocityConstraints(const uint32 *inConstraintOffsetBegin, const uint32 *inConstraintOffsetEnd, BodyState *ioBodyStates, Vec3Arg inGravity, float inDeltaTime, bool inCorrectPosition);
 
 	/// Save back the lambdas to the contact cache for the next warm start
-	void						StoreAppliedImpulses(const uint32 *inConstraintOffsetBegin, const uint32 *inConstraintOffsetEnd) const;
+	/// @return The number of constraints that need an OnContactSolved callback
+	uint						StoreAppliedImpulses(const uint32 *inConstraintOffsetBegin, const uint32 *inConstraintOffsetEnd) const;
+
+	/// Calls ContactListener::OnContactSolved for the constraints in the requested range, stops after inNumToReport constraints have been reported
+	void						ReportContactsSolved(const uint32 *inConstraintOffsetBegin, const uint32 *inConstraintOffsetEnd, uint inNumToReport) const;
 
 	/// Recycle the constraint buffer. Should be called between collision simulation steps.
 	void						RecycleConstraintBuffer();
@@ -462,6 +472,9 @@ private:
 
 		/// Relative velocity between the contact points along the normal (m/s)
 		float					mNormalVelocity;
+
+		/// Sum of mNonPenetrationLambda over all sub steps (only calculated when ContactConstraint::mReportContactSolved is true)
+		float					mTotalNonPenetrationLambda;
 	};
 
 	class ContactConstraint
@@ -510,6 +523,9 @@ private:
 		uint32					mCachedManifoldHandle;
 		uint32					mNumContactPoints;
 		uint32					mFunctionIdx;								// 3 * motion type of body 1 + motion type of body 2, used to index into the function table
+		float					mTotalFrictionLambda[2];					///< Sum of mFrictionLambda over all sub steps (only calculated when mReportContactSolved is true)
+		float					mTotalAngularFrictionLambda;				///< Sum of mAngularFrictionLambda over all sub steps (only calculated when mReportContactSolved is true)
+		bool					mReportContactSolved;						///< If ContactListener::OnContactSolved should be called after solving (see ContactSettings::mReportContactSolved)
 		WorldContactPoint		mContactPoints[1];
 	};
 
@@ -547,6 +563,9 @@ private:
 	/// Internal helper function to solve a single velocity constraint. Templated to the motion type to reduce the amount of branches and calculations.
 	template <EMotionType Type1, EMotionType Type2>
 	static void					sSolveVelocityConstraint(ContactConstraint &ioConstraint, BodyState *ioBodyStates, const PhysicsSettings &inSettings, Vec3Arg inGravity, float inDeltaTime, bool inCorrectPosition);
+
+	/// Internal helper function to call ContactListener::OnContactSolved for a constraint.
+	static void					sReportContactSolved(const ContactConstraint &inConstraint, const ManifoldCache &inManifoldCache, ContactListener *inContactListener);
 
 	/// The main physics settings instance
 	const PhysicsSettings &		mPhysicsSettings;

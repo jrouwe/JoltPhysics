@@ -123,7 +123,7 @@ LargeIslandSplitter::EStatus LargeIslandSplitter::Splits::FetchNextBatch(uint32 
 	return EStatus::BatchRetrieved;
 }
 
-void LargeIslandSplitter::Splits::MarkBatchProcessed(uint inNumProcessed)
+bool LargeIslandSplitter::Splits::MarkBatchProcessed(uint inNumProcessed)
 {
 	// We fetched this batch, nobody should change the split and or sub step until we mark the last batch as processed so we can safely get the current status
 	uint64 status = mStatus.load(memory_order_relaxed);
@@ -197,7 +197,12 @@ void LargeIslandSplitter::Splits::MarkBatchProcessed(uint inNumProcessed)
 
 		JPH_ASSERT(split_index < mNumSplits || split_index == cNonParallelSplitIdx);
 		mStatus.store((uint64(sub_step) << StatusSubStepShift) | (uint64(sub_step_stage) << StatusSubStepStageShift) | (uint64(split_index) << StatusSplitShift), memory_order_release);
+
+		// If we moved beyond the last sub step, this was the final batch
+		return sub_step >= mNumSubSteps;
 	}
+
+	return false;
 }
 
 LargeIslandSplitter::~LargeIslandSplitter()
@@ -348,6 +353,7 @@ bool LargeIslandSplitter::SplitIsland(uint32 inIslandIndex, const IslandBuilder 
 	uint32 *constraint_split_idx = contact_split_idx + num_contacts_in_island;
 
 	// Assign the contacts to a split
+	uint num_on_contact_solved_callbacks = 0;
 	uint32 *cur_contact_split_idx = contact_split_idx;
 	for (const uint32 *c = contacts_start; c < contacts_end; ++c)
 	{
@@ -356,6 +362,10 @@ bool LargeIslandSplitter::SplitIsland(uint32 inIslandIndex, const IslandBuilder 
 		uint split = AssignSplit(body1, body2);
 		num_contacts_in_split[split]++;
 		*cur_contact_split_idx++ = split;
+
+		// Count the contacts that need an OnContactSolved callback
+		if (inContactManager.GetReportContactSolved(*c))
+			++num_on_contact_solved_callbacks;
 	}
 
 	// Assign the constraints to a split
@@ -376,6 +386,7 @@ bool LargeIslandSplitter::SplitIsland(uint32 inIslandIndex, const IslandBuilder 
 	splits.mIslandIndex = inIslandIndex;
 	splits.mNumSplits = 0;
 	splits.mNumSubSteps = inNumSubSteps;
+	splits.mNumOnContactSolvedCallbacks = num_on_contact_solved_callbacks;
 	splits.mItemsProcessed.store(0, memory_order_release);
 
 	// Allocate space to store the sorted constraint and contact indices per split
@@ -533,13 +544,13 @@ LargeIslandSplitter::EStatus LargeIslandSplitter::FetchNextBatch(uint &outSplitI
 	return all_done? EStatus::AllBatchesDone : EStatus::WaitingForBatch;
 }
 
-void LargeIslandSplitter::MarkBatchProcessed(uint inSplitIslandIndex, const uint32 *inConstraintsBegin, const uint32 *inConstraintsEnd, const uint32 *inContactsBegin, const uint32 *inContactsEnd)
+bool LargeIslandSplitter::MarkBatchProcessed(uint inSplitIslandIndex, const uint32 *inConstraintsBegin, const uint32 *inConstraintsEnd, const uint32 *inContactsBegin, const uint32 *inContactsEnd)
 {
 	uint num_items_processed = uint(inConstraintsEnd - inConstraintsBegin) + uint(inContactsEnd - inContactsBegin);
 
 	JPH_ASSERT(inSplitIslandIndex < mNextSplitIsland.load(memory_order_relaxed));
 	Splits &splits = mSplitIslands[inSplitIslandIndex];
-	splits.MarkBatchProcessed(num_items_processed);
+	return splits.MarkBatchProcessed(num_items_processed);
 }
 
 void LargeIslandSplitter::Reset(TempAllocator *inTempAllocator)

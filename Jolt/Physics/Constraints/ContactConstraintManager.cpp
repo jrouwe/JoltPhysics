@@ -705,6 +705,15 @@ JPH_INLINE ContactConstraintManager::ContactConstraint *ContactConstraintManager
 	constraint->mCachedManifoldHandle = inCachedManifoldHandle;
 	constraint->mFunctionIdx = sGetFunctionIdxMakeInactiveStatic(inBody1, inBody2);
 	constraint->mNumContactPoints = inNumContactPoints;
+	constraint->mReportContactSolved = inSettings.mReportContactSolved;
+	if (inSettings.mReportContactSolved)
+	{
+		constraint->mTotalFrictionLambda[0] = 0.0f;
+		constraint->mTotalFrictionLambda[1] = 0.0f;
+		constraint->mTotalAngularFrictionLambda = 0.0f;
+		for (uint32 i = 0; i < inNumContactPoints; ++i)
+			constraint->mContactPoints[i].mTotalNonPenetrationLambda = 0.0f;
+	}
 
 #ifdef JPH_TRACK_SIMULATION_STATS
 	// Track new contact constraints
@@ -1781,6 +1790,19 @@ void ContactConstraintManager::sSolveVelocityConstraint(ContactConstraint &ioCon
 					}
 				}
 		}
+
+		// The relaxation pass is the last pass of a sub step, accumulate the impulses applied in this sub step for the OnContactSolved callback
+		if (ioConstraint.mReportContactSolved)
+		{
+			for (uint32 i = 0; i < ioConstraint.mNumContactPoints; ++i)
+			{
+				WorldContactPoint &wcp = ioConstraint.mContactPoints[i];
+				wcp.mTotalNonPenetrationLambda += wcp.mNonPenetrationLambda;
+			}
+			ioConstraint.mTotalFrictionLambda[0] += ioConstraint.mFrictionLambda[0];
+			ioConstraint.mTotalFrictionLambda[1] += ioConstraint.mFrictionLambda[1];
+			ioConstraint.mTotalAngularFrictionLambda += ioConstraint.mAngularFrictionLambda;
+		}
 	}
 }
 
@@ -1824,10 +1846,12 @@ void ContactConstraintManager::SolveVelocityConstraints(const uint32 *inConstrai
 	}
 }
 
-void ContactConstraintManager::StoreAppliedImpulses(const uint32 *inConstraintOffsetBegin, const uint32 *inConstraintOffsetEnd) const
+uint ContactConstraintManager::StoreAppliedImpulses(const uint32 *inConstraintOffsetBegin, const uint32 *inConstraintOffsetEnd) const
 {
 	if (inConstraintOffsetBegin >= inConstraintOffsetEnd)
-		return;
+		return 0;
+
+	uint num_on_contact_solved_callbacks = 0;
 
 	// Copy back total applied impulse to cache for the next frame
 	ContactConstraint *next_constraint = reinterpret_cast<ContactConstraint *>(mConstraints + *inConstraintOffsetBegin);
@@ -1843,6 +1867,10 @@ void ContactConstraintManager::StoreAppliedImpulses(const uint32 *inConstraintOf
 			next_constraint = nullptr;
 
 		CachedManifold &cached_manifold = mWriteCache->FromHandle(constraint.mCachedManifoldHandle)->GetValue();
+
+		// Count the constraints that need an OnContactSolved callback
+		if (constraint.mReportContactSolved)
+			++num_on_contact_solved_callbacks;
 
 		for (uint32 i = 0; i < constraint.mNumContactPoints; ++i)
 		{
@@ -1864,6 +1892,77 @@ void ContactConstraintManager::StoreAppliedImpulses(const uint32 *inConstraintOf
 			cached_manifold.mAngularFrictionLambda = 0.0f;
 		}
 	}
+
+	return num_on_contact_solved_callbacks;
+}
+
+static_assert(SolvedContactPoints::Capacity >= uint(ContactConstraintManager::MaxContactPoints), "SolvedContactManifold must be able to hold all contact points of a constraint");
+
+void ContactConstraintManager::sReportContactSolved(const ContactConstraint &inConstraint, const ManifoldCache &inManifoldCache, ContactListener *inContactListener)
+{
+	// Impulses are the sum over all sub steps (the normal and tangents don't change during the sub steps)
+	SolvedContactManifold manifold;
+	Vec3 normal = inConstraint.GetWorldSpaceNormal();
+	manifold.mWorldSpaceNormal = normal;
+	Vec3 t1, t2;
+	inConstraint.GetTangents(t1, t2);
+	manifold.mFrictionImpulse = inConstraint.mTotalFrictionLambda[0] * t1 + inConstraint.mTotalFrictionLambda[1] * t2;
+	manifold.mAngularFrictionImpulse = inConstraint.mTotalAngularFrictionLambda;
+
+	// The solver uses lever arms relative to the center of mass of the bodies at the start of the step, these are not updated during the sub steps.
+	// The bodies are only moved after the solver finishes (in JobPostSolve), so the center of mass of the bodies is still the one at the start of the step.
+	const Body &body1 = *inConstraint.mBody1;
+	const Body &body2 = *inConstraint.mBody2;
+	RVec3 com1 = body1.GetCenterOfMassPosition();
+	RVec3 com2 = body2.GetCenterOfMassPosition();
+	Vec3 friction_r1 = Vec3(inConstraint.mFrictionPoint1);
+	Vec3 friction_r2 = Vec3(inConstraint.mFrictionPoint2);
+
+	// The contact center is halfway between the friction points on body 1 and 2 (consistent with what EstimateCollisionResponse returns)
+	manifold.mFrictionPoint = Real(0.5) * ((com1 + friction_r1) + (com2 + friction_r2));
+	Vec3 com1_plus_com2 = Vec3(com1 - manifold.mFrictionPoint) + Vec3(com2 - manifold.mFrictionPoint); // Sum of the centers of mass relative to the contact center
+
+	// Accumulate the impulses in the same way the solver applied them: the normal impulses at the contact points, the friction impulses at the friction points
+	Vec3 angular_friction = manifold.mAngularFrictionImpulse * normal;
+	manifold.mLinearImpulse = manifold.mFrictionImpulse;
+	manifold.mAngularImpulse1 = -friction_r1.Cross(manifold.mFrictionImpulse) - angular_friction;
+	manifold.mAngularImpulse2 = friction_r2.Cross(manifold.mFrictionImpulse) + angular_friction;
+	for (uint32 i = 0; i < inConstraint.mNumContactPoints; ++i)
+	{
+		const WorldContactPoint &wcp = inConstraint.mContactPoints[i];
+		Vec3 r1 = Vec3(wcp.mPosition1WS);
+		Vec3 r2 = Vec3(wcp.mPosition2WS);
+		float lambda = wcp.mTotalNonPenetrationLambda;
+		Vec3 impulse = lambda * normal;
+		manifold.mLinearImpulse += impulse;
+		manifold.mAngularImpulse1 -= r1.Cross(impulse);
+		manifold.mAngularImpulse2 += r2.Cross(impulse);
+		manifold.mRelativeContactPoints.push_back(Vec4(0.5f * (com1_plus_com2 + r1 + r2), lambda)); // Halfway between the contact points on body 1 and 2
+	}
+
+	// The key of the cached manifold identifies the sub shapes
+	const SubShapeIDPair &sub_shape_id_pair = inManifoldCache.FromHandle(inConstraint.mCachedManifoldHandle)->GetKey();
+	manifold.mSubShapeID1 = sub_shape_id_pair.GetSubShapeID1();
+	manifold.mSubShapeID2 = sub_shape_id_pair.GetSubShapeID2();
+
+	inContactListener->OnContactSolved(body1, body2, manifold);
+}
+
+void ContactConstraintManager::ReportContactsSolved(const uint32 *inConstraintOffsetBegin, [[maybe_unused]] const uint32 *inConstraintOffsetEnd, uint inNumToReport) const
+{
+	JPH_ASSERT(mContactListener != nullptr); // Can only be requested from a contact listener callback
+
+	for (const uint32 *constraint_offset = inConstraintOffsetBegin; inNumToReport > 0; ++constraint_offset)
+	{
+		JPH_ASSERT(constraint_offset < inConstraintOffsetEnd);
+		const ContactConstraint &constraint = *reinterpret_cast<const ContactConstraint *>(mConstraints + *constraint_offset);
+		if (!constraint.mReportContactSolved)
+			continue;
+		--inNumToReport;
+
+		sReportContactSolved(constraint, *mWriteCache, mContactListener);
+	}
+	JPH_ASSERT(inNumToReport == 0);
 }
 
 void ContactConstraintManager::RecycleConstraintBuffer()
