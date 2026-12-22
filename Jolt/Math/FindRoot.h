@@ -20,7 +20,7 @@ inline int FindRoot(const T inA, const T inB, const T inC, T &outX1, T &outX2)
 		{
 			if (inC == T(0))
 			{
-				outX1 = outX2 = 0.0f;
+				outX1 = outX2 = T(0);
 				return 1; // Actually infinitely many solutions
 			}
 
