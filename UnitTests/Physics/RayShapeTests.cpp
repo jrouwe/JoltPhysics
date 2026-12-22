@@ -23,39 +23,6 @@
 
 TEST_SUITE("RayShapeTests")
 {
-#ifdef JPH_DOUBLE_PRECISION
-	TEST_CASE("TestShortRayAtLargeCoordinates")
-	{
-		PhysicsTestContext context;
-		const NarrowPhaseQuery &query = context.GetSystem()->GetNarrowPhaseQuery();
-
-		// Float spacing is 0.5 m here. All offsets are exact binary fractions.
-		const double cBase = 6378137.0;
-		const RVec3 origin(cBase + 0.1875, 0, 0);
-		BodyID sphere_id = context.CreateSphere(RVec3(cBase + 0.625, 0, 0), 0.125f, EMotionType::Static, EMotionQuality::Discrete, Layers::NON_MOVING, EActivation::DontActivate).GetID();
-		context.GetSystem()->OptimizeBroadPhase();
-
-		// The ray ends at the sphere center. Rounding the origin to cBase would make it stop short of the bounding box.
-		RayCastResult hit;
-		CHECK(query.CastRay(RRayCast(origin, Vec3(0.4375f, 0, 0)), hit));
-		CHECK(hit.mBodyID == sphere_id);
-		CHECK_APPROX_EQUAL(hit.mFraction * 0.4375f, 0.3125f);
-
-		// The ray starts inside the second sphere. Its exit at 0.4375 must not prune the nearer entry at 0.3125.
-		context.CreateSphere(RVec3(cBase + 0.375, 0, 0), 0.25f, EMotionType::Static, EMotionQuality::Discrete, Layers::NON_MOVING, EActivation::DontActivate);
-		context.GetSystem()->OptimizeBroadPhase();
-
-		RayCastSettings settings;
-		settings.mTreatConvexAsSolid = false;
-		settings.mBackFaceModeConvex = EBackFaceMode::CollideWithBackFaces;
-		ClosestHitCollisionCollector<CastRayCollector> closest;
-		query.CastRay(RRayCast(origin, Vec3::sAxisX()), settings, closest);
-		CHECK(closest.HadHit());
-		CHECK(closest.mHit.mBodyID == sphere_id);
-		CHECK_APPROX_EQUAL(closest.mHit.mFraction, 0.3125f);
-	}
-#endif
-
 	// Function that does the actual ray cast test, inExpectedFraction1/2 should be FLT_MAX if no hit expected
 	using TestFunction = function<void(const RayCast &inRay, float inExpectedFraction1, float inExpectedFraction2)>;
 
@@ -634,4 +601,37 @@ TEST_SUITE("RayShapeTests")
 		TestRayHelper(compound, cShape2Position + cShape2Rotation * Vec3(0, -4, 0), cShape2Position + cShape2Rotation * Vec3(0, 5, 0));
 		TestRayHelper(compound, cShape2Position + cShape2Rotation * Vec3(0, 0, -6), cShape2Position + cShape2Rotation * Vec3(0, 0, 7));
 	}
+
+#ifdef JPH_DOUBLE_PRECISION
+	TEST_CASE("TestShortRayAtLargeCoordinates")
+	{
+		PhysicsTestContext context;
+		const NarrowPhaseQuery &query = context.GetSystem()->GetNarrowPhaseQuery();
+
+		// Float spacing is 0.5 m here. All offsets are exact binary fractions.
+		const double cBase = 6378137.0;
+		const RVec3 origin(cBase + 0.1875, 0, 0);
+		BodyID sphere_id = context.CreateSphere(RVec3(cBase + 0.625, 0, 0), 0.125f, EMotionType::Static, EMotionQuality::Discrete, Layers::NON_MOVING, EActivation::DontActivate).GetID();
+		context.GetSystem()->OptimizeBroadPhase();
+
+		// The ray ends at the sphere center. Rounding the origin to cBase would make it stop short of the bounding box.
+		RayCastResult hit;
+		CHECK(query.CastRay(RRayCast(origin, Vec3(0.4375f, 0, 0)), hit));
+		CHECK(hit.mBodyID == sphere_id);
+		CHECK_APPROX_EQUAL(hit.mFraction * 0.4375f, 0.3125f);
+
+		// The ray starts inside the second sphere. Its exit at 0.4375 must not prune the nearer entry at 0.3125.
+		context.CreateSphere(RVec3(cBase + 0.375, 0, 0), 0.25f, EMotionType::Static, EMotionQuality::Discrete, Layers::NON_MOVING, EActivation::DontActivate);
+		context.GetSystem()->OptimizeBroadPhase();
+
+		RayCastSettings settings;
+		settings.mTreatConvexAsSolid = false;
+		settings.mBackFaceModeConvex = EBackFaceMode::CollideWithBackFaces;
+		ClosestHitCollisionCollector<CastRayCollector> closest;
+		query.CastRay(RRayCast(origin, Vec3::sAxisX()), settings, closest);
+		CHECK(closest.HadHit());
+		CHECK(closest.mHit.mBodyID == sphere_id);
+		CHECK_APPROX_EQUAL(closest.mHit.mFraction, 0.3125f);
+	}
+#endif
 }

@@ -136,6 +136,14 @@ TEST_SUITE("Mat44Tests")
 			float x1, x2;
 			CHECK(FindRoot(0.0f, 0.0f, 1.0f, x1, x2) == 0);
 		}
+
+		{
+			// Double precision: these roots are too close together to be separated in single precision
+			double x1, x2;
+			CHECK(FindRoot(1.0, -2.00001, 1.00001, x1, x2) == 2);
+			CHECK(abs(min(x1, x2) - 1.0) < 1.0e-9);
+			CHECK(abs(max(x1, x2) - 1.00001) < 1.0e-9);
+		}
 	}
 
 	JPH_SUPPRESS_WARNING_PUSH

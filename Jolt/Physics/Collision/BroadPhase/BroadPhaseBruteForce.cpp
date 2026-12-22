@@ -150,10 +150,14 @@ void BroadPhaseBruteForce::CollideAABox(const AABox &inBox, CollideShapeBodyColl
 	}
 }
 
-void BroadPhaseBruteForce::CollideSphere(Vec3Arg inCenter, float inRadius, CollideShapeBodyCollector &ioCollector, const BroadPhaseLayerFilter &inBroadPhaseLayerFilter, const ObjectLayerFilter &inObjectLayerFilter) const
+void BroadPhaseBruteForce::CollideSphere(RVec3Arg inCenter, float inRadius, CollideShapeBodyCollector &ioCollector, const BroadPhaseLayerFilter &inBroadPhaseLayerFilter, const ObjectLayerFilter &inObjectLayerFilter) const
 {
 	shared_lock lock(mMutex);
 
+	Vec3 center(inCenter);
+#ifdef JPH_DOUBLE_PRECISION
+	Vec3 center_offset(inCenter - DVec3(center));
+#endif
 	float radius_sq = Square(inRadius);
 
 	// For all bodies
@@ -166,7 +170,13 @@ void BroadPhaseBruteForce::CollideSphere(Vec3Arg inCenter, float inRadius, Colli
 		{
 			// Test intersection with box
 			const AABox &bounds = body.GetWorldSpaceBounds();
-			if (bounds.GetSqDistanceTo(inCenter) <= radius_sq)
+		#ifdef JPH_DOUBLE_PRECISION
+			// First subtract the rounded center from the bounds, then calculate the distance to the remainder to avoid losing precision
+			bool overlaps = AABox(bounds.mMin - center, bounds.mMax - center).GetSqDistanceTo(center_offset) <= radius_sq;
+		#else
+			bool overlaps = bounds.GetSqDistanceTo(center) <= radius_sq;
+		#endif
+			if (overlaps)
 			{
 				// Store hit
 				ioCollector.AddHit(b);
@@ -177,9 +187,12 @@ void BroadPhaseBruteForce::CollideSphere(Vec3Arg inCenter, float inRadius, Colli
 	}
 }
 
-void BroadPhaseBruteForce::CollidePoint(Vec3Arg inPoint, CollideShapeBodyCollector &ioCollector, const BroadPhaseLayerFilter &inBroadPhaseLayerFilter, const ObjectLayerFilter &inObjectLayerFilter) const
+void BroadPhaseBruteForce::CollidePoint(RVec3Arg inPoint, CollideShapeBodyCollector &ioCollector, const BroadPhaseLayerFilter &inBroadPhaseLayerFilter, const ObjectLayerFilter &inObjectLayerFilter) const
 {
 	shared_lock lock(mMutex);
+
+	// Rounding to float cannot move the point to the other side of the bounds since the bounds are floats too
+	Vec3 point(inPoint);
 
 	// For all bodies
 	for (BodyID b : mBodyIDs)
@@ -191,7 +204,7 @@ void BroadPhaseBruteForce::CollidePoint(Vec3Arg inPoint, CollideShapeBodyCollect
 		{
 			// Test intersection with box
 			const AABox &bounds = body.GetWorldSpaceBounds();
-			if (bounds.Contains(inPoint))
+			if (bounds.Contains(point))
 			{
 				// Store hit
 				ioCollector.AddHit(b);
@@ -206,6 +219,10 @@ void BroadPhaseBruteForce::CollideOrientedBox(const OrientedBox &inBox, CollideS
 {
 	shared_lock lock(mMutex);
 
+	// Split the box in a position and a box around the origin
+	Vec3 position = inBox.mOrientation.GetTranslation();
+	OrientedBox relative_box(inBox.mOrientation.GetRotation(), inBox.mHalfExtents);
+
 	// For all bodies
 	for (BodyID b : mBodyIDs)
 	{
@@ -215,8 +232,9 @@ void BroadPhaseBruteForce::CollideOrientedBox(const OrientedBox &inBox, CollideS
 		if (inObjectLayerFilter.ShouldCollide(body.GetObjectLayer()))
 		{
 			// Test intersection with box
+			// Make the bounds relative to the position of the box because Overlaps calculates the center of the bounds, which is rounded far from the origin
 			const AABox &bounds = body.GetWorldSpaceBounds();
-			if (inBox.Overlaps(bounds))
+			if (relative_box.Overlaps(AABox(bounds.mMin - position, bounds.mMax - position)))
 			{
 				// Store hit
 				ioCollector.AddHit(b);
@@ -232,8 +250,6 @@ void BroadPhaseBruteForce::CastAABoxNoLock(const AABoxCast &inBox, CastShapeBody
 	shared_lock lock(mMutex);
 
 	// Load box
-	Vec3 origin(inBox.mBox.GetCenter());
-	Vec3 extent(inBox.mBox.GetExtent());
 	RayInvDirection inv_direction(inBox.mDirection);
 
 	// For all bodies
@@ -246,8 +262,9 @@ void BroadPhaseBruteForce::CastAABoxNoLock(const AABoxCast &inBox, CastShapeBody
 		if (inObjectLayerFilter.ShouldCollide(body.GetObjectLayer()))
 		{
 			// Test intersection with ray
+			// Avoid calculating the center and extent of the box because these are rounded far from the origin
 			const AABox &bounds = body.GetWorldSpaceBounds();
-			float fraction = RayAABox(origin, inv_direction, bounds.mMin - extent, bounds.mMax + extent);
+			float fraction = RayAABox(Vec3::sZero(), inv_direction, bounds.mMin - inBox.mBox.mMax, bounds.mMax - inBox.mBox.mMin);
 			if (fraction < early_out_fraction)
 			{
 				// Store hit

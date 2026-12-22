@@ -58,6 +58,13 @@ JPH_INLINE float DifferenceOfProducts(float inA, float inB, float inC, float inD
 #endif
 }
 
+/// Double precision version of DifferenceOfProducts
+JPH_INLINE double DifferenceOfProducts(double inA, double inB, double inC, double inD)
+{
+	// Doubles have enough accuracy for our purposes (function exists because we possibly use it in FindRoot)
+	return inA * inB - inC * inD;
+}
+
 /// Clamp a value between two values
 template <typename T>
 JPH_INLINE constexpr T Clamp(T inV, T inMin, T inMax)
