@@ -380,7 +380,7 @@ void NarrowPhaseQuery::CastShape(const RShapeCast &inShapeCast, const ShapeCastS
 	AABox bounds = inShapeCast.mShapeWorldBounds;
 #ifdef JPH_DOUBLE_PRECISION
 	// Expand in double precision so that the resulting bounds are rounded outwards
-	DVec3 extra_convex_radius = DVec3::sReplicate(inShapeCastSettings.mExtraConvexRadius);
+	DVec3 extra_convex_radius = DVec3::sReplicate(double(inShapeCastSettings.mExtraConvexRadius));
 	bounds = AABox(DVec3(bounds.mMin) - extra_convex_radius, DVec3(bounds.mMax) + extra_convex_radius);
 #else
 	bounds.ExpandBy(Vec3::sReplicate(inShapeCastSettings.mExtraConvexRadius));
