@@ -48,6 +48,7 @@ For breaking API changes see [this document](https://github.com/jrouwe/JoltPhysi
 * Added support for 64-bit `ObjectLayer`. This e.g. allows for more groups in case you're using `ObjectLayerPairFilterMask`.
 * Added `ModifyShapes` overload to `MutableCompoundShape`. Adds the ability to change position, rotation and shape at the same time.
 * `EstimateCollisionResponse` now takes surface velocities into account.
+* When `ENABLE_INSTALL` is on (the default), CMake now appends `d` to the Debug library name (e.g. `libJoltd.a`) so you can install Debug and Release libraries side by side.
 
 ### Bug fixes
 
