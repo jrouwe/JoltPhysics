@@ -77,7 +77,7 @@ public:
 	/// @param inBody2 The second body that this constraint is attached to
 	/// @param inWorldSpaceAxis The axis of rotation along which the constraint acts (normalized)
 	/// Set the following terms to zero if you don't want to drive the constraint to zero with a spring:
-	/// @param inBias Bias term (b) for the constraint impulse: lambda = J v + b
+	/// @param inBias Bias term (b) for the constraint impulse: lambda = -K^-1 (J v + b)
 	inline void					CalculateConstraintProperties(const Body &inBody1, const Body &inBody2, Vec3Arg inWorldSpaceAxis, float inBias = 0.0f)
 	{
 		float inv_effective_mass = CalculateInverseEffectiveMass(inBody1, inBody2, inWorldSpaceAxis);
@@ -96,7 +96,7 @@ public:
 	/// @param inBody1 The first body that this constraint is attached to
 	/// @param inBody2 The second body that this constraint is attached to
 	/// @param inWorldSpaceAxis The axis of rotation along which the constraint acts (normalized)
-	/// @param inBias Bias term (b) for the constraint impulse: lambda = J v + b
+	/// @param inBias Bias term (b) for the constraint impulse: lambda = -K^-1 (J v + b)
 	///	@param inC Value of the constraint equation (C)
 	///	@param inFrequency Oscillation frequency (Hz)
 	///	@param inDamping Damping factor (0 = no damping, 1 = critical damping)
@@ -120,7 +120,7 @@ public:
 	/// @param inBody1 The first body that this constraint is attached to
 	/// @param inBody2 The second body that this constraint is attached to
 	/// @param inWorldSpaceAxis The axis of rotation along which the constraint acts (normalized)
-	/// @param inBias Bias term (b) for the constraint impulse: lambda = J v + b
+	/// @param inBias Bias term (b) for the constraint impulse: lambda = -K^-1 (J v + b)
 	///	@param inC Value of the constraint equation (C)
 	///	@param inStiffness Spring stiffness k.
 	///	@param inDamping Spring damping coefficient c.
