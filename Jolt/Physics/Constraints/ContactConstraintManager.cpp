@@ -1985,7 +1985,7 @@ void ContactConstraintManager::ReportContactsSolved(const uint32 *inConstraintOf
 
 	for (const uint32 *constraint_offset = inConstraintOffsetBegin; inNumToReport > 0; ++constraint_offset)
 	{
-		JPH_ASSERT(constraint_offset < inConstraintOffsetEnd);		
+		JPH_ASSERT(constraint_offset < inConstraintOffsetEnd);
 		const ContactConstraintBase &constraint = *reinterpret_cast<const ContactConstraintBase *>(mConstraints + *constraint_offset);
 		if (!constraint.mReportContactSolved)
 			continue;
