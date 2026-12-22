@@ -40,6 +40,9 @@ TEST_SUITE("WheeledVehicleTests")
 		float		mFrontBackLimitedSlipRatio = 1.4f;
 		float		mLeftRightLimitedSlipRatio = 1.4f;
 		bool		mAntiRollbar = true;
+		float		mAntiRollBarStiffness = 55000.0f;
+		float		mSpringStiffness = 0.0f;			// If not 0, the suspension springs are given as stiffness and damping
+		float		mSpringDamping = 0.0f;
 		const LinearCurve *mLongitudinalFriction = nullptr;	// If set, replaces the longitudinal friction curve of every wheel
 	};
 
@@ -90,6 +93,8 @@ TEST_SUITE("WheeledVehicleTests")
 			w->mWidth = inSettings.mWheelWidth;
 			w->mSuspensionMinLength = inSettings.mSuspensionMinLength;
 			w->mSuspensionMaxLength = inSettings.mSuspensionMaxLength;
+			if (inSettings.mSpringStiffness > 0.0f)
+				w->mSuspensionSpring = SpringSettings(ESpringMode::StiffnessAndDamping, inSettings.mSpringStiffness, inSettings.mSpringDamping);
 			if (inSettings.mLongitudinalFriction != nullptr)
 				static_cast<WheelSettingsWV *>(w)->mLongitudinalFriction = *inSettings.mLongitudinalFriction;
 		}
@@ -121,6 +126,8 @@ TEST_SUITE("WheeledVehicleTests")
 			vehicle.mAntiRollBars[0].mRightWheel = FR_WHEEL;
 			vehicle.mAntiRollBars[1].mLeftWheel = BL_WHEEL;
 			vehicle.mAntiRollBars[1].mRightWheel = BR_WHEEL;
+			for (VehicleAntiRollBar &r : vehicle.mAntiRollBars)
+				r.mStiffness = inSettings.mAntiRollBarStiffness;
 		}
 
 		// Create the constraint
@@ -491,5 +498,60 @@ TEST_SUITE("WheeledVehicleTests")
 				CHECK_APPROX_EQUAL(test->GetVehicleBody()->GetRotation(), ref->GetVehicleBody()->GetRotation(), 1.0e-3f);
 			}
 		}
+	}
+
+	TEST_CASE("TestAntiRollBarStiffness")
+	{
+		// Applies a constant roll torque to the body and compares the forces on the two front wheels with their suspension lengths
+		auto check_axle = [](float inAntiRollBarStiffness, float inMass)
+		{
+			PhysicsTestContext c;
+			c.CreateFloor();
+
+			constexpr float cSpringStiffness = 30000.0f;
+
+			VehicleSettings settings;
+			settings.mAntiRollBarStiffness = inAntiRollBarStiffness;
+			settings.mSpringStiffness = cSpringStiffness;
+			settings.mSpringDamping = 4000.0f;
+			VehicleConstraint *constraint = AddVehicle(c, settings);
+			Body *body = constraint->GetVehicleBody();
+			body->GetMotionProperties()->ScaleToMass(inMass);
+
+			for (int i = 0; i < 600; ++i)
+			{
+				c.GetBodyInterface().AddTorque(body->GetID(), body->GetRotation() * Vec3(0, 0, 1000.0f));
+				c.SimulateSingleStep();
+			}
+			float delta_time = c.GetDeltaTime();
+
+			// The car must have come to rest with all wheels in the working range of the suspension, otherwise the difference says nothing
+			CHECK(body->GetLinearVelocity().Length() < 0.01f);
+			CHECK(body->GetAngularVelocity().Length() < 0.01f);
+			for (const Wheel *w : constraint->GetWheels())
+			{
+				CHECK(w->HasContact());
+				CHECK(w->GetSuspensionLength() > settings.mSuspensionMinLength);
+				CHECK(w->GetSuspensionLength() < settings.mSuspensionMaxLength);
+			}
+
+			// Each spring pushes k times its compression and the bar adds k_bar times the difference in compression to one wheel and subtracts it from the other,
+			// so the difference in force contains k_bar twice.
+			for (auto &w : { std::pair { FL_WHEEL, FR_WHEEL }, std::pair { BL_WHEEL, BR_WHEEL } })
+			{
+				const Wheel *l = constraint->GetWheel(w.first);
+				const Wheel *r = constraint->GetWheel(w.second);
+				float length_difference = r->GetSuspensionLength() - l->GetSuspensionLength();
+				float force_difference = (l->GetSuspensionLambda() - r->GetSuspensionLambda()) / delta_time;
+				CHECK(abs(length_difference) > 0.003f);
+				float calculated_stiffness = force_difference / length_difference;
+				float expected_stiffness = cSpringStiffness + 2.0f * inAntiRollBarStiffness;
+				CHECK_APPROX_EQUAL(calculated_stiffness, expected_stiffness, 1.0e-3f * expected_stiffness);
+			}
+		};
+
+		for (float mass : { 1000.0f, 2000.0f })
+			for (float bar_stiffness : { 0.0f, 30000.0f })
+				check_axle(bar_stiffness, mass);
 	}
 }
