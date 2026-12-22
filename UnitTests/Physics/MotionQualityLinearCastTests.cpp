@@ -476,4 +476,54 @@ TEST_SUITE("MotionQualityLinearCastTests")
 		CHECK(floor_first.mLinearVelocity == strip_first.mLinearVelocity);
 		CHECK(floor_first.mAngularVelocity == strip_first.mAngularVelocity);
 	}
+
+#ifdef JPH_DOUBLE_PRECISION
+	// Test that a small fast moving sphere doesn't tunnel through another small sphere far from the origin due to rounding of the bounding boxes
+	TEST_CASE("TestLinearCastLargeCoordinates")
+	{
+		constexpr float cRadius = 0.05f;
+		constexpr float cSpeed = 200.0f; // Moves 3.3 m per step
+
+		PhysicsTestContext c(1.0f / cFrequency, 1);
+		c.ZeroGravity();
+		BodyInterface &bi = c.GetBodyInterface();
+		BodyID target_id = c.CreateSphere(RVec3::sZero(), cRadius, EMotionType::Static, EMotionQuality::Discrete, Layers::NON_MOVING, EActivation::DontActivate).GetID();
+		Body &body = c.CreateSphere(RVec3(10, 0, 0), cRadius, EMotionType::Dynamic, EMotionQuality::LinearCast, Layers::MOVING, EActivation::Activate);
+		body.GetMotionProperties()->SetLinearDamping(0.0f);
+
+		UnitTestRandom random;
+		uniform_real_distribution<float> zero_to_one(0.0f, 1.0f);
+
+		int num_misses = 0;
+		for (int i = 0; i < 2000; ++i)
+		{
+			// Draw the random numbers in separate statements so that the order is the same for all compilers
+			Vec3 center_direction = Vec3::sRandom(random);
+			Vec3 center_offset = Vec3::sRandom(random);
+			Vec3 direction = Vec3::sRandom(random);
+			Vec3 aim_direction = Vec3::sRandom(random);
+			float aim_distance = cRadius * zero_to_one(random); // Half of the combined radius, so that we don't test grazing hits
+			float distance = 1.0f + 1.5f * zero_to_one(random); // Start separated but close enough to hit within one step
+
+			// Place the target at a random location at earth radius, float spacing is up to 0.5 m here
+			RVec3 center = 6378137.0 * RVec3(center_direction) + RVec3(center_offset);
+			bi.SetPosition(target_id, center, EActivation::DontActivate);
+
+			// Shoot the sphere at the target
+			Vec3 velocity = cSpeed * direction;
+			bi.SetPositionRotationAndVelocity(body.GetID(), center + aim_distance * aim_direction - distance * direction, Quat::sIdentity(), velocity, Vec3::sZero());
+			bi.ActivateBody(body.GetID());
+
+			// Make sure the bounds in the broad phase fit tightly
+			c.GetSystem()->OptimizeBroadPhase();
+
+			c.SimulateSingleStep();
+
+			// If the velocity didn't change we tunneled through the target
+			if (body.GetLinearVelocity().IsClose(velocity, 1.0e-2f))
+				++num_misses;
+		}
+		CHECK(num_misses == 0);
+	}
+#endif // JPH_DOUBLE_PRECISION
 }
