@@ -25,7 +25,7 @@ public:
 
 	int						mLeftWheel = 0;								///< Index (in mWheels) that represents the left wheel of this anti-rollbar
 	int						mRightWheel = 1;							///< Index (in mWheels) that represents the right wheel of this anti-rollbar
-	float					mStiffness = 1000.0f;						///< Stiffness (spring constant in N/m) of anti rollbar, can be 0 to disable the anti-rollbar
+	float					mStiffness = 55000.0f;						///< Stiffness (spring constant in N/m) of anti rollbar, can be 0 to disable the anti-rollbar. This is the force on one wheel divided by the difference in suspension length between the wheels. Scale this with the mass of the vehicle: A value that is too high for the mass and time step makes the vehicle unstable (the default is tuned for a 1500 kg car).
 };
 
 using VehicleAntiRollBars = Array<VehicleAntiRollBar>;

@@ -276,7 +276,7 @@ void VehicleConstraint::OnStep(const PhysicsStepListenerContext &inContext)
 	if (mPostCollideCallback != nullptr)
 		mPostCollideCallback(*this, inContext);
 
-	// Calculate anti-rollbar impulses
+	// Calculate anti-rollbar forces
 	for (const VehicleAntiRollBar &r : mAntiRollBars)
 	{
 		JPH_ASSERT(r.mStiffness >= 0.0f);
@@ -286,16 +286,16 @@ void VehicleConstraint::OnStep(const PhysicsStepListenerContext &inContext)
 
 		if (lw->mContactBody != nullptr && rw->mContactBody != nullptr)
 		{
-			// Calculate the impulse to apply based on the difference in suspension length
+			// Calculate the force to apply based on the difference in suspension length, the wheel with the shortest suspension gets pushed out
 			float difference = rw->mSuspensionLength - lw->mSuspensionLength;
-			float impulse = difference * r.mStiffness * inContext.mDeltaTime;
-			lw->mAntiRollBarImpulse = -impulse;
-			rw->mAntiRollBarImpulse = impulse;
+			float force = difference * r.mStiffness;
+			lw->mAntiRollBarForce = force;
+			rw->mAntiRollBarForce = -force;
 		}
 		else
 		{
-			// When one of the wheels is not on the ground we don't apply any impulses
-			lw->mAntiRollBarImpulse = rw->mAntiRollBarImpulse = 0.0f;
+			// When one of the wheels is not on the ground we don't apply any forces
+			lw->mAntiRollBarForce = rw->mAntiRollBarForce = 0.0f;
 		}
 	}
 
@@ -500,18 +500,19 @@ void VehicleConstraint::SetupVelocityConstraint(float inDeltaTime)
 				// Note that we clamp 1 / cos(alpha) to the range [0.1, 1] in order not to increase the stiffness / damping by too much.
 				Vec3 ws_direction = body_transform.Multiply3x3(settings->mSuspensionDirection);
 				float cos_angle = max(0.1f, ws_direction.Dot(neg_contact_normal));
-				float anti_roll_offset = 0.0f;
-				if (stiffness > 0.0f) // Without stiffness the suspension is rigid and an anti rollbar has no effect
-					anti_roll_offset = w->mAntiRollBarImpulse / (inDeltaTime * stiffness);
-				stiffness /= cos_angle;
-				damping /= cos_angle;
 
 				// Get the value of the constraint equation
 				float c = w->mSuspensionLength - settings->mSuspensionMaxLength - settings->mSuspensionPreloadLength;
 
-				// The anti rollbar adds a force F to the spring's -k * x, which is the same as moving the spring's rest position by F / k.
-				// Its impulse cannot be passed as the bias of the constraint since the bias is a velocity.
-				c += anti_roll_offset;
+				// The anti-rollbar adds a force F to the spring force: -k * x + F = -k * (x - F / k), so we can apply it by moving the rest position of the spring.
+				// Note that this uses the stiffness before correcting for the angle, so that F is scaled by 1 / cos(alpha) in the same way as the spring force.
+				// If the suspension has no stiffness, there is no rest position to move and the anti-rollbar has no effect.
+				if (stiffness > 0.0f)
+					c -= w->mAntiRollBarForce / stiffness;
+
+				// Correct stiffness and damping for the angle
+				stiffness /= cos_angle;
+				damping /= cos_angle;
 
 				w->mSuspensionPart.CalculateConstraintPropertiesWithStiffnessAndDamping(inDeltaTime, *mBody, r1_plus_u, *w->mContactBody, r2, neg_contact_normal, 0.0f, c, stiffness, damping);
 			}

@@ -131,7 +131,7 @@ protected:
 	Vec3					mContactLongitudinal;						///< Vector perpendicular to normal in the forward direction
 	Vec3					mContactLateral;							///< Vector perpendicular to normal and longitudinal direction in the right direction
 	Real					mAxlePlaneConstant;							///< Constant for the contact plane of the axle, defined as ContactNormal . (WorldSpaceSuspensionPoint + SuspensionLength * WorldSpaceSuspensionDirection)
-	float					mAntiRollBarImpulse = 0.0f;					///< Amount of impulse applied to the suspension from the anti-rollbars
+	float					mAntiRollBarForce = 0.0f;					///< Force (N) that the anti-rollbars add to the suspension spring, positive pushes the vehicle away from the ground
 
 	float					mSteerAngle = 0.0f;							///< Rotation around the suspension direction, positive is to the left
 	float					mAngularVelocity = 0.0f;					///< Rotation speed of wheel, positive when the wheels cause the vehicle to move forwards (rad/s)
