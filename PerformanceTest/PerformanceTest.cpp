@@ -79,13 +79,6 @@ int main(int argc, char** argv)
 	// Register allocation hook
 	RegisterDefaultAllocator();
 
-	// Helper function that creates the default scene
-#ifdef JPH_OBJECT_STREAM
-	auto create_ragdoll_scene = []{ return unique_ptr<PerformanceTestScene>(new RagdollScene(4, 10, 0.6f)); };
-#else
-	auto create_ragdoll_scene = []{ return unique_ptr<PerformanceTestScene>(new ConvexVsMeshScene); };
-#endif // JPH_OBJECT_STREAM
-
 	// Parse command line parameters
 	int specified_quality = -1;
 	int specified_threads = -1;
@@ -108,16 +101,16 @@ int main(int argc, char** argv)
 		if (strncmp(arg, "-s=", 3) == 0)
 		{
 			// Parse scene
-			if (strcmp(arg + 3, "Ragdoll") == 0)
-				scene = create_ragdoll_scene();
-#ifdef JPH_OBJECT_STREAM
-			else if (strcmp(arg + 3, "RagdollSinglePile") == 0)
-				scene = unique_ptr<PerformanceTestScene>(new RagdollScene(1, 160, 0.4f));
-#endif // JPH_OBJECT_STREAM
-			else if (strcmp(arg + 3, "ConvexVsMesh") == 0)
+			if (strcmp(arg + 3, "ConvexVsMesh") == 0)
 				scene = unique_ptr<PerformanceTestScene>(new ConvexVsMeshScene);
 			else if (strcmp(arg + 3, "ConvexHullPile") == 0)
 				scene = unique_ptr<PerformanceTestScene>(new ConvexHullPileScene);
+#ifdef JPH_OBJECT_STREAM
+			else if (strcmp(arg + 3, "Ragdoll") == 0)
+				scene = unique_ptr<PerformanceTestScene>(new RagdollScene(4, 10, 0.6f));
+			else if (strcmp(arg + 3, "RagdollSinglePile") == 0)
+				scene = unique_ptr<PerformanceTestScene>(new RagdollScene(1, 160, 0.4f));
+#endif // JPH_OBJECT_STREAM
 			else if (strcmp(arg + 3, "Pyramid") == 0)
 				scene = unique_ptr<PerformanceTestScene>(new PyramidScene);
 			else if (strcmp(arg + 3, "LargeMesh") == 0)
@@ -204,8 +197,6 @@ int main(int argc, char** argv)
 				  "-s=<scene>: Select scene ("
 #ifdef JPH_OBJECT_STREAM
 				  "Ragdoll, RagdollSinglePile, "
-#else
-				  "Ragdoll (alias for ConvexVsMesh), "
 #endif // JPH_OBJECT_STREAM
 				  "ConvexVsMesh, ConvexHullPile, Pyramid, LargeMesh, CharacterVirtual, MaxBodies, HighSpeed)\n"
 				  "-i=<num physics steps>: Number of physics steps to simulate (default 500)\n"
@@ -235,7 +226,13 @@ int main(int argc, char** argv)
 
 	// If no scene was specified use the default scene
 	if (scene == nullptr)
-		scene = create_ragdoll_scene();
+	{
+	#ifdef JPH_OBJECT_STREAM
+		scene = unique_ptr<PerformanceTestScene>(new RagdollScene(4, 10, 0.6f));
+	#else
+		scene = unique_ptr<PerformanceTestScene>(new ConvexVsMeshScene);
+	#endif // JPH_OBJECT_STREAM
+	}
 
 	// Output scene we're running
 	Trace("Running scene: %s", scene->GetName());
