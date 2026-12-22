@@ -39,6 +39,7 @@ For breaking API changes see [this document](https://github.com/jrouwe/JoltPhysi
 * `VehicleConstraint` used the shape origin instead of the center of mass to compute the suspension stiffness for springs using `FrequencyAndDamping` / `MassNormalizedStiffnessAndDamping`. Vehicles whose center of mass is offset along another axis than the up axis will behave differently.
 * `LinearCurve::GetValue` could return a value slightly outside of the range of the curve because of floating point round off. A tire friction curve with a minimum value of 0 could produce a slightly negative number resulting in a NaN friction (by default friction is combined with `Sqrt(friction1 * friction2)`).
 * `Ellipse::GetClosestPoint` never returned for a point very far away (e.g. a swing very far outside the limits in `SwingTwistConstraint` or `SixDOFConstraint`), which caused `PhysicsSystem::Update` to hang.
+* EPA could return an incorrect penetration depth, normal or contact point for deep overlaps between convex shapes, e.g. a sphere with its center inside a box. See #2307.
 
 ## v5.7.0
 

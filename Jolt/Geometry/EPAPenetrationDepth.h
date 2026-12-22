@@ -306,8 +306,9 @@ public:
 		hull.DrawLabel("Main algorithm");
 #endif
 
-		// Current closest distance to origin
+		// Best support distance and the upper bound for triangles to consider
 		float closest_dist_sq = FLT_MAX;
+		float max_triangle_dist_sq = FLT_MAX;
 
 		// Remember last good triangle
 		Triangle *last = nullptr;
@@ -338,14 +339,9 @@ public:
 				t->mCentroid.GetX(), t->mCentroid.GetY(), t->mCentroid.GetZ(),
 				t->mNormal.GetX(), t->mNormal.GetY(), t->mNormal.GetZ());
 #endif
-			// Check if next triangle is further away than closest point, we've found the closest point
-			if (t->mClosestLenSq >= closest_dist_sq)
+			// No remaining triangle can improve the result
+			if (t->mClosestLenSq >= max_triangle_dist_sq)
 				break;
-
-			// Replace last good with this triangle
-			if (last != nullptr)
-				hull.FreeTriangle(last);
-			last = t;
 
 			// Add support point in direction of normal of the plane
 			// Note that the article uses the closest point between the origin and plane, but this always has the exact same direction as the normal (if the origin is behind the plane)
@@ -376,8 +372,18 @@ public:
 			hull.DrawState();
 #endif
 
-			// If the error became small enough, we've converged
-			if (dist_sq - t->mClosestLenSq < t->mClosestLenSq * inTolerance)
+			// A face at the support distance can be the converged solution. If it hasn't converged
+			// and is already at or beyond the bound, keep the previous triangle.
+			bool converged = dist_sq - t->mClosestLenSq < t->mClosestLenSq * inTolerance;
+			if (t->mClosestLenSq >= closest_dist_sq && !converged)
+				break;
+
+			// Replace last good with this triangle
+			if (last != nullptr)
+				hull.FreeTriangle(last);
+			last = t;
+
+			if (converged)
 			{
 #ifdef JPH_EPA_PENETRATION_DEPTH_DEBUG
 				Trace("Converged");
@@ -385,8 +391,10 @@ public:
 				break;
 			}
 
-			// Keep track of the minimum distance
+			// Allow for rounding when a new triangle lies at the best support distance.
+			// Pruning it can leave us with an interior triangle and the wrong contact normal.
 			closest_dist_sq = min(closest_dist_sq, dist_sq);
+			max_triangle_dist_sq = closest_dist_sq * (1.0f + inTolerance);
 
 			// If the triangle thinks this point is not front facing, we've reached numerical precision and we're done
 			if (!t->IsFacing(w))
@@ -399,7 +407,7 @@ public:
 
 			// Add point to hull
 			EPAConvexHullBuilder::NewTriangles new_triangles;
-			if (!hull.AddPoint(t, new_index, closest_dist_sq, new_triangles))
+			if (!hull.AddPoint(t, new_index, max_triangle_dist_sq, new_triangles))
 			{
 #ifdef JPH_EPA_PENETRATION_DEPTH_DEBUG
 				Trace("Could not add point");

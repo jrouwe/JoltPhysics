@@ -180,6 +180,48 @@ TEST_SUITE("CollideShapeTests")
 		CHECK(position_b_collector.mWasHit);
 	}
 
+	static void sCheckBoxSpherePenetration(Vec3Arg inBoxPosition, Vec3Arg inExpectedAxis)
+	{
+		BoxShape box(Vec3::sOne(), 0.0f);
+		box.SetEmbedded();
+		SphereShape sphere(1.0f);
+		sphere.SetEmbedded();
+		const Mat44 box_transform = Mat44::sTranslation(inBoxPosition);
+
+		// Check both shape orders, expressing the result as the direction to move the sphere.
+		for (bool reverse : { false, true })
+		{
+			ClosestHitCollisionCollector<CollideShapeCollector> collector;
+			if (reverse)
+				CollisionDispatch::sCollideShapeVsShape(&sphere, &box, Vec3::sOne(), Vec3::sOne(), Mat44::sIdentity(), box_transform, SubShapeIDCreator(), SubShapeIDCreator(), CollideShapeSettings(), collector);
+			else
+				CollisionDispatch::sCollideShapeVsShape(&box, &sphere, Vec3::sOne(), Vec3::sOne(), box_transform, Mat44::sIdentity(), SubShapeIDCreator(), SubShapeIDCreator(), CollideShapeSettings(), collector);
+
+			CHECK(collector.HadHit());
+			if (collector.HadHit())
+			{
+				CollideShapeResult hit = reverse? collector.mHit.Reversed() : collector.mHit;
+				CHECK_APPROX_EQUAL(hit.mPenetrationDepth, 2.0f - inBoxPosition.Abs().ReduceMax(), 1.0e-3f);
+				CHECK_APPROX_EQUAL(hit.mPenetrationAxis.Normalized(), inExpectedAxis, 1.0e-3f);
+				CHECK_APPROX_EQUAL(hit.mContactPointOn2, -inExpectedAxis, 1.0e-3f);
+			}
+		}
+	}
+
+	// Adding a point collinear with an edge of the GJK simplex can split the horizon
+	// and make EPA terminate on an interior face, with a contact at the sphere center.
+	TEST_CASE("TestBoxSphereCollinearEPAEdge")
+	{
+		sCheckBoxSpherePenetration(Vec3(0.625f, 0.5f, 0.125f), -Vec3::sAxisX());
+	}
+
+	// The nearest face can round to the current upper bound on the penetration depth.
+	// Returning the last expanded triangle instead gives a plausible depth but the wrong normal.
+	TEST_CASE("TestBoxSphereEPAUpperBound")
+	{
+		sCheckBoxSpherePenetration(Vec3(-0.1875f, -0.0625f, -0.625f), Vec3::sAxisZ());
+	}
+
 	// Test CollideShape function for a (scaled) sphere vs box
 	TEST_CASE("TestCollideShapeSphereVsBox")
 	{

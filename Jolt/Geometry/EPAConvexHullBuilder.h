@@ -505,10 +505,10 @@ private:
 				Triangle *n = e.mNeighbourTriangle;
 				if (n != nullptr && !n->mRemoved)
 				{
-					// Check if vertex is on the front side of this triangle
-					if (n->IsFacing(inVertex))
+					// Remove visible triangles and any adjacent zero-area triangles. A collinear triangle
+					// has no front side and can split the horizon if left between two visible triangles.
+					if (n->IsFacing(inVertex) || n->mNormal == Vec3::sZero())
 					{
-						// Vertex on front, this triangle needs to be removed
 						n->mRemoved = true;
 
 						// Add element to the stack of elements to visit
