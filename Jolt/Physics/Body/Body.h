@@ -403,6 +403,7 @@ public:
 	/// Get the state of this body from the array of states of all active rigid bodies (only valid while the PhysicsSystem is solving constraints).
 	/// Returns nullptr if the body has no state because it is static, sleeping or a soft body.
 	BodyState *				GetBodyStateInternal(BodyState *inBodyStates) const				{ uint32 index = GetIndexInActiveBodiesInternal(); return index != cInactiveIndex && IsRigidBody()? inBodyStates + index : nullptr; }
+	const BodyState *		GetBodyStateInternal(const BodyState *inBodyStates) const		{ uint32 index = GetIndexInActiveBodiesInternal(); return index != cInactiveIndex && IsRigidBody()? inBodyStates + index : nullptr; }
 
 	/// Update eligibility for sleeping
 	ECanSleep				UpdateSleepStateInternal(float inDeltaTime, float inMaxMovement, float inTimeBeforeSleep);

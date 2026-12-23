@@ -1893,11 +1893,10 @@ void PhysicsSystem::JobFindCCDContacts(const PhysicsUpdateContext *ioContext, Ph
 							mResult = inResult;
 
 							// Result was assuming body 2 is not moving, but it is, so we need to correct for it
-							uint32 active_index = body2.GetIndexInActiveBodiesInternal();
-							if (active_index != Body::cInactiveIndex)
+							const BodyState *state2 = body2.GetBodyStateInternal(mBodyStates);
+							if (state2 != nullptr)
 							{
-								const BodyState &state2 = mBodyStates[active_index];
-								Vec3 movement2 = fraction * state2.mDeltaPosition;
+								Vec3 movement2 = fraction * state2->mDeltaPosition;
 								if (!movement2.IsNearZero())
 								{
 									mResult.mContactPointOn1 += movement2;
@@ -1973,12 +1972,9 @@ void PhysicsSystem::JobFindCCDContacts(const PhysicsUpdateContext *ioContext, Ph
 
 				// Get relative movement of these two bodies
 				Vec3 direction = mShapeCast.mDirection;
-				uint32 active_index = body2.GetIndexInActiveBodiesInternal();
-				if (active_index != Body::cInactiveIndex)
-				{
-					const BodyState &state2 = mStep->mBodyStates[active_index];
-					direction -= state2.mDeltaPosition;
-				}
+				const BodyState *state2 = body2.GetBodyStateInternal(mStep->mBodyStates);
+				if (state2 != nullptr)
+					direction -= state2->mDeltaPosition;
 
 				// Test if the remaining movement is less than our movement threshold
 				if (direction.LengthSq() < mCCDBody.mLinearCastThresholdSq)
