@@ -1611,7 +1611,10 @@ void ContactConstraintManager::sSolveVelocityConstraint(ContactConstraint &ioCon
 			float freq = inSettings.mContactFrequency;
 			float damp = inSettings.mContactDamping;
 			if constexpr (Type1 == EMotionType::Static || Type2 == EMotionType::Static)
-				freq *= 2.0f, damp *= 0.5f;
+			{
+				freq *= 2.0f;
+				damp *= 0.5f;
+			}
 			float omega = 2.0f * JPH_PI * freq;
 			float a1 = 2.0f * damp + omega * inDeltaTime;
 			float a2 = inDeltaTime * omega * a1;
