@@ -1072,14 +1072,17 @@ JPH_INLINE void QuadTree::WalkTree(const ObjectLayerFilter &inObjectLayerFilter,
 #endif // JPH_TRACK_BROADPHASE_STATS
 }
 
-void QuadTree::CastRay(const RayCast &inRay, RayCastBodyCollector &ioCollector, const ObjectLayerFilter &inObjectLayerFilter, const TrackingVector &inTracking) const
+void QuadTree::CastRay(const RRayCast &inRay, RayCastBodyCollector &ioCollector, const ObjectLayerFilter &inObjectLayerFilter, const TrackingVector &inTracking) const
 {
 	class Visitor
 	{
 	public:
 		/// Constructor
-		JPH_INLINE				Visitor(const RayCast &inRay, RayCastBodyCollector &ioCollector) :
+		JPH_INLINE				Visitor(const RRayCast &inRay, RayCastBodyCollector &ioCollector) :
 			mOrigin(inRay.mOrigin),
+#ifdef JPH_DOUBLE_PRECISION
+			mOriginOffset(inRay.mOrigin - DVec3(mOrigin)),
+#endif
 			mInvDirection(inRay.mDirection),
 			mCollector(ioCollector)
 		{
@@ -1103,7 +1106,16 @@ void QuadTree::CastRay(const RayCast &inRay, RayCastBodyCollector &ioCollector, 
 		JPH_INLINE int			VisitNodes(Vec4Arg inBoundsMinX, Vec4Arg inBoundsMinY, Vec4Arg inBoundsMinZ, Vec4Arg inBoundsMaxX, Vec4Arg inBoundsMaxY, Vec4Arg inBoundsMaxZ, UVec4 &ioChildNodeIDs, int inStackTop)
 		{
 			// Test the ray against 4 bounding boxes
+#ifdef JPH_DOUBLE_PRECISION
+			// First subtract the rounded origin from the bounds, then let RayAABox4 subtract the remainder.
+			// This keeps the ray in the same local space as the bounds even far from the world origin.
+			Vec4 x = mOrigin.SplatX(), y = mOrigin.SplatY(), z = mOrigin.SplatZ();
+			Vec4 fraction = RayAABox4(mOriginOffset, mInvDirection,
+				inBoundsMinX - x, inBoundsMinY - y, inBoundsMinZ - z,
+				inBoundsMaxX - x, inBoundsMaxY - y, inBoundsMaxZ - z);
+#else
 			Vec4 fraction = RayAABox4(mOrigin, mInvDirection, inBoundsMinX, inBoundsMinY, inBoundsMinZ, inBoundsMaxX, inBoundsMaxY, inBoundsMaxZ);
+#endif
 
 			// Sort so that highest values are first (we want to first process closer hits and we process stack top to bottom)
 			return SortReverseAndStore(fraction, mCollector.GetEarlyOutFraction(), ioChildNodeIDs, &mFractionStack[inStackTop]);
@@ -1125,6 +1137,9 @@ void QuadTree::CastRay(const RayCast &inRay, RayCastBodyCollector &ioCollector, 
 
 	private:
 		Vec3					mOrigin;
+#ifdef JPH_DOUBLE_PRECISION
+		Vec3					mOriginOffset;
+#endif
 		RayInvDirection			mInvDirection;
 		RayCastBodyCollector &	mCollector;
 		Array<float, STLLocalAllocator<float, cStackSize>> mFractionStack;
@@ -1188,19 +1203,27 @@ void QuadTree::CollideAABox(const AABox &inBox, CollideShapeBodyCollector &ioCol
 	WalkTree(inObjectLayerFilter, inTracking, visitor JPH_IF_TRACK_BROADPHASE_STATS(, mCollideAABoxStats));
 }
 
-void QuadTree::CollideSphere(Vec3Arg inCenter, float inRadius, CollideShapeBodyCollector &ioCollector, const ObjectLayerFilter &inObjectLayerFilter, const TrackingVector &inTracking) const
+void QuadTree::CollideSphere(RVec3Arg inCenter, float inRadius, CollideShapeBodyCollector &ioCollector, const ObjectLayerFilter &inObjectLayerFilter, const TrackingVector &inTracking) const
 {
 	class Visitor
 	{
 	public:
 		/// Constructor
-		JPH_INLINE					Visitor(Vec3Arg inCenter, float inRadius, CollideShapeBodyCollector &ioCollector) :
-			mCenterX(inCenter.SplatX()),
-			mCenterY(inCenter.SplatY()),
-			mCenterZ(inCenter.SplatZ()),
+		JPH_INLINE					Visitor(RVec3Arg inCenter, float inRadius, CollideShapeBodyCollector &ioCollector) :
 			mRadiusSq(Vec4::sReplicate(Square(inRadius))),
 			mCollector(ioCollector)
 		{
+			Vec3 center(inCenter);
+			mCenterX = center.SplatX();
+			mCenterY = center.SplatY();
+			mCenterZ = center.SplatZ();
+
+		#ifdef JPH_DOUBLE_PRECISION
+			Vec3 center_offset(inCenter - DVec3(center));
+			mCenterOffsetX = center_offset.SplatX();
+			mCenterOffsetY = center_offset.SplatY();
+			mCenterOffsetZ = center_offset.SplatZ();
+		#endif
 		}
 
 		/// Returns true if further processing of the tree should be aborted
@@ -1219,7 +1242,15 @@ void QuadTree::CollideSphere(Vec3Arg inCenter, float inRadius, CollideShapeBodyC
 		JPH_INLINE int				VisitNodes(Vec4Arg inBoundsMinX, Vec4Arg inBoundsMinY, Vec4Arg inBoundsMinZ, Vec4Arg inBoundsMaxX, Vec4Arg inBoundsMaxY, Vec4Arg inBoundsMaxZ, UVec4 &ioChildNodeIDs, int inStackTop) const
 		{
 			// Test 4 boxes vs sphere
+		#ifdef JPH_DOUBLE_PRECISION
+			// First subtract the rounded center from the bounds, then test against a sphere that is positioned at the remainder.
+			// This avoids losing precision far from the world origin.
+			UVec4 hitting = AABox4VsSphere(mCenterOffsetX, mCenterOffsetY, mCenterOffsetZ, mRadiusSq,
+				inBoundsMinX - mCenterX, inBoundsMinY - mCenterY, inBoundsMinZ - mCenterZ,
+				inBoundsMaxX - mCenterX, inBoundsMaxY - mCenterY, inBoundsMaxZ - mCenterZ);
+		#else
 			UVec4 hitting = AABox4VsSphere(mCenterX, mCenterY, mCenterZ, mRadiusSq, inBoundsMinX, inBoundsMinY, inBoundsMinZ, inBoundsMaxX, inBoundsMaxY, inBoundsMaxZ);
+		#endif
 			return CountAndSortTrues(hitting, ioChildNodeIDs);
 		}
 
@@ -1240,6 +1271,11 @@ private:
 		Vec4						mCenterX;
 		Vec4						mCenterY;
 		Vec4						mCenterZ;
+	#ifdef JPH_DOUBLE_PRECISION
+		Vec4						mCenterOffsetX;				///< Difference between the double precision center and mCenterX/Y/Z
+		Vec4						mCenterOffsetY;
+		Vec4						mCenterOffsetZ;
+	#endif
 		Vec4						mRadiusSq;
 		CollideShapeBodyCollector &	mCollector;
 	};
@@ -1248,14 +1284,14 @@ private:
 	WalkTree(inObjectLayerFilter, inTracking, visitor JPH_IF_TRACK_BROADPHASE_STATS(, mCollideSphereStats));
 }
 
-void QuadTree::CollidePoint(Vec3Arg inPoint, CollideShapeBodyCollector &ioCollector, const ObjectLayerFilter &inObjectLayerFilter, const TrackingVector &inTracking) const
+void QuadTree::CollidePoint(RVec3Arg inPoint, CollideShapeBodyCollector &ioCollector, const ObjectLayerFilter &inObjectLayerFilter, const TrackingVector &inTracking) const
 {
 	class Visitor
 	{
 	public:
 		/// Constructor
-		JPH_INLINE					Visitor(Vec3Arg inPoint, CollideShapeBodyCollector &ioCollector) :
-			mPoint(inPoint),
+		JPH_INLINE					Visitor(RVec3Arg inPoint, CollideShapeBodyCollector &ioCollector) :
+			mPoint(inPoint), // Rounding to float cannot move the point to the other side of the bounds since the bounds are floats too
 			mCollector(ioCollector)
 		{
 		}
@@ -1310,8 +1346,11 @@ void QuadTree::CollideOrientedBox(const OrientedBox &inBox, CollideShapeBodyColl
 		/// Constructor
 		JPH_INLINE					Visitor(const OrientedBox &inBox, CollideShapeBodyCollector &ioCollector) :
 			mBox(inBox),
+			mPosition(inBox.mOrientation.GetTranslation()),
 			mCollector(ioCollector)
 		{
+			// We make the bounds relative to the position of the box
+			mBox.mOrientation.SetTranslation(Vec3::sZero());
 		}
 
 		/// Returns true if further processing of the tree should be aborted
@@ -1329,8 +1368,12 @@ void QuadTree::CollideOrientedBox(const OrientedBox &inBox, CollideShapeBodyColl
 		/// Visit nodes, returns number of hits found and sorts ioChildNodeIDs so that they are at the beginning of the vector.
 		JPH_INLINE int				VisitNodes(Vec4Arg inBoundsMinX, Vec4Arg inBoundsMinY, Vec4Arg inBoundsMinZ, Vec4Arg inBoundsMaxX, Vec4Arg inBoundsMaxY, Vec4Arg inBoundsMaxZ, UVec4 &ioChildNodeIDs, int inStackTop) const
 		{
-			// Test if point overlaps with box
-			UVec4 hitting = AABox4VsBox(mBox, inBoundsMinX, inBoundsMinY, inBoundsMinZ, inBoundsMaxX, inBoundsMaxY, inBoundsMaxZ);
+			// Test if oriented box overlaps with boxes.
+			// Make the bounds relative to the position of the oriented box first because AABox4VsBox calculates the center of the bounds, which is rounded far from the origin and can cause us to miss a body.
+			Vec4 x = mPosition.SplatX(), y = mPosition.SplatY(), z = mPosition.SplatZ();
+			UVec4 hitting = AABox4VsBox(mBox,
+				inBoundsMinX - x, inBoundsMinY - y, inBoundsMinZ - z,
+				inBoundsMaxX - x, inBoundsMaxY - y, inBoundsMaxZ - z);
 			return CountAndSortTrues(hitting, ioChildNodeIDs);
 		}
 
@@ -1349,6 +1392,7 @@ void QuadTree::CollideOrientedBox(const OrientedBox &inBox, CollideShapeBodyColl
 
 	private:
 		OrientedBox					mBox;
+		Vec3						mPosition;
 		CollideShapeBodyCollector &	mCollector;
 	};
 
@@ -1363,8 +1407,7 @@ void QuadTree::CastAABox(const AABoxCast &inBox, CastShapeBodyCollector &ioColle
 	public:
 		/// Constructor
 		JPH_INLINE					Visitor(const AABoxCast &inBox, CastShapeBodyCollector &ioCollector) :
-			mOrigin(inBox.mBox.GetCenter()),
-			mExtent(inBox.mBox.GetExtent()),
+			mBox(inBox.mBox),
 			mInvDirection(inBox.mDirection),
 			mCollector(ioCollector)
 		{
@@ -1387,12 +1430,17 @@ void QuadTree::CastAABox(const AABoxCast &inBox, CastShapeBodyCollector &ioColle
 		/// Visit nodes, returns number of hits found and sorts ioChildNodeIDs so that they are at the beginning of the vector.
 		JPH_INLINE int				VisitNodes(Vec4Arg inBoundsMinX, Vec4Arg inBoundsMinY, Vec4Arg inBoundsMinZ, Vec4Arg inBoundsMaxX, Vec4Arg inBoundsMaxY, Vec4Arg inBoundsMaxZ, UVec4 &ioChildNodeIDs, int inStackTop)
 		{
-			// Enlarge them by the casted aabox extents
-			Vec4 bounds_min_x = inBoundsMinX, bounds_min_y = inBoundsMinY, bounds_min_z = inBoundsMinZ, bounds_max_x = inBoundsMaxX, bounds_max_y = inBoundsMaxY, bounds_max_z = inBoundsMaxZ;
-			AABox4EnlargeWithExtent(mExtent, bounds_min_x, bounds_min_y, bounds_min_z, bounds_max_x, bounds_max_y, bounds_max_z);
+			// Subtract the casted aabox from the bounds so that we can cast a ray from the origin.
+			// We avoid calculating the center and extent of the casted aabox because far from the origin these are rounded, which can cause us to miss a body or return a fraction that is too high.
+			Vec4 bounds_min_x = inBoundsMinX - mBox.mMax.SplatX();
+			Vec4 bounds_min_y = inBoundsMinY - mBox.mMax.SplatY();
+			Vec4 bounds_min_z = inBoundsMinZ - mBox.mMax.SplatZ();
+			Vec4 bounds_max_x = inBoundsMaxX - mBox.mMin.SplatX();
+			Vec4 bounds_max_y = inBoundsMaxY - mBox.mMin.SplatY();
+			Vec4 bounds_max_z = inBoundsMaxZ - mBox.mMin.SplatZ();
 
 			// Test 4 children
-			Vec4 fraction = RayAABox4(mOrigin, mInvDirection, bounds_min_x, bounds_min_y, bounds_min_z, bounds_max_x, bounds_max_y, bounds_max_z);
+			Vec4 fraction = RayAABox4(Vec3::sZero(), mInvDirection, bounds_min_x, bounds_min_y, bounds_min_z, bounds_max_x, bounds_max_y, bounds_max_z);
 
 			// Sort so that highest values are first (we want to first process closer hits and we process stack top to bottom)
 			return SortReverseAndStore(fraction, mCollector.GetPositiveEarlyOutFraction(), ioChildNodeIDs, &mFractionStack[inStackTop]);
@@ -1413,8 +1461,7 @@ void QuadTree::CastAABox(const AABoxCast &inBox, CastShapeBodyCollector &ioColle
 		}
 
 	private:
-		Vec3						mOrigin;
-		Vec3						mExtent;
+		AABox						mBox;
 		RayInvDirection				mInvDirection;
 		CastShapeBodyCollector &	mCollector;
 		Array<float, STLLocalAllocator<float, cStackSize>> mFractionStack;

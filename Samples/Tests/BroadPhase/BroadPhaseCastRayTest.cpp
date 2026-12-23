@@ -47,7 +47,7 @@ void BroadPhaseCastRayTest::PrePhysicsUpdate(const PreUpdateParams &inParams)
 
 	// Raycast before update
 	AllHitCollisionCollector<RayCastBodyCollector> collector;
-	mBroadPhase->CastRay(ray, collector);
+	mBroadPhase->CastRay(RRayCast(ray), collector);
 	int num_hits = (int)collector.mHits.size();
 	BroadPhaseCastResult *results = collector.mHits.data();
 

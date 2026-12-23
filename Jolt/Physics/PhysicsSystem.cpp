@@ -1977,7 +1977,6 @@ void PhysicsSystem::JobFindCCDContacts(const PhysicsUpdateContext *ioContext, Ph
 										CCDBroadPhaseCollector(const CCDBody &inCCDBody, const Body &inBody1, const RShapeCast &inShapeCast, ShapeCastSettings &inShapeCastSettings, SimShapeFilterWrapper &inShapeFilter, CCDNarrowPhaseCollector &ioCollector, const BodyManager &inBodyManager, PhysicsUpdateContext::Step *inStep, float inDeltaTime) :
 				mCCDBody(inCCDBody),
 				mBody1(inBody1),
-				mBody1Extent(inShapeCast.mShapeWorldBounds.GetExtent()),
 				mShapeCast(inShapeCast),
 				mShapeCastSettings(inShapeCastSettings),
 				mShapeFilter(inShapeFilter),
@@ -2017,11 +2016,12 @@ void PhysicsSystem::JobFindCCDContacts(const PhysicsUpdateContext *ioContext, Ph
 				if (direction.LengthSq() < mCCDBody.mLinearCastThresholdSq)
 					return;
 
-				// Get the bounds of 2, widen it by the extent of 1 and test a ray to see if it hits earlier than the current early out fraction
+				// Subtract the bounds of 1 from the bounds of 2 and test a ray from the origin to see if it hits earlier than the current early out fraction.
+				// We avoid calculating the center and extent of the bounds of 1 because far from the origin these are rounded, which can cause us to miss a body.
 				AABox bounds = body2.GetWorldSpaceBounds();
-				bounds.mMin -= mBody1Extent;
-				bounds.mMax += mBody1Extent;
-				float hit_fraction = RayAABox(mShapeCast.mShapeWorldBounds.GetCenter(), RayInvDirection(direction), bounds.mMin, bounds.mMax);
+				bounds.mMin -= mShapeCast.mShapeWorldBounds.mMax;
+				bounds.mMax -= mShapeCast.mShapeWorldBounds.mMin;
+				float hit_fraction = RayAABox(Vec3::sZero(), RayInvDirection(direction), bounds.mMin, bounds.mMax);
 				if (hit_fraction > GetPositiveEarlyOutFraction()) // If early out fraction <= 0, we have the possibility of finding a deeper hit so we need to clamp the early out fraction
 					return;
 
@@ -2047,7 +2047,6 @@ void PhysicsSystem::JobFindCCDContacts(const PhysicsUpdateContext *ioContext, Ph
 
 			const CCDBody &				mCCDBody;
 			const Body &				mBody1;
-			Vec3						mBody1Extent;
 			RShapeCast					mShapeCast;
 			ShapeCastSettings &			mShapeCastSettings;
 			SimShapeFilterWrapper &		mShapeFilter;

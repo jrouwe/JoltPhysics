@@ -1745,7 +1745,7 @@ bool SamplesApp::CastProbe(float inProbeLength, float &outFraction, RVec3 &outPo
 	case EProbeMode::BroadPhaseRay:
 		{
 			// Create ray
-			RayCast ray { Vec3(start), direction };
+			RRayCast ray { start, direction };
 
 			// Cast ray
 			AllHitCollisionCollector<RayCastBodyCollector> collector;
@@ -1831,7 +1831,7 @@ bool SamplesApp::CastProbe(float inProbeLength, float &outFraction, RVec3 &outPo
 			// Create sphere
 			const float fraction = 0.2f;
 			const float radius = mShapeScale.Length() * 2.0f;
-			Vec3 point(start + fraction * direction);
+			RVec3 point = start + fraction * direction;
 
 			// Collide sphere
 			AllHitCollisionCollector<CollideShapeBodyCollector> collector;
@@ -1856,7 +1856,7 @@ bool SamplesApp::CastProbe(float inProbeLength, float &outFraction, RVec3 &outPo
 			}
 
 			// Draw test location
-			mDebugRenderer->DrawWireSphere(RVec3(point), radius, had_hit? Color::sGreen : Color::sRed);
+			mDebugRenderer->DrawWireSphere(point, radius, had_hit? Color::sGreen : Color::sRed);
 		}
 		break;
 
@@ -1864,7 +1864,7 @@ bool SamplesApp::CastProbe(float inProbeLength, float &outFraction, RVec3 &outPo
 		{
 			// Create point
 			const float fraction = 0.1f;
-			Vec3 point(start + fraction * direction);
+			RVec3 point = start + fraction * direction;
 
 			// Collide point
 			AllHitCollisionCollector<CollideShapeBodyCollector> collector;
@@ -1889,7 +1889,7 @@ bool SamplesApp::CastProbe(float inProbeLength, float &outFraction, RVec3 &outPo
 			}
 
 			// Draw test location
-			mDebugRenderer->DrawMarker(RVec3(point), had_hit? Color::sGreen : Color::sRed, 0.1f);
+			mDebugRenderer->DrawMarker(point, had_hit? Color::sGreen : Color::sRed, 0.1f);
 		}
 		break;
 
