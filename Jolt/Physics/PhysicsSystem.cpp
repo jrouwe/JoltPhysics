@@ -1424,13 +1424,13 @@ void PhysicsSystem::JobSolve(const PhysicsUpdateContext *ioContext, PhysicsUpdat
 							// Only for the first sub step we need to apply a ratio
 							float sub_step_warm_start_impulse_ratio = sub_step == 0? warm_start_impulse_ratio : 1.0f;
 	
-							ConstraintManager::sWarmStartVelocityConstraints(active_constraints, constraints_begin, constraints_end, sub_step_warm_start_impulse_ratio);
+							ConstraintManager::sWarmStartVelocityConstraints(active_constraints, constraints_begin, constraints_end, ioStep->mBodyStates, sub_step_warm_start_impulse_ratio);
 	 						mContactManager.WarmStartVelocityConstraints(contacts_begin, contacts_end, ioStep->mBodyStates, sub_step_warm_start_impulse_ratio);
 							break;
 						}
 
 					case LargeIslandSplitter::ESubStepStage::SolveConstraints:
-						ConstraintManager::sSolveVelocityConstraints(active_constraints, constraints_begin, constraints_end, sub_step_delta_time);
+						ConstraintManager::sSolveVelocityConstraints(active_constraints, constraints_begin, constraints_end, ioStep->mBodyStates, sub_step_delta_time);
 						mContactManager.SolveVelocityConstraints(contacts_begin, contacts_end, ioStep->mBodyStates, mGravity, sub_step_delta_time, true);
 						break;
 
@@ -1444,7 +1444,7 @@ void PhysicsSystem::JobSolve(const PhysicsUpdateContext *ioContext, PhysicsUpdat
 						break;
 
 					case LargeIslandSplitter::ESubStepStage::Relaxation:
-						ConstraintManager::sSolveVelocityConstraints(active_constraints, constraints_begin, constraints_end, sub_step_delta_time);
+						ConstraintManager::sSolveVelocityConstraints(active_constraints, constraints_begin, constraints_end, ioStep->mBodyStates, sub_step_delta_time);
 						mContactManager.SolveVelocityConstraints(contacts_begin, contacts_end, ioStep->mBodyStates, mGravity, sub_step_delta_time, false);
 
 						// Save back the lambdas in the contact cache for the warm start of the next physics update
@@ -1568,15 +1568,15 @@ void PhysicsSystem::JobSolve(const PhysicsUpdateContext *ioContext, PhysicsUpdat
 				{
 					ApplyGravity(ioStep->mBodyStates, body_start, body_end, sub_step_delta_time);
 			
-					ConstraintManager::sWarmStartVelocityConstraints(active_constraints, constraints_begin, constraints_end, sub_step_warm_start_impulse_ratio);
+					ConstraintManager::sWarmStartVelocityConstraints(active_constraints, constraints_begin, constraints_end, ioStep->mBodyStates, sub_step_warm_start_impulse_ratio);
 					mContactManager.WarmStartVelocityConstraints(contacts_begin, contacts_end, ioStep->mBodyStates, sub_step_warm_start_impulse_ratio);
 
-					ConstraintManager::sSolveVelocityConstraints(active_constraints, constraints_begin, constraints_end, sub_step_delta_time);
+					ConstraintManager::sSolveVelocityConstraints(active_constraints, constraints_begin, constraints_end, ioStep->mBodyStates, sub_step_delta_time);
 					mContactManager.SolveVelocityConstraints(contacts_begin, contacts_end, ioStep->mBodyStates, mGravity, sub_step_delta_time, true);
 
 					IntegrateVelocity(ioStep->mBodyStates, body_start, body_end, sub_step_delta_time);
 
-					ConstraintManager::sSolveVelocityConstraints(active_constraints, constraints_begin, constraints_end, sub_step_delta_time);
+					ConstraintManager::sSolveVelocityConstraints(active_constraints, constraints_begin, constraints_end, ioStep->mBodyStates, sub_step_delta_time);
 					mContactManager.SolveVelocityConstraints(contacts_begin, contacts_end, ioStep->mBodyStates, mGravity, sub_step_delta_time, false);
 
 					// Only for the first sub step we need to apply a ratio

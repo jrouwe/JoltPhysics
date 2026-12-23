@@ -13,6 +13,7 @@
 
 JPH_NAMESPACE_BEGIN
 
+class BodyState;
 class PhysicsSystem;
 class VehicleController;
 class VehicleConstraint;
@@ -70,7 +71,7 @@ protected:
 	virtual void				PostCollide(float inDeltaTime, PhysicsSystem &inPhysicsSystem) = 0;
 
 	// Solve longitudinal and lateral constraint parts for all of the wheels
-	virtual bool				SolveLongitudinalAndLateralConstraints(float inDeltaTime) = 0;
+	virtual bool				SolveLongitudinalAndLateralConstraints(BodyState *ioBodyStates, float inDeltaTime) = 0;
 
 	// Saving state for replay
 	virtual void				SaveState(StateRecorder &inStream) const = 0;

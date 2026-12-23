@@ -47,7 +47,7 @@ public:
 
 private:
 	/// Internal helper function to update velocities of bodies after Lagrange multiplier is calculated
-	JPH_INLINE bool				ApplyVelocityStep(Body &ioBody1, Body &ioBody2, const Vec2 &inLambda) const
+	JPH_INLINE bool				ApplyVelocityStep(const Body &inBody1, BodyState *ioState1, const Body &inBody2, BodyState *ioState2, const Vec2 &inLambda) const
 	{
 		// Apply impulse if delta is not zero
 		if (!inLambda.IsZero())
@@ -60,10 +60,10 @@ private:
 			// Euler velocity integration:
 			// v' = v + M^-1 P
 			Vec3 impulse = mB2xA1 * inLambda[0] + mC2xA1 * inLambda[1];
-			if (ioBody1.IsDynamic())
-				ioBody1.GetMotionProperties()->SubAngularVelocityStep(mInvI1.Multiply3x3(impulse));
-			if (ioBody2.IsDynamic())
-				ioBody2.GetMotionProperties()->AddAngularVelocityStep(mInvI2.Multiply3x3(impulse));
+			if (inBody1.IsDynamic())
+				ioState1->mAngularVelocity -= mInvI1.Multiply3x3(impulse);
+			if (inBody2.IsDynamic())
+				ioState2->mAngularVelocity += mInvI2.Multiply3x3(impulse);
 			return true;
 		}
 
@@ -122,19 +122,19 @@ public:
 	}
 
 	/// Must be called from the WarmStartVelocityConstraint call to apply the previous frame's impulses
-	inline void					WarmStart(Body &ioBody1, Body &ioBody2, float inWarmStartImpulseRatio)
+	inline void					WarmStart(const Body &inBody1, BodyState *ioState1, const Body &inBody2, BodyState *ioState2, float inWarmStartImpulseRatio)
 	{
 		mTotalLambda *= inWarmStartImpulseRatio;
-		ApplyVelocityStep(ioBody1, ioBody2, mTotalLambda);
+		ApplyVelocityStep(inBody1, ioState1, inBody2, ioState2, mTotalLambda);
 	}
 
 	/// Iteratively update the velocity constraint. Makes sure d/dt C(...) = 0, where C is the constraint equation.
-	inline bool					SolveVelocityConstraint(Body &ioBody1, Body &ioBody2)
+	inline bool					SolveVelocityConstraint(const Body &inBody1, BodyState *ioState1, const Body &inBody2, BodyState *ioState2)
 	{
 		// Calculate lagrange multiplier:
 		//
 		// lambda = -K^-1 (J v + b)
-		Vec3 delta_ang = ioBody1.GetAngularVelocity() - ioBody2.GetAngularVelocity();
+		Vec3 delta_ang = BodyState::sGetAngularVelocity(ioState1) - BodyState::sGetAngularVelocity(ioState2);
 		Vec2 jv;
 		jv[0] = mB2xA1.Dot(delta_ang);
 		jv[1] = mC2xA1.Dot(delta_ang);
@@ -143,7 +143,7 @@ public:
 		// Store accumulated lambda
 		mTotalLambda += lambda;
 
-		return ApplyVelocityStep(ioBody1, ioBody2, lambda);
+		return ApplyVelocityStep(inBody1, ioState1, inBody2, ioState2, lambda);
 	}
 
 	/// Return lagrange multiplier

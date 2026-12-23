@@ -282,17 +282,23 @@ void SliderConstraint::ResetWarmStart()
 	mPositionLimitsConstraintPart.Deactivate();
 }
 
-void SliderConstraint::WarmStartVelocityConstraint(float inWarmStartImpulseRatio)
+void SliderConstraint::WarmStartVelocityConstraint(BodyState *ioBodyStates, float inWarmStartImpulseRatio)
 {
+	BodyState *state1 = mBody1->GetBodyStateInternal(ioBodyStates);
+	BodyState *state2 = mBody2->GetBodyStateInternal(ioBodyStates);
+
 	// Warm starting: Apply previous frame impulse
-	mMotorConstraintPart.WarmStart(*mBody1, *mBody2, mWorldSpaceSliderAxis, inWarmStartImpulseRatio);
-	mPositionConstraintPart.WarmStart(*mBody1, *mBody2, mN1, mN2, inWarmStartImpulseRatio);
-	mRotationConstraintPart.WarmStart(*mBody1, *mBody2, inWarmStartImpulseRatio);
-	mPositionLimitsConstraintPart.WarmStart(*mBody1, *mBody2, mWorldSpaceSliderAxis, inWarmStartImpulseRatio);
+	mMotorConstraintPart.WarmStart(*mBody1, state1, *mBody2, state2, mWorldSpaceSliderAxis, inWarmStartImpulseRatio);
+	mPositionConstraintPart.WarmStart(*mBody1, state1, *mBody2, state2, mN1, mN2, inWarmStartImpulseRatio);
+	mRotationConstraintPart.WarmStart(*mBody1, state1, *mBody2, state2, inWarmStartImpulseRatio);
+	mPositionLimitsConstraintPart.WarmStart(*mBody1, state1, *mBody2, state2, mWorldSpaceSliderAxis, inWarmStartImpulseRatio);
 }
 
-bool SliderConstraint::SolveVelocityConstraint(float inDeltaTime)
+bool SliderConstraint::SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime)
 {
+	BodyState *state1 = mBody1->GetBodyStateInternal(ioBodyStates);
+	BodyState *state2 = mBody2->GetBodyStateInternal(ioBodyStates);
+
 	// Solve motor
 	bool motor = false;
 	if (mMotorConstraintPart.IsActive())
@@ -302,23 +308,23 @@ bool SliderConstraint::SolveVelocityConstraint(float inDeltaTime)
 		case EMotorState::Off:
 			{
 				float max_lambda = mMaxFrictionForce * inDeltaTime;
-				motor = mMotorConstraintPart.SolveVelocityConstraint(*mBody1, *mBody2, mWorldSpaceSliderAxis, -max_lambda, max_lambda);
+				motor = mMotorConstraintPart.SolveVelocityConstraint(*mBody1, state1, *mBody2, state2, mWorldSpaceSliderAxis, -max_lambda, max_lambda);
 				break;
 			}
 
 		case EMotorState::Velocity:
 		case EMotorState::Position:
 		case EMotorState::PositionAndVelocity:
-			motor = mMotorConstraintPart.SolveVelocityConstraint(*mBody1, *mBody2, mWorldSpaceSliderAxis, inDeltaTime * mMotorSettings.mMinForceLimit, inDeltaTime * mMotorSettings.mMaxForceLimit);
+			motor = mMotorConstraintPart.SolveVelocityConstraint(*mBody1, state1, *mBody2, state2, mWorldSpaceSliderAxis, inDeltaTime * mMotorSettings.mMinForceLimit, inDeltaTime * mMotorSettings.mMaxForceLimit);
 			break;
 		}
 	}
 
 	// Solve position constraint along 2 axis
-	bool pos = mPositionConstraintPart.SolveVelocityConstraint(*mBody1, *mBody2, mN1, mN2);
+	bool pos = mPositionConstraintPart.SolveVelocityConstraint(*mBody1, state1, *mBody2, state2, mN1, mN2);
 
 	// Solve rotation constraint
-	bool rot = mRotationConstraintPart.SolveVelocityConstraint(*mBody1, *mBody2);
+	bool rot = mRotationConstraintPart.SolveVelocityConstraint(*mBody1, state1, *mBody2, state2);
 
 	// Solve limits along slider axis
 	bool limit = false;
@@ -340,7 +346,7 @@ bool SliderConstraint::SolveVelocityConstraint(float inDeltaTime)
 			min_lambda = -FLT_MAX;
 			max_lambda = 0.0f;
 		}
-		limit = mPositionLimitsConstraintPart.SolveVelocityConstraint(*mBody1, *mBody2, mWorldSpaceSliderAxis, min_lambda, max_lambda);
+		limit = mPositionLimitsConstraintPart.SolveVelocityConstraint(*mBody1, state1, *mBody2, state2, mWorldSpaceSliderAxis, min_lambda, max_lambda);
 	}
 
 	return motor || pos || rot || limit;

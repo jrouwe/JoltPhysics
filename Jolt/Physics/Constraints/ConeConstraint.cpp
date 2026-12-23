@@ -135,20 +135,26 @@ void ConeConstraint::ResetWarmStart()
 	mAngleConstraintPart.Deactivate();
 }
 
-void ConeConstraint::WarmStartVelocityConstraint(float inWarmStartImpulseRatio)
+void ConeConstraint::WarmStartVelocityConstraint(BodyState *ioBodyStates, float inWarmStartImpulseRatio)
 {
+	BodyState *state1 = mBody1->GetBodyStateInternal(ioBodyStates);
+	BodyState *state2 = mBody2->GetBodyStateInternal(ioBodyStates);
+
 	// Warm starting: Apply previous frame impulse
-	mPointConstraintPart.WarmStart(*mBody1, *mBody2, inWarmStartImpulseRatio);
-	mAngleConstraintPart.WarmStart(*mBody1, *mBody2, inWarmStartImpulseRatio);
+	mPointConstraintPart.WarmStart(*mBody1, state1, *mBody2, state2, inWarmStartImpulseRatio);
+	mAngleConstraintPart.WarmStart(*mBody1, state1, *mBody2, state2, inWarmStartImpulseRatio);
 }
 
-bool ConeConstraint::SolveVelocityConstraint(float inDeltaTime)
+bool ConeConstraint::SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime)
 {
-	bool pos = mPointConstraintPart.SolveVelocityConstraint(*mBody1, *mBody2);
+	BodyState *state1 = mBody1->GetBodyStateInternal(ioBodyStates);
+	BodyState *state2 = mBody2->GetBodyStateInternal(ioBodyStates);
+
+	bool pos = mPointConstraintPart.SolveVelocityConstraint(*mBody1, state1, *mBody2, state2);
 
 	bool rot = false;
 	if (mAngleConstraintPart.IsActive())
-		rot = mAngleConstraintPart.SolveVelocityConstraint(*mBody1, *mBody2, mWorldSpaceRotationAxis, 0, FLT_MAX);
+		rot = mAngleConstraintPart.SolveVelocityConstraint(*mBody1, state1, *mBody2, state2, mWorldSpaceRotationAxis, 0, FLT_MAX);
 
 	return pos || rot;
 }

@@ -25,6 +25,13 @@ public:
 		}
 	}
 
+	/// Velocity of a point (relative to the center of mass)
+	Vec3			GetPointVelocityCOM(Vec3Arg inPointRelativeToCOM) const		{ return mLinearVelocity + mAngularVelocity.Cross(inPointRelativeToCOM); }
+
+	/// Get the velocity of a body given its state. Bodies without a state (inState == nullptr, see Body::GetBodyStateInternal) don't move.
+	static Vec3		sGetLinearVelocity(const BodyState *inState)				{ return inState != nullptr? inState->mLinearVelocity : Vec3::sZero(); }
+	static Vec3		sGetAngularVelocity(const BodyState *inState)				{ return inState != nullptr? inState->mAngularVelocity : Vec3::sZero(); }
+
 	Vec3			mLinearVelocity;
 	Vec3			mAngularVelocity;
 	Vec3			mDeltaPosition;

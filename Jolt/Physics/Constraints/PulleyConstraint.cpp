@@ -161,15 +161,21 @@ void PulleyConstraint::ResetWarmStart()
 	mIndependentAxisConstraintPart.Deactivate();
 }
 
-void PulleyConstraint::WarmStartVelocityConstraint(float inWarmStartImpulseRatio)
+void PulleyConstraint::WarmStartVelocityConstraint(BodyState *ioBodyStates, float inWarmStartImpulseRatio)
 {
-	mIndependentAxisConstraintPart.WarmStart(*mBody1, *mBody2, mWorldSpaceNormal1, mWorldSpaceNormal2, mRatio, inWarmStartImpulseRatio);
+	BodyState *state1 = mBody1->GetBodyStateInternal(ioBodyStates);
+	BodyState *state2 = mBody2->GetBodyStateInternal(ioBodyStates);
+
+	mIndependentAxisConstraintPart.WarmStart(*mBody1, state1, *mBody2, state2, mWorldSpaceNormal1, mWorldSpaceNormal2, mRatio, inWarmStartImpulseRatio);
 }
 
-bool PulleyConstraint::SolveVelocityConstraint(float inDeltaTime)
+bool PulleyConstraint::SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime)
 {
+	BodyState *state1 = mBody1->GetBodyStateInternal(ioBodyStates);
+	BodyState *state2 = mBody2->GetBodyStateInternal(ioBodyStates);
+
 	if (mIndependentAxisConstraintPart.IsActive())
-		return mIndependentAxisConstraintPart.SolveVelocityConstraint(*mBody1, *mBody2, mWorldSpaceNormal1, mWorldSpaceNormal2, mRatio, mMinLambda, mMaxLambda);
+		return mIndependentAxisConstraintPart.SolveVelocityConstraint(*mBody1, state1, *mBody2, state2, mWorldSpaceNormal1, mWorldSpaceNormal2, mRatio, mMinLambda, mMaxLambda);
 	else
 		return false;
 }

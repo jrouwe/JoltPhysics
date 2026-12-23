@@ -112,10 +112,10 @@ public:
 	float					GetLateralLambda() const					{ return mLateralPart.GetTotalLambda(); }
 
 	/// Internal function that should only be called by the controller. Used to apply impulses in the forward direction of the vehicle.
-	bool					SolveLongitudinalConstraintPart(const VehicleConstraint &inConstraint, float inMinImpulse, float inMaxImpulse);
+	bool					SolveLongitudinalConstraintPart(const VehicleConstraint &inConstraint, BodyState *ioBodyStates, float inMinImpulse, float inMaxImpulse);
 
 	/// Internal function that should only be called by the controller. Used to apply impulses in the sideways direction of the vehicle.
-	bool					SolveLateralConstraintPart(const VehicleConstraint &inConstraint, float inMinImpulse, float inMaxImpulse);
+	bool					SolveLateralConstraintPart(const VehicleConstraint &inConstraint, BodyState *ioBodyStates, float inMinImpulse, float inMaxImpulse);
 
 protected:
 	friend class VehicleConstraint;

@@ -83,7 +83,7 @@ class RotationQuatConstraintPart
 {
 private:
 	/// Internal helper function to update velocities of bodies after Lagrange multiplier is calculated
-	JPH_INLINE bool				ApplyVelocityStep(Body &ioBody1, Body &ioBody2, Vec3Arg inLambda) const
+	JPH_INLINE bool				ApplyVelocityStep(const Body &inBody1, BodyState *ioState1, const Body &inBody2, BodyState *ioState2, Vec3Arg inLambda) const
 	{
 		// Apply impulse if delta is not zero
 		if (inLambda != Vec3::sZero())
@@ -95,10 +95,10 @@ private:
 			//
 			// Euler velocity integration:
 			// v' = v + M^-1 P
-			if (ioBody1.IsDynamic())
-				ioBody1.GetMotionProperties()->SubAngularVelocityStep(mInvI1_JPT.Multiply3x3(inLambda));
-			if (ioBody2.IsDynamic())
-				ioBody2.GetMotionProperties()->AddAngularVelocityStep(mInvI2_JPT.Multiply3x3(inLambda));
+			if (inBody1.IsDynamic())
+				ioState1->mAngularVelocity -= mInvI1_JPT.Multiply3x3(inLambda);
+			if (inBody2.IsDynamic())
+				ioState2->mAngularVelocity += mInvI2_JPT.Multiply3x3(inLambda);
 			return true;
 		}
 
@@ -157,21 +157,21 @@ public:
 	}
 
 	/// Must be called from the WarmStartVelocityConstraint call to apply the previous frame's impulses
-	inline void					WarmStart(Body &ioBody1, Body &ioBody2, float inWarmStartImpulseRatio)
+	inline void					WarmStart(const Body &inBody1, BodyState *ioState1, const Body &inBody2, BodyState *ioState2, float inWarmStartImpulseRatio)
 	{
 		mTotalLambda *= inWarmStartImpulseRatio;
-		ApplyVelocityStep(ioBody1, ioBody2, mTotalLambda);
+		ApplyVelocityStep(inBody1, ioState1, inBody2, ioState2, mTotalLambda);
 	}
 
 	/// Iteratively update the velocity constraint. Makes sure d/dt C(...) = 0, where C is the constraint equation.
-	inline bool					SolveVelocityConstraint(Body &ioBody1, Body &ioBody2)
+	inline bool					SolveVelocityConstraint(const Body &inBody1, BodyState *ioState1, const Body &inBody2, BodyState *ioState2)
 	{
 		// Calculate lagrange multiplier:
 		//
 		// lambda = -K^-1 (J v + b)
-		Vec3 lambda = mEffectiveMass_JP.Multiply3x3(ioBody1.GetAngularVelocity() - ioBody2.GetAngularVelocity());
+		Vec3 lambda = mEffectiveMass_JP.Multiply3x3(BodyState::sGetAngularVelocity(ioState1) - BodyState::sGetAngularVelocity(ioState2));
 		mTotalLambda += lambda;
-		return ApplyVelocityStep(ioBody1, ioBody2, lambda);
+		return ApplyVelocityStep(inBody1, ioState1, inBody2, ioState2, lambda);
 	}
 
 	/// Return lagrange multiplier

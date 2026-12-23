@@ -243,12 +243,15 @@ void PathConstraint::ResetWarmStart()
 	mRotationConstraintPart.Deactivate();
 }
 
-void PathConstraint::WarmStartVelocityConstraint(float inWarmStartImpulseRatio)
+void PathConstraint::WarmStartVelocityConstraint(BodyState *ioBodyStates, float inWarmStartImpulseRatio)
 {
+	BodyState *state1 = mBody1->GetBodyStateInternal(ioBodyStates);
+	BodyState *state2 = mBody2->GetBodyStateInternal(ioBodyStates);
+
 	// Warm starting: Apply previous frame impulse
-	mPositionMotorConstraintPart.WarmStart(*mBody1, *mBody2, mPathTangent, inWarmStartImpulseRatio);
-	mPositionConstraintPart.WarmStart(*mBody1, *mBody2, mPathNormal, mPathBinormal, inWarmStartImpulseRatio);
-	mPositionLimitsConstraintPart.WarmStart(*mBody1, *mBody2, mPathTangent, inWarmStartImpulseRatio);
+	mPositionMotorConstraintPart.WarmStart(*mBody1, state1, *mBody2, state2, mPathTangent, inWarmStartImpulseRatio);
+	mPositionConstraintPart.WarmStart(*mBody1, state1, *mBody2, state2, mPathNormal, mPathBinormal, inWarmStartImpulseRatio);
+	mPositionLimitsConstraintPart.WarmStart(*mBody1, state1, *mBody2, state2, mPathTangent, inWarmStartImpulseRatio);
 
 	switch (mRotationConstraintType)
 	{
@@ -259,18 +262,21 @@ void PathConstraint::WarmStartVelocityConstraint(float inWarmStartImpulseRatio)
 	case EPathRotationConstraintType::ConstrainAroundTangent:
 	case EPathRotationConstraintType::ConstrainAroundNormal:
 	case EPathRotationConstraintType::ConstrainAroundBinormal:
-		mHingeConstraintPart.WarmStart(*mBody1, *mBody2, inWarmStartImpulseRatio);
+		mHingeConstraintPart.WarmStart(*mBody1, state1, *mBody2, state2, inWarmStartImpulseRatio);
 		break;
 
 	case EPathRotationConstraintType::ConstrainToPath:
 	case EPathRotationConstraintType::FullyConstrained:
-		mRotationConstraintPart.WarmStart(*mBody1, *mBody2, inWarmStartImpulseRatio);
+		mRotationConstraintPart.WarmStart(*mBody1, state1, *mBody2, state2, inWarmStartImpulseRatio);
 		break;
 	}
 }
 
-bool PathConstraint::SolveVelocityConstraint(float inDeltaTime)
+bool PathConstraint::SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime)
 {
+	BodyState *state1 = mBody1->GetBodyStateInternal(ioBodyStates);
+	BodyState *state2 = mBody2->GetBodyStateInternal(ioBodyStates);
+
 	// Solve motor
 	bool motor = false;
 	if (mPositionMotorConstraintPart.IsActive())
@@ -280,31 +286,31 @@ bool PathConstraint::SolveVelocityConstraint(float inDeltaTime)
 		case EMotorState::Off:
 			{
 				float max_lambda = mMaxFrictionForce * inDeltaTime;
-				motor = mPositionMotorConstraintPart.SolveVelocityConstraint(*mBody1, *mBody2, mPathTangent, -max_lambda, max_lambda);
+				motor = mPositionMotorConstraintPart.SolveVelocityConstraint(*mBody1, state1, *mBody2, state2, mPathTangent, -max_lambda, max_lambda);
 				break;
 			}
 
 		case EMotorState::Velocity:
 		case EMotorState::Position:
 		case EMotorState::PositionAndVelocity:
-			motor = mPositionMotorConstraintPart.SolveVelocityConstraint(*mBody1, *mBody2, mPathTangent, inDeltaTime * mPositionMotorSettings.mMinForceLimit, inDeltaTime * mPositionMotorSettings.mMaxForceLimit);
+			motor = mPositionMotorConstraintPart.SolveVelocityConstraint(*mBody1, state1, *mBody2, state2, mPathTangent, inDeltaTime * mPositionMotorSettings.mMinForceLimit, inDeltaTime * mPositionMotorSettings.mMaxForceLimit);
 			break;
 		}
 	}
 
 	// Solve position constraint along 2 axis
-	bool pos = mPositionConstraintPart.SolveVelocityConstraint(*mBody1, *mBody2, mPathNormal, mPathBinormal);
+	bool pos = mPositionConstraintPart.SolveVelocityConstraint(*mBody1, state1, *mBody2, state2, mPathNormal, mPathBinormal);
 
 	// Solve limits along path axis
 	bool limit = false;
 	if (mPositionLimitsConstraintPart.IsActive())
 	{
 		if (mPathFraction <= 0.0f)
-			limit = mPositionLimitsConstraintPart.SolveVelocityConstraint(*mBody1, *mBody2, mPathTangent, 0, FLT_MAX);
+			limit = mPositionLimitsConstraintPart.SolveVelocityConstraint(*mBody1, state1, *mBody2, state2, mPathTangent, 0, FLT_MAX);
 		else
 		{
 			JPH_ASSERT(mPathFraction >= mPath->GetPathMaxFraction());
-			limit = mPositionLimitsConstraintPart.SolveVelocityConstraint(*mBody1, *mBody2, mPathTangent, -FLT_MAX, 0);
+			limit = mPositionLimitsConstraintPart.SolveVelocityConstraint(*mBody1, state1, *mBody2, state2, mPathTangent, -FLT_MAX, 0);
 		}
 	}
 
@@ -322,12 +328,12 @@ bool PathConstraint::SolveVelocityConstraint(float inDeltaTime)
 	case EPathRotationConstraintType::ConstrainAroundTangent:
 	case EPathRotationConstraintType::ConstrainAroundNormal:
 	case EPathRotationConstraintType::ConstrainAroundBinormal:
-		rot = mHingeConstraintPart.SolveVelocityConstraint(*mBody1, *mBody2);
+		rot = mHingeConstraintPart.SolveVelocityConstraint(*mBody1, state1, *mBody2, state2);
 		break;
 
 	case EPathRotationConstraintType::ConstrainToPath:
 	case EPathRotationConstraintType::FullyConstrained:
-		rot = mRotationConstraintPart.SolveVelocityConstraint(*mBody1, *mBody2);
+		rot = mRotationConstraintPart.SolveVelocityConstraint(*mBody1, state1, *mBody2, state2);
 		break;
 	}
 

@@ -166,15 +166,21 @@ void DistanceConstraint::ResetWarmStart()
 	mAxisConstraint.Deactivate();
 }
 
-void DistanceConstraint::WarmStartVelocityConstraint(float inWarmStartImpulseRatio)
+void DistanceConstraint::WarmStartVelocityConstraint(BodyState *ioBodyStates, float inWarmStartImpulseRatio)
 {
-	mAxisConstraint.WarmStart(*mBody1, *mBody2, mWorldSpaceNormal, inWarmStartImpulseRatio);
+	BodyState *state1 = mBody1->GetBodyStateInternal(ioBodyStates);
+	BodyState *state2 = mBody2->GetBodyStateInternal(ioBodyStates);
+
+	mAxisConstraint.WarmStart(*mBody1, state1, *mBody2, state2, mWorldSpaceNormal, inWarmStartImpulseRatio);
 }
 
-bool DistanceConstraint::SolveVelocityConstraint(float inDeltaTime)
+bool DistanceConstraint::SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime)
 {
+	BodyState *state1 = mBody1->GetBodyStateInternal(ioBodyStates);
+	BodyState *state2 = mBody2->GetBodyStateInternal(ioBodyStates);
+
 	if (mAxisConstraint.IsActive())
-		return mAxisConstraint.SolveVelocityConstraint(*mBody1, *mBody2, mWorldSpaceNormal, mMinLambda, mMaxLambda);
+		return mAxisConstraint.SolveVelocityConstraint(*mBody1, state1, *mBody2, state2, mWorldSpaceNormal, mMinLambda, mMaxLambda);
 	else
 		return false;
 }

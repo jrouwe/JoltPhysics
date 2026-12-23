@@ -187,9 +187,9 @@ void MotorcycleController::PreCollide(float inDeltaTime, PhysicsSystem &inPhysic
 	mAppliedImpulse = 0;
 }
 
-bool MotorcycleController::SolveLongitudinalAndLateralConstraints(float inDeltaTime)
+bool MotorcycleController::SolveLongitudinalAndLateralConstraints(BodyState *ioBodyStates, float inDeltaTime)
 {
-	bool impulse = WheeledVehicleController::SolveLongitudinalAndLateralConstraints(inDeltaTime);
+	bool impulse = WheeledVehicleController::SolveLongitudinalAndLateralConstraints(ioBodyStates, inDeltaTime);
 
 	if (mEnableLeanController)
 	{
@@ -204,29 +204,27 @@ bool MotorcycleController::SolveLongitudinalAndLateralConstraints(float inDeltaT
 
 		if (all_in_contact)
 		{
-			Body *body = mConstraint.GetVehicleBody();
+			const Body *body = mConstraint.GetVehicleBody();
 			const MotionProperties *mp = body->GetMotionProperties();
+			BodyState *body_state = body->GetBodyStateInternal(ioBodyStates);
 
 			Vec3 forward = body->GetRotation() * mConstraint.GetLocalForward();
 			Vec3 up = body->GetRotation() * mConstraint.GetLocalUp();
 
 			// Calculate delta to target angle and derivative
 			float d_angle = -Sign(mTargetLean.Cross(up).Dot(forward)) * ACos(mTargetLean.Dot(up));
-			float ddt_angle = body->GetAngularVelocity().Dot(forward);
+			float ddt_angle = body_state->mAngularVelocity.Dot(forward);
 
 			// Calculate impulse to apply to get to target lean angle
 			float total_impulse = (mLeanSpringConstant * d_angle - mLeanSpringDamping * ddt_angle + mLeanSpringIntegrationCoefficient * mLeanSpringIntegratedDeltaAngle) * inDeltaTime;
 
-			// Remember angular velocity pre angular impulse
-			Vec3 old_w = mp->GetAngularVelocity();
-
 			// Apply impulse taking into account the impulse we've applied earlier
 			float delta_impulse = total_impulse - mAppliedImpulse;
-			body->AddAngularImpulse(delta_impulse * forward);
+			Vec3 dw = mp->MultiplyWorldSpaceInverseInertiaByVector(body->GetRotation(), delta_impulse * forward); // Delta angular velocity due to angular impulse
+			body_state->mAngularVelocity += dw;
 			mAppliedImpulse = total_impulse;
 
-			// Calculate delta angular velocity due to angular impulse
-			Vec3 dw = mp->GetAngularVelocity() - old_w;
+			// Calculate the average linear acceleration of the contact points due to the angular impulse
 			Vec3 linear_acceleration = Vec3::sZero();
 			float total_lambda = 0.0f;
 			for (Wheel *w_base : mConstraint.GetWheels())
@@ -244,7 +242,7 @@ bool MotorcycleController::SolveLongitudinalAndLateralConstraints(float inDeltaT
 
 			// Apply linear impulse to COM to cancel the average velocity change on the wheels due to the angular impulse
 			Vec3 linear_impulse = -linear_acceleration / (total_lambda * mp->GetInverseMass());
-			body->AddImpulse(linear_impulse);
+			body_state->mLinearVelocity = mp->LockTranslation(body_state->mLinearVelocity + linear_impulse * mp->GetInverseMass());
 
 			// Return true if we applied an impulse
 			impulse |= delta_impulse != 0.0f;

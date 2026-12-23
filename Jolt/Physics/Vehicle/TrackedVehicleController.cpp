@@ -348,9 +348,12 @@ void TrackedVehicleController::PostCollide(float inDeltaTime, PhysicsSystem &inP
 	}
 }
 
-bool TrackedVehicleController::SolveLongitudinalAndLateralConstraints(float inDeltaTime)
+bool TrackedVehicleController::SolveLongitudinalAndLateralConstraints(BodyState *ioBodyStates, float inDeltaTime)
 {
 	bool impulse = false;
+
+	const Body *body = mConstraint.GetVehicleBody();
+	const BodyState *body_state = body->GetBodyStateInternal(ioBodyStates);
 
 	for (Wheel *w_base : mConstraint.GetWheels())
 		if (w_base->HasContact())
@@ -363,7 +366,7 @@ bool TrackedVehicleController::SolveLongitudinalAndLateralConstraints(float inDe
 			float max_longitudinal_friction_impulse = w->mCombinedLongitudinalFriction * w->GetSuspensionLambda();
 
 			// Calculate relative velocity between wheel contact point and floor in longitudinal direction
-			Vec3 relative_velocity = mConstraint.GetVehicleBody()->GetPointVelocity(w->GetContactPosition()) - w->GetContactPointVelocity();
+			Vec3 relative_velocity = body_state->GetPointVelocityCOM(Vec3(w->GetContactPosition() - body->GetCenterOfMassPosition())) - w->GetContactPointVelocity();
 			float relative_longitudinal_velocity = relative_velocity.Dot(w->GetContactLongitudinal());
 
 			// Calculate brake force to apply
@@ -386,7 +389,7 @@ bool TrackedVehicleController::SolveLongitudinalAndLateralConstraints(float inDe
 				}
 
 				// Longitudinal impulse, note that we assume that once the wheels are locked that the brakes have more than enough torque to keep the wheels locked so we exclude any rotation deltas
-				impulse |= w->SolveLongitudinalConstraintPart(mConstraint, min_longitudinal_impulse, max_longitudinal_impulse);
+				impulse |= w->SolveLongitudinalConstraintPart(mConstraint, ioBodyStates, min_longitudinal_impulse, max_longitudinal_impulse);
 			}
 			else
 			{
@@ -399,7 +402,7 @@ bool TrackedVehicleController::SolveLongitudinalAndLateralConstraints(float inDe
 				min_longitudinal_impulse = max_longitudinal_impulse = Clamp(prev_lambda + linear_impulse, -max_longitudinal_friction_impulse, max_longitudinal_friction_impulse);
 
 				// Longitudinal impulse
-				impulse |= w->SolveLongitudinalConstraintPart(mConstraint, min_longitudinal_impulse, max_longitudinal_impulse);
+				impulse |= w->SolveLongitudinalConstraintPart(mConstraint, ioBodyStates, min_longitudinal_impulse, max_longitudinal_impulse);
 
 				// Update the angular velocity of the track according to the lambda that was applied
 				track.mAngularVelocity -= (w->GetLongitudinalLambda() - prev_lambda) * settings->mRadius / track.mInertia;
@@ -417,7 +420,7 @@ bool TrackedVehicleController::SolveLongitudinalAndLateralConstraints(float inDe
 
 			// Lateral friction
 			float max_lateral_friction_impulse = w->mCombinedLateralFriction * w->GetSuspensionLambda();
-			impulse |= w->SolveLateralConstraintPart(mConstraint, -max_lateral_friction_impulse, max_lateral_friction_impulse);
+			impulse |= w->SolveLateralConstraintPart(mConstraint, ioBodyStates, -max_lateral_friction_impulse, max_lateral_friction_impulse);
 		}
 
 	return impulse;

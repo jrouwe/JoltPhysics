@@ -51,7 +51,7 @@ public:
 
 private:
 	/// Internal helper function to update velocities of bodies after Lagrange multiplier is calculated
-	JPH_INLINE bool				ApplyVelocityStep(Body &ioBody1, Body &ioBody2, Vec3Arg inN1, Vec3Arg inN2, const Vec2 &inLambda) const
+	JPH_INLINE bool				ApplyVelocityStep(const Body &inBody1, BodyState *ioState1, const Body &inBody2, BodyState *ioState2, Vec3Arg inN1, Vec3Arg inN2, const Vec2 &inLambda) const
 	{
 		// Apply impulse if delta is not zero
 		if (!inLambda.IsZero())
@@ -64,17 +64,17 @@ private:
 			// Euler velocity integration:
 			// v' = v + M^-1 P
 			Vec3 impulse = inN1 * inLambda[0] + inN2 * inLambda[1];
-			if (ioBody1.IsDynamic())
+			if (inBody1.IsDynamic())
 			{
-				MotionProperties *mp1 = ioBody1.GetMotionProperties();
-				mp1->SubLinearVelocityStep(mp1->GetInverseMass() * impulse);
-				mp1->SubAngularVelocityStep(mInvI1_R1PlusUxN1 * inLambda[0] + mInvI1_R1PlusUxN2 * inLambda[1]);
+				const MotionProperties *mp1 = inBody1.GetMotionProperties();
+				ioState1->mLinearVelocity = mp1->LockTranslation(ioState1->mLinearVelocity - mp1->GetInverseMass() * impulse);
+				ioState1->mAngularVelocity -= mInvI1_R1PlusUxN1 * inLambda[0] + mInvI1_R1PlusUxN2 * inLambda[1];
 			}
-			if (ioBody2.IsDynamic())
+			if (inBody2.IsDynamic())
 			{
-				MotionProperties *mp2 = ioBody2.GetMotionProperties();
-				mp2->AddLinearVelocityStep(mp2->GetInverseMass() * impulse);
-				mp2->AddAngularVelocityStep(mInvI2_R2xN1 * inLambda[0] + mInvI2_R2xN2 * inLambda[1]);
+				const MotionProperties *mp2 = inBody2.GetMotionProperties();
+				ioState2->mLinearVelocity = mp2->LockTranslation(ioState2->mLinearVelocity + mp2->GetInverseMass() * impulse);
+				ioState2->mAngularVelocity += mInvI2_R2xN1 * inLambda[0] + mInvI2_R2xN2 * inLambda[1];
 			}
 			return true;
 		}
@@ -83,15 +83,15 @@ private:
 	}
 
 	/// Internal helper function to calculate the lagrange multiplier
-	inline void					CalculateLagrangeMultiplier(const Body &inBody1, const Body &inBody2, Vec3Arg inN1, Vec3Arg inN2, Vec2 &outLambda) const
+	inline void					CalculateLagrangeMultiplier(const BodyState *inState1, const BodyState *inState2, Vec3Arg inN1, Vec3Arg inN2, Vec2 &outLambda) const
 	{
 		// Calculate lagrange multiplier:
 		//
 		// lambda = -K^-1 (J v + b)
-		Vec3 delta_lin = inBody1.GetLinearVelocity() - inBody2.GetLinearVelocity();
+		Vec3 delta_lin = BodyState::sGetLinearVelocity(inState1) - BodyState::sGetLinearVelocity(inState2);
 		Vec2 jv;
-		jv[0] = inN1.Dot(delta_lin) + mR1PlusUxN1.Dot(inBody1.GetAngularVelocity()) - mR2xN1.Dot(inBody2.GetAngularVelocity());
-		jv[1] = inN2.Dot(delta_lin) + mR1PlusUxN2.Dot(inBody1.GetAngularVelocity()) - mR2xN2.Dot(inBody2.GetAngularVelocity());
+		jv[0] = inN1.Dot(delta_lin) + mR1PlusUxN1.Dot(BodyState::sGetAngularVelocity(inState1)) - mR2xN1.Dot(BodyState::sGetAngularVelocity(inState2));
+		jv[1] = inN2.Dot(delta_lin) + mR1PlusUxN2.Dot(BodyState::sGetAngularVelocity(inState1)) - mR2xN2.Dot(BodyState::sGetAngularVelocity(inState2));
 		outLambda = mEffectiveMass * jv;
 	}
 
@@ -168,23 +168,23 @@ public:
 
 	/// Must be called from the WarmStartVelocityConstraint call to apply the previous frame's impulses
 	/// All input vectors are in world space
-	inline void					WarmStart(Body &ioBody1, Body &ioBody2, Vec3Arg inN1, Vec3Arg inN2, float inWarmStartImpulseRatio)
+	inline void					WarmStart(const Body &inBody1, BodyState *ioState1, const Body &inBody2, BodyState *ioState2, Vec3Arg inN1, Vec3Arg inN2, float inWarmStartImpulseRatio)
 	{
 		mTotalLambda *= inWarmStartImpulseRatio;
-		ApplyVelocityStep(ioBody1, ioBody2, inN1, inN2, mTotalLambda);
+		ApplyVelocityStep(inBody1, ioState1, inBody2, ioState2, inN1, inN2, mTotalLambda);
 	}
 
 	/// Iteratively update the velocity constraint. Makes sure d/dt C(...) = 0, where C is the constraint equation.
 	/// All input vectors are in world space
-	inline bool					SolveVelocityConstraint(Body &ioBody1, Body &ioBody2, Vec3Arg inN1, Vec3Arg inN2)
+	inline bool					SolveVelocityConstraint(const Body &inBody1, BodyState *ioState1, const Body &inBody2, BodyState *ioState2, Vec3Arg inN1, Vec3Arg inN2)
 	{
 		Vec2 lambda;
-		CalculateLagrangeMultiplier(ioBody1, ioBody2, inN1, inN2, lambda);
+		CalculateLagrangeMultiplier(ioState1, ioState2, inN1, inN2, lambda);
 
 		// Store accumulated lambda
 		mTotalLambda += lambda;
 
-		return ApplyVelocityStep(ioBody1, ioBody2, inN1, inN2, lambda);
+		return ApplyVelocityStep(inBody1, ioState1, inBody2, ioState2, inN1, inN2, lambda);
 	}
 
 	/// Override total lagrange multiplier, can be used to set the initial value for warm starting

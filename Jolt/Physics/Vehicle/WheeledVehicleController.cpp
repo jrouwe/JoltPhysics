@@ -655,9 +655,12 @@ void WheeledVehicleController::PostCollide(float inDeltaTime, PhysicsSystem &inP
 	mPreviousDeltaTime = inDeltaTime;
 }
 
-bool WheeledVehicleController::SolveLongitudinalAndLateralConstraints(float inDeltaTime)
+bool WheeledVehicleController::SolveLongitudinalAndLateralConstraints(BodyState *ioBodyStates, float inDeltaTime)
 {
 	bool impulse = false;
+
+	const Body *body = mConstraint.GetVehicleBody();
+	const BodyState *body_state = body->GetBodyStateInternal(ioBodyStates);
 
 	float *max_lateral_friction_impulse = (float *)JPH_STACK_ALLOC(mConstraint.GetWheels().size() * sizeof(float));
 
@@ -676,7 +679,7 @@ bool WheeledVehicleController::SolveLongitudinalAndLateralConstraints(float inDe
 				w->mCombinedLongitudinalFriction, w->mCombinedLateralFriction, w->mLongitudinalSlip, w->mLateralSlip, inDeltaTime);
 
 			// Calculate relative velocity between wheel contact point and floor in longitudinal direction
-			Vec3 relative_velocity = mConstraint.GetVehicleBody()->GetPointVelocity(w->GetContactPosition()) - w->GetContactPointVelocity();
+			Vec3 relative_velocity = body_state->GetPointVelocityCOM(Vec3(w->GetContactPosition() - body->GetCenterOfMassPosition())) - w->GetContactPointVelocity();
 			float relative_longitudinal_velocity = relative_velocity.Dot(w->GetContactLongitudinal());
 
 			// Calculate brake force to apply
@@ -699,7 +702,7 @@ bool WheeledVehicleController::SolveLongitudinalAndLateralConstraints(float inDe
 				}
 
 				// Longitudinal impulse, note that we assume that once the wheels are locked that the brakes have more than enough torque to keep the wheels locked so we exclude any rotation deltas
-				impulse |= w->SolveLongitudinalConstraintPart(mConstraint, min_longitudinal_impulse, max_longitudinal_impulse);
+				impulse |= w->SolveLongitudinalConstraintPart(mConstraint, ioBodyStates, min_longitudinal_impulse, max_longitudinal_impulse);
 			}
 			else
 			{
@@ -712,7 +715,7 @@ bool WheeledVehicleController::SolveLongitudinalAndLateralConstraints(float inDe
 				min_longitudinal_impulse = max_longitudinal_impulse = Clamp(prev_lambda + linear_impulse, -max_longitudinal_friction_impulse, max_longitudinal_friction_impulse);
 
 				// Longitudinal impulse
-				impulse |= w->SolveLongitudinalConstraintPart(mConstraint, min_longitudinal_impulse, max_longitudinal_impulse);
+				impulse |= w->SolveLongitudinalConstraintPart(mConstraint, ioBodyStates, min_longitudinal_impulse, max_longitudinal_impulse);
 
 				// Update the angular velocity of the wheels according to the lambda that was applied
 				w->SetAngularVelocity(w->GetAngularVelocity() - (w->GetLongitudinalLambda() - prev_lambda) * settings->mRadius / settings->mInertia);
@@ -730,7 +733,7 @@ bool WheeledVehicleController::SolveLongitudinalAndLateralConstraints(float inDe
 
 			// Lateral friction
 			float max_lateral_impulse = max_lateral_friction_impulse[wheel_index];
-			impulse |= w->SolveLateralConstraintPart(mConstraint, -max_lateral_impulse, max_lateral_impulse);
+			impulse |= w->SolveLateralConstraintPart(mConstraint, ioBodyStates, -max_lateral_impulse, max_lateral_impulse);
 		}
 		++wheel_index;
 	}

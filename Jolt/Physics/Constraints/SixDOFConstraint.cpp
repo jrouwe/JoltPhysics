@@ -606,37 +606,43 @@ void SixDOFConstraint::ResetWarmStart()
 		c.Deactivate();
 }
 
-void SixDOFConstraint::WarmStartVelocityConstraint(float inWarmStartImpulseRatio)
+void SixDOFConstraint::WarmStartVelocityConstraint(BodyState *ioBodyStates, float inWarmStartImpulseRatio)
 {
+	BodyState *state1 = mBody1->GetBodyStateInternal(ioBodyStates);
+	BodyState *state2 = mBody2->GetBodyStateInternal(ioBodyStates);
+
 	// Warm start translation motors
 	if (mTranslationMotorActive)
 		for (int i = 0; i < 3; ++i)
 			if (mMotorTranslationConstraintPart[i].IsActive())
-				mMotorTranslationConstraintPart[i].WarmStart(*mBody1, *mBody2, mTranslationAxis[i], inWarmStartImpulseRatio);
+				mMotorTranslationConstraintPart[i].WarmStart(*mBody1, state1, *mBody2, state2, mTranslationAxis[i], inWarmStartImpulseRatio);
 
 	// Warm start rotation motors
 	if (mRotationMotorActive)
 		for (AngleConstraintPart &c : mMotorRotationConstraintPart)
 			if (c.IsActive())
-				c.WarmStart(*mBody1, *mBody2, inWarmStartImpulseRatio);
+				c.WarmStart(*mBody1, state1, *mBody2, state2, inWarmStartImpulseRatio);
 
 	// Warm start rotation constraints
 	if (IsRotationFullyConstrained())
-		mRotationConstraintPart.WarmStart(*mBody1, *mBody2, inWarmStartImpulseRatio);
+		mRotationConstraintPart.WarmStart(*mBody1, state1, *mBody2, state2, inWarmStartImpulseRatio);
 	else if (IsRotationConstrained())
-		mSwingTwistConstraintPart.WarmStart(*mBody1, *mBody2, inWarmStartImpulseRatio);
+		mSwingTwistConstraintPart.WarmStart(*mBody1, state1, *mBody2, state2, inWarmStartImpulseRatio);
 
 	// Warm start translation constraints
 	if (IsTranslationFullyConstrained())
-		mPointConstraintPart.WarmStart(*mBody1, *mBody2, inWarmStartImpulseRatio);
+		mPointConstraintPart.WarmStart(*mBody1, state1, *mBody2, state2, inWarmStartImpulseRatio);
 	else if (IsTranslationConstrained())
 		for (int i = 0; i < 3; ++i)
 			if (mTranslationConstraintPart[i].IsActive())
-				mTranslationConstraintPart[i].WarmStart(*mBody1, *mBody2, mTranslationAxis[i], inWarmStartImpulseRatio);
+				mTranslationConstraintPart[i].WarmStart(*mBody1, state1, *mBody2, state2, mTranslationAxis[i], inWarmStartImpulseRatio);
 }
 
-bool SixDOFConstraint::SolveVelocityConstraint(float inDeltaTime)
+bool SixDOFConstraint::SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime)
 {
+	BodyState *state1 = mBody1->GetBodyStateInternal(ioBodyStates);
+	BodyState *state2 = mBody2->GetBodyStateInternal(ioBodyStates);
+
 	bool impulse = false;
 
 	// Solve translation motor
@@ -649,7 +655,7 @@ bool SixDOFConstraint::SolveVelocityConstraint(float inDeltaTime)
 				{
 					// Apply friction only
 					float max_lambda = mMaxFriction[i] * inDeltaTime;
-					impulse |= mMotorTranslationConstraintPart[i].SolveVelocityConstraint(*mBody1, *mBody2, mTranslationAxis[i], -max_lambda, max_lambda);
+					impulse |= mMotorTranslationConstraintPart[i].SolveVelocityConstraint(*mBody1, state1, *mBody2, state2, mTranslationAxis[i], -max_lambda, max_lambda);
 					break;
 				}
 
@@ -657,7 +663,7 @@ bool SixDOFConstraint::SolveVelocityConstraint(float inDeltaTime)
 				case EMotorState::Position:
 				case EMotorState::PositionAndVelocity:
 					// Drive motor
-					impulse |= mMotorTranslationConstraintPart[i].SolveVelocityConstraint(*mBody1, *mBody2, mTranslationAxis[i], inDeltaTime * mMotorSettings[i].mMinForceLimit, inDeltaTime * mMotorSettings[i].mMaxForceLimit);
+					impulse |= mMotorTranslationConstraintPart[i].SolveVelocityConstraint(*mBody1, state1, *mBody2, state2, mTranslationAxis[i], inDeltaTime * mMotorSettings[i].mMinForceLimit, inDeltaTime * mMotorSettings[i].mMaxForceLimit);
 					break;
 				}
 
@@ -673,7 +679,7 @@ bool SixDOFConstraint::SolveVelocityConstraint(float inDeltaTime)
 				{
 					// Apply friction only
 					float max_lambda = mMaxFriction[axis] * inDeltaTime;
-					impulse |= mMotorRotationConstraintPart[i].SolveVelocityConstraint(*mBody1, *mBody2, mRotationAxis[i], -max_lambda, max_lambda);
+					impulse |= mMotorRotationConstraintPart[i].SolveVelocityConstraint(*mBody1, state1, *mBody2, state2, mRotationAxis[i], -max_lambda, max_lambda);
 					break;
 				}
 
@@ -681,20 +687,20 @@ bool SixDOFConstraint::SolveVelocityConstraint(float inDeltaTime)
 				case EMotorState::Position:
 				case EMotorState::PositionAndVelocity:
 					// Drive motor
-					impulse |= mMotorRotationConstraintPart[i].SolveVelocityConstraint(*mBody1, *mBody2, mRotationAxis[i], inDeltaTime * mMotorSettings[axis].mMinTorqueLimit, inDeltaTime * mMotorSettings[axis].mMaxTorqueLimit);
+					impulse |= mMotorRotationConstraintPart[i].SolveVelocityConstraint(*mBody1, state1, *mBody2, state2, mRotationAxis[i], inDeltaTime * mMotorSettings[axis].mMinTorqueLimit, inDeltaTime * mMotorSettings[axis].mMaxTorqueLimit);
 					break;
 				}
 		}
 
 	// Solve rotation constraint
 	if (IsRotationFullyConstrained())
-		impulse |= mRotationConstraintPart.SolveVelocityConstraint(*mBody1, *mBody2);
+		impulse |= mRotationConstraintPart.SolveVelocityConstraint(*mBody1, state1, *mBody2, state2);
 	else if (IsRotationConstrained())
-		impulse |= mSwingTwistConstraintPart.SolveVelocityConstraint(*mBody1, *mBody2);
+		impulse |= mSwingTwistConstraintPart.SolveVelocityConstraint(*mBody1, state1, *mBody2, state2);
 
 	// Solve position constraint
 	if (IsTranslationFullyConstrained())
-		impulse |= mPointConstraintPart.SolveVelocityConstraint(*mBody1, *mBody2);
+		impulse |= mPointConstraintPart.SolveVelocityConstraint(*mBody1, state1, *mBody2, state2);
 	else if (IsTranslationConstrained())
 		for (int i = 0; i < 3; ++i)
 			if (mTranslationConstraintPart[i].IsActive())
@@ -711,7 +717,7 @@ bool SixDOFConstraint::SolveVelocityConstraint(float inDeltaTime)
 						limit_max = 0;
 				}
 
-				impulse |= mTranslationConstraintPart[i].SolveVelocityConstraint(*mBody1, *mBody2, mTranslationAxis[i], limit_min, limit_max);
+				impulse |= mTranslationConstraintPart[i].SolveVelocityConstraint(*mBody1, state1, *mBody2, state2, mTranslationAxis[i], limit_min, limit_max);
 			}
 
 	return impulse;

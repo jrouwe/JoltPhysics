@@ -87,15 +87,21 @@ void GearConstraint::ResetWarmStart()
 	mGearConstraintPart.Deactivate();
 }
 
-void GearConstraint::WarmStartVelocityConstraint(float inWarmStartImpulseRatio)
+void GearConstraint::WarmStartVelocityConstraint(BodyState *ioBodyStates, float inWarmStartImpulseRatio)
 {
+	BodyState *state1 = mBody1->GetBodyStateInternal(ioBodyStates);
+	BodyState *state2 = mBody2->GetBodyStateInternal(ioBodyStates);
+
 	// Warm starting: Apply previous frame impulse
-	mGearConstraintPart.WarmStart(*mBody1, *mBody2, inWarmStartImpulseRatio);
+	mGearConstraintPart.WarmStart(state1, state2, inWarmStartImpulseRatio);
 }
 
-bool GearConstraint::SolveVelocityConstraint(float inDeltaTime)
+bool GearConstraint::SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime)
 {
-	return mGearConstraintPart.SolveVelocityConstraint(*mBody1, mWorldSpaceHingeAxis1, *mBody2, mWorldSpaceHingeAxis2, mRatio);
+	BodyState *state1 = mBody1->GetBodyStateInternal(ioBodyStates);
+	BodyState *state2 = mBody2->GetBodyStateInternal(ioBodyStates);
+
+	return mGearConstraintPart.SolveVelocityConstraint(state1, mWorldSpaceHingeAxis1, state2, mWorldSpaceHingeAxis2, mRatio);
 }
 
 #ifdef JPH_DEBUG_RENDERER

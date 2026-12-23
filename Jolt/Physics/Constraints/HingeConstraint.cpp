@@ -253,13 +253,16 @@ void HingeConstraint::ResetWarmStart()
 	mRotationLimitsConstraintPart.Deactivate();
 }
 
-void HingeConstraint::WarmStartVelocityConstraint(float inWarmStartImpulseRatio)
+void HingeConstraint::WarmStartVelocityConstraint(BodyState *ioBodyStates, float inWarmStartImpulseRatio)
 {
+	BodyState *state1 = mBody1->GetBodyStateInternal(ioBodyStates);
+	BodyState *state2 = mBody2->GetBodyStateInternal(ioBodyStates);
+
 	// Warm starting: Apply previous frame impulse
-	mMotorConstraintPart.WarmStart(*mBody1, *mBody2, inWarmStartImpulseRatio);
-	mPointConstraintPart.WarmStart(*mBody1, *mBody2, inWarmStartImpulseRatio);
-	mRotationConstraintPart.WarmStart(*mBody1, *mBody2, inWarmStartImpulseRatio);
-	mRotationLimitsConstraintPart.WarmStart(*mBody1, *mBody2, inWarmStartImpulseRatio);
+	mMotorConstraintPart.WarmStart(*mBody1, state1, *mBody2, state2, inWarmStartImpulseRatio);
+	mPointConstraintPart.WarmStart(*mBody1, state1, *mBody2, state2, inWarmStartImpulseRatio);
+	mRotationConstraintPart.WarmStart(*mBody1, state1, *mBody2, state2, inWarmStartImpulseRatio);
+	mRotationLimitsConstraintPart.WarmStart(*mBody1, state1, *mBody2, state2, inWarmStartImpulseRatio);
 }
 
 float HingeConstraint::GetSmallestAngleToLimit() const
@@ -276,8 +279,11 @@ bool HingeConstraint::IsMinLimitClosest() const
 	return abs(dist_to_min) < abs(dist_to_max);
 }
 
-bool HingeConstraint::SolveVelocityConstraint(float inDeltaTime)
+bool HingeConstraint::SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime)
 {
+	BodyState *state1 = mBody1->GetBodyStateInternal(ioBodyStates);
+	BodyState *state2 = mBody2->GetBodyStateInternal(ioBodyStates);
+
 	// Solve motor
 	bool motor = false;
 	if (mMotorConstraintPart.IsActive())
@@ -287,23 +293,23 @@ bool HingeConstraint::SolveVelocityConstraint(float inDeltaTime)
 		case EMotorState::Off:
 			{
 				float max_lambda = mMaxFrictionTorque * inDeltaTime;
-				motor = mMotorConstraintPart.SolveVelocityConstraint(*mBody1, *mBody2, mA1, -max_lambda, max_lambda);
+				motor = mMotorConstraintPart.SolveVelocityConstraint(*mBody1, state1, *mBody2, state2, mA1, -max_lambda, max_lambda);
 				break;
 			}
 
 		case EMotorState::Velocity:
 		case EMotorState::Position:
 		case EMotorState::PositionAndVelocity:
-			motor = mMotorConstraintPart.SolveVelocityConstraint(*mBody1, *mBody2, mA1, inDeltaTime * mMotorSettings.mMinTorqueLimit, inDeltaTime * mMotorSettings.mMaxTorqueLimit);
+			motor = mMotorConstraintPart.SolveVelocityConstraint(*mBody1, state1, *mBody2, state2, mA1, inDeltaTime * mMotorSettings.mMinTorqueLimit, inDeltaTime * mMotorSettings.mMaxTorqueLimit);
 			break;
 		}
 	}
 
 	// Solve point constraint
-	bool pos = mPointConstraintPart.SolveVelocityConstraint(*mBody1, *mBody2);
+	bool pos = mPointConstraintPart.SolveVelocityConstraint(*mBody1, state1, *mBody2, state2);
 
 	// Solve rotation constraint
-	bool rot = mRotationConstraintPart.SolveVelocityConstraint(*mBody1, *mBody2);
+	bool rot = mRotationConstraintPart.SolveVelocityConstraint(*mBody1, state1, *mBody2, state2);
 
 	// Solve rotation limits
 	bool limit = false;
@@ -325,7 +331,7 @@ bool HingeConstraint::SolveVelocityConstraint(float inDeltaTime)
 			min_lambda = -FLT_MAX;
 			max_lambda = 0.0f;
 		}
-		limit = mRotationLimitsConstraintPart.SolveVelocityConstraint(*mBody1, *mBody2, mA1, min_lambda, max_lambda);
+		limit = mRotationLimitsConstraintPart.SolveVelocityConstraint(*mBody1, state1, *mBody2, state2, mA1, min_lambda, max_lambda);
 	}
 
 	return motor || pos || rot || limit;

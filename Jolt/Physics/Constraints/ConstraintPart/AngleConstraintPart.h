@@ -35,7 +35,7 @@ JPH_NAMESPACE_BEGIN
 class AngleConstraintPart
 {
 	/// Internal helper function to update velocities of bodies after Lagrange multiplier is calculated
-	JPH_INLINE bool				ApplyVelocityStep(Body &ioBody1, Body &ioBody2, float inLambda) const
+	JPH_INLINE bool				ApplyVelocityStep(const Body &inBody1, BodyState *ioState1, const Body &inBody2, BodyState *ioState2, float inLambda) const
 	{
 		// Apply impulse if delta is not zero
 		if (inLambda != 0.0f)
@@ -47,10 +47,10 @@ class AngleConstraintPart
 			//
 			// Euler velocity integration:
 			// v' = v + M^-1 P
-			if (ioBody1.IsDynamic())
-				ioBody1.GetMotionProperties()->SubAngularVelocityStep(inLambda * mInvI1_Axis);
-			if (ioBody2.IsDynamic())
-				ioBody2.GetMotionProperties()->AddAngularVelocityStep(inLambda * mInvI2_Axis);
+			if (inBody1.IsDynamic())
+				ioState1->mAngularVelocity -= inLambda * mInvI1_Axis;
+			if (inBody2.IsDynamic())
+				ioState2->mAngularVelocity += inLambda * mInvI2_Axis;
 			return true;
 		}
 
@@ -183,32 +183,36 @@ public:
 	}
 
 	/// Must be called from the WarmStartVelocityConstraint call to apply the previous frame's impulses
-	/// @param ioBody1 The first body that this constraint is attached to
-	/// @param ioBody2 The second body that this constraint is attached to
+	/// @param inBody1 The first body that this constraint is attached to
+	/// @param ioState1 State of body 1, its velocity is updated (nullptr if the body is static or sleeping)
+	/// @param inBody2 The second body that this constraint is attached to
+	/// @param ioState2 State of body 2, its velocity is updated (nullptr if the body is static or sleeping)
 	/// @param inWarmStartImpulseRatio Ratio of new step to old time step (dt_new / dt_old) for scaling the lagrange multiplier of the previous frame
-	inline void					WarmStart(Body &ioBody1, Body &ioBody2, float inWarmStartImpulseRatio)
+	inline void					WarmStart(const Body &inBody1, BodyState *ioState1, const Body &inBody2, BodyState *ioState2, float inWarmStartImpulseRatio)
 	{
 		mTotalLambda *= inWarmStartImpulseRatio;
-		ApplyVelocityStep(ioBody1, ioBody2, mTotalLambda);
+		ApplyVelocityStep(inBody1, ioState1, inBody2, ioState2, mTotalLambda);
 	}
 
 	/// Iteratively update the velocity constraint. Makes sure d/dt C(...) = 0, where C is the constraint equation.
-	/// @param ioBody1 The first body that this constraint is attached to
-	/// @param ioBody2 The second body that this constraint is attached to
+	/// @param inBody1 The first body that this constraint is attached to
+	/// @param ioState1 State of body 1, its velocity is updated (nullptr if the body is static or sleeping)
+	/// @param inBody2 The second body that this constraint is attached to
+	/// @param ioState2 State of body 2, its velocity is updated (nullptr if the body is static or sleeping)
 	/// @param inWorldSpaceAxis The axis of rotation along which the constraint acts (normalized)
 	/// @param inMinLambda Minimum angular impulse to apply (N m s)
 	/// @param inMaxLambda Maximum angular impulse to apply (N m s)
-	inline bool					SolveVelocityConstraint(Body &ioBody1, Body &ioBody2, Vec3Arg inWorldSpaceAxis, float inMinLambda, float inMaxLambda)
+	inline bool					SolveVelocityConstraint(const Body &inBody1, BodyState *ioState1, const Body &inBody2, BodyState *ioState2, Vec3Arg inWorldSpaceAxis, float inMinLambda, float inMaxLambda)
 	{
 		// Lagrange multiplier is:
 		//
 		// lambda = -K^-1 (J v + b)
-		float lambda = mEffectiveMass * (inWorldSpaceAxis.Dot(ioBody1.GetAngularVelocity() - ioBody2.GetAngularVelocity()) - mSpringPart.GetBias(mTotalLambda));
+		float lambda = mEffectiveMass * (inWorldSpaceAxis.Dot(BodyState::sGetAngularVelocity(ioState1) - BodyState::sGetAngularVelocity(ioState2)) - mSpringPart.GetBias(mTotalLambda));
 		float new_lambda = Clamp(mTotalLambda + lambda, inMinLambda, inMaxLambda); // Clamp impulse
 		lambda = new_lambda - mTotalLambda; // Lambda potentially got clamped, calculate the new impulse to apply
 		mTotalLambda = new_lambda; // Store accumulated impulse
 
-		return ApplyVelocityStep(ioBody1, ioBody2, lambda);
+		return ApplyVelocityStep(inBody1, ioState1, inBody2, ioState2, lambda);
 	}
 
 	/// Return lagrange multiplier

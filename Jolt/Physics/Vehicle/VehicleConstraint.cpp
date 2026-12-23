@@ -554,47 +554,53 @@ void VehicleConstraint::ResetWarmStart()
 	mPitchRollPart.Deactivate();
 }
 
-void VehicleConstraint::WarmStartVelocityConstraint(float inWarmStartImpulseRatio)
+void VehicleConstraint::WarmStartVelocityConstraint(BodyState *ioBodyStates, float inWarmStartImpulseRatio)
 {
+	BodyState *body_state = mBody->GetBodyStateInternal(ioBodyStates);
+
 	for (Wheel *w : mWheels)
 		if (w->mContactBody != nullptr)
 		{
+			BodyState *contact_body_state = w->mContactBody->GetBodyStateInternal(ioBodyStates);
 			Vec3 neg_contact_normal = -w->mContactNormal;
 
-			w->mSuspensionPart.WarmStart(*mBody, *w->mContactBody, neg_contact_normal, inWarmStartImpulseRatio);
-			w->mSuspensionMaxUpPart.WarmStart(*mBody, *w->mContactBody, neg_contact_normal, inWarmStartImpulseRatio);
-			w->mLongitudinalPart.WarmStart(*mBody, *w->mContactBody, -w->mContactLongitudinal, 0.0f); // Don't warm start the longitudinal part (the engine/brake force, we don't want to preserve anything from the last frame)
-			w->mLateralPart.WarmStart(*mBody, *w->mContactBody, -w->mContactLateral, inWarmStartImpulseRatio);
+			w->mSuspensionPart.WarmStart(*mBody, body_state, *w->mContactBody, contact_body_state, neg_contact_normal, inWarmStartImpulseRatio);
+			w->mSuspensionMaxUpPart.WarmStart(*mBody, body_state, *w->mContactBody, contact_body_state, neg_contact_normal, inWarmStartImpulseRatio);
+			w->mLongitudinalPart.WarmStart(*mBody, body_state, *w->mContactBody, contact_body_state, -w->mContactLongitudinal, 0.0f); // Don't warm start the longitudinal part (the engine/brake force, we don't want to preserve anything from the last frame)
+			w->mLateralPart.WarmStart(*mBody, body_state, *w->mContactBody, contact_body_state, -w->mContactLateral, inWarmStartImpulseRatio);
 		}
 
-	mPitchRollPart.WarmStart(*mBody, Body::sFixedToWorld, inWarmStartImpulseRatio);
+	mPitchRollPart.WarmStart(*mBody, body_state, Body::sFixedToWorld, nullptr, inWarmStartImpulseRatio);
 }
 
-bool VehicleConstraint::SolveVelocityConstraint(float inDeltaTime)
+bool VehicleConstraint::SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime)
 {
+	BodyState *body_state = mBody->GetBodyStateInternal(ioBodyStates);
+
 	bool impulse = false;
 
 	// Solve suspension
 	for (Wheel *w : mWheels)
 		if (w->mContactBody != nullptr)
 		{
+			BodyState *contact_body_state = w->mContactBody->GetBodyStateInternal(ioBodyStates);
 			Vec3 neg_contact_normal = -w->mContactNormal;
 
 			// Suspension spring, note that it can only push and not pull
 			if (w->mSuspensionPart.IsActive())
-				impulse |= w->mSuspensionPart.SolveVelocityConstraint(*mBody, *w->mContactBody, neg_contact_normal, 0.0f, FLT_MAX);
+				impulse |= w->mSuspensionPart.SolveVelocityConstraint(*mBody, body_state, *w->mContactBody, contact_body_state, neg_contact_normal, 0.0f, FLT_MAX);
 
 			// When reaching the minimal suspension length only allow forces pushing the bodies away
 			if (w->mSuspensionMaxUpPart.IsActive())
-				impulse |= w->mSuspensionMaxUpPart.SolveVelocityConstraint(*mBody, *w->mContactBody, neg_contact_normal, 0.0f, FLT_MAX);
+				impulse |= w->mSuspensionMaxUpPart.SolveVelocityConstraint(*mBody, body_state, *w->mContactBody, contact_body_state, neg_contact_normal, 0.0f, FLT_MAX);
 		}
 
 	// Solve the horizontal movement of the vehicle
-	impulse |= mController->SolveLongitudinalAndLateralConstraints(inDeltaTime);
+	impulse |= mController->SolveLongitudinalAndLateralConstraints(ioBodyStates, inDeltaTime);
 
 	// Apply the pitch / roll constraint to avoid the vehicle from toppling over
 	if (mPitchRollPart.IsActive())
-		impulse |= mPitchRollPart.SolveVelocityConstraint(*mBody, Body::sFixedToWorld, mPitchRollRotationAxis, 0, FLT_MAX);
+		impulse |= mPitchRollPart.SolveVelocityConstraint(*mBody, body_state, Body::sFixedToWorld, nullptr, mPitchRollRotationAxis, 0, FLT_MAX);
 
 	return impulse;
 }

@@ -12,6 +12,7 @@
 JPH_NAMESPACE_BEGIN
 
 class BodyID;
+class BodyState;
 class IslandBuilder;
 class LargeIslandSplitter;
 class BodyManager;
@@ -166,8 +167,8 @@ public:
 	///@{
 	virtual bool				IsActive() const							{ return mEnabled; }
 	virtual void				SetupVelocityConstraint(float inDeltaTime) = 0;
-	virtual void				WarmStartVelocityConstraint(float inWarmStartImpulseRatio) = 0;
-	virtual bool				SolveVelocityConstraint(float inDeltaTime) = 0;
+	virtual void				WarmStartVelocityConstraint(BodyState *ioBodyStates, float inWarmStartImpulseRatio) = 0;
+	virtual bool				SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime) = 0;
 	///@}
 
 	/// Link bodies that are connected by this constraint in the island builder
