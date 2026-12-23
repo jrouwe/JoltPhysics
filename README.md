@@ -84,8 +84,8 @@ Why create yet another physics engine? Firstly, it has been a personal learning 
 	* Long range attachment constraints (also called tethers).
 	* Limiting the simulation to stay within a certain range of a skinned vertex.
 	* Internal pressure.
-	* Collision with simulated rigid bodies.
-	* Collision tests against soft bodies.
+	* Collision with simulated rigid bodies. Soft bodies do not collide with each other.
+	* Collision queries against soft bodies, including ray casts and shape casts.
 * A strand based hair simulation running on GPU
 	* System is based on Cosserad rods.
 	* Can use long range attachment constraints to limit the stretch of hairs.

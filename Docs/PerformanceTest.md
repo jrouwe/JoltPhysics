@@ -4,12 +4,16 @@ The performance test application contains a couple of simple scenes to test perf
 
 ## Commandline options
 
-- -s=[scene]: This allows you to select a scene, [scene] can be;
-    - Ragdoll: A scene with 16 piles of 10 ragdolls (3680 bodies) with motors active dropping on a level section.
-	- RagdollSinglePile: A single pile of 160 ragdolls (3680 bodies) with motors active dropping on a level section.
-    - ConvexVsMesh: A simpler scene of 484 convex shapes (sphere, box, convex hull, capsule) falling on a 2000 triangle mesh.
+- -s=[scene]: This allows you to select a scene, [scene] can be:
+    - Ragdoll: A scene with 16 piles of 10 ragdolls (3680 bodies) with motors active dropping on a level section. Available only when `JPH_OBJECT_STREAM` is defined. Default scene when `JPH_OBJECT_STREAM` is defined.
+	- RagdollSinglePile: A single pile of 160 ragdolls (3680 bodies) with motors active dropping on a level section. Available only when `JPH_OBJECT_STREAM` is defined.
+	- ConvexVsMesh: Drops 1764 convex shapes (boxes, spheres, capsules and convex hulls) onto a mesh of 20000 triangles.  Default scene when `JPH_OBJECT_STREAM` is not defined.
+	- ConvexHullPile: Drops a pile of complex convex hulls onto a flat floor.
 	- Pyramid: A pyramid of 1240 boxes stacked on top of each other to profile large island splitting.
 	- LargeMesh: Searches for the biggest MeshShape that can be created and then drops 4410 boxes on that mesh.
+	- CharacterVirtual: Simulates virtual characters moving over uneven terrain.
+	- MaxBodies: Simulates the maximum number of bodies the physics system supports.
+	- HighSpeed: Fires fast-moving convex objects inside an enclosed box.
 - -i=[iterations]: Number of physics steps before the test finishes.
 - -q=[quality]: This limits the motion quality types that the test will run on. By default it will test both. [quality] can be:
     - Discrete: Discrete collision detection

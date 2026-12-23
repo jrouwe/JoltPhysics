@@ -86,7 +86,7 @@ void BroadPhaseInsertionTest::PrePhysicsUpdate(const PreUpdateParams &inParams)
 
 	// Raycast before update
 	AllHitCollisionCollector<RayCastBodyCollector> hits_before;
-	mBroadPhase->CastRay(ray, hits_before);
+	mBroadPhase->CastRay(RRayCast(ray), hits_before);
 	int num_before = (int)hits_before.mHits.size();
 	BroadPhaseCastResult *results_before = hits_before.mHits.data();
 	Trace("Before update: %d results found", num_before);
@@ -101,7 +101,7 @@ void BroadPhaseInsertionTest::PrePhysicsUpdate(const PreUpdateParams &inParams)
 
 	// Raycast after update
 	AllHitCollisionCollector<RayCastBodyCollector> hits_after;
-	mBroadPhase->CastRay(ray, hits_after);
+	mBroadPhase->CastRay(RRayCast(ray), hits_after);
 	int num_after = (int)hits_after.mHits.size();
 	BroadPhaseCastResult *results_after = hits_after.mHits.data();
 	Trace("After update: %d results found", num_after);

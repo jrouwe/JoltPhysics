@@ -19,6 +19,7 @@
 #include <Jolt/Physics/Collision/CollisionDispatch.h>
 #include <Jolt/Physics/Collision/CastSphereVsTriangles.h>
 #include <Jolt/Physics/Collision/CastConvexVsTriangles.h>
+#include <Jolt/Math/FindRoot.h>
 #include "PhysicsTestContext.h"
 #include "Layers.h"
 
@@ -733,4 +734,63 @@ TEST_SUITE("CastShapeTests")
 		CHECK(collector.mHit.mFraction == 0.0f);
 		CHECK(!collector.mHit.mIsBackFaceHit);
 	}
+
+#ifdef JPH_DOUBLE_PRECISION
+	// Test that CastShape doesn't miss a small sphere far from the origin due to rounding in the broad phase and that it returns the correct fraction
+	TEST_CASE("TestCastShapeLargeCoordinates")
+	{
+		constexpr float cRadius = 0.05f;
+
+		PhysicsTestContext c;
+		BodyInterface &bi = c.GetBodyInterface();
+		BodyID id = c.CreateSphere(RVec3::sZero(), cRadius, EMotionType::Static, EMotionQuality::Discrete, Layers::NON_MOVING, EActivation::DontActivate).GetID();
+		RefConst<Shape> cast_shape = new SphereShape(cRadius);
+
+		UnitTestRandom random;
+		uniform_real_distribution<float> zero_to_one(0.0f, 1.0f);
+
+		int num_misses = 0;
+		double max_error = 0.0;
+		for (int i = 0; i < 2000; ++i)
+		{
+			// Move the sphere to a random location at earth radius and make sure the bounds in the broad phase fit tightly
+			RVec3 center = 6378137.0 * RVec3(Vec3::sRandom(random)) + RVec3(Vec3::sRandom(random));
+			bi.SetPosition(id, center, EActivation::DontActivate);
+			c.GetSystem()->OptimizeBroadPhase();
+
+			// Alternate between using an extra convex radius or not
+			ShapeCastSettings settings;
+			settings.mExtraConvexRadius = (i & 1) != 0? 0.03f : 0.0f;
+
+			// The cast can start while overlapping with the sphere and move away from it, make sure we get a hit in this case too
+			settings.mBackFaceModeConvex = EBackFaceMode::CollideWithBackFaces;
+
+			// Cast through a point well within the combined radius so that we don't test grazing hits
+			Vec3 direction = (0.5f + 9.5f * zero_to_one(random)) * Vec3::sRandom(random);
+			float combined_radius = 2.0f * cRadius + settings.mExtraConvexRadius;
+			RVec3 target = center + 0.5f * zero_to_one(random) * combined_radius * Vec3::sRandom(random);
+			RVec3 start = target - zero_to_one(random) * direction;
+
+			ClosestHitCollisionCollector<CastShapeCollector> collector;
+			c.GetSystem()->GetNarrowPhaseQuery().CastShape(RShapeCast(cast_shape, Vec3::sOne(), RMat44::sTranslation(start), direction), settings, start, collector);
+			if (!collector.HadHit())
+			{
+				++num_misses;
+				continue;
+			}
+
+			// Calculate the expected fraction in double precision: this is the same as casting a ray against a sphere with the combined radius
+			DVec3 center_to_start = start - center;
+			DVec3 d(direction);
+			double fraction1, fraction2;
+			CHECK(FindRoot(d.Dot(d), 2.0 * center_to_start.Dot(d), center_to_start.Dot(center_to_start) - Square(double(combined_radius)), fraction1, fraction2) == 2);
+			double expected_fraction = max(0.0, min(fraction1, fraction2)); // 0 if the spheres initially overlap
+
+			// Convert the difference in fraction to a distance along the cast
+			max_error = max(max_error, abs(collector.mHit.mFraction - expected_fraction) * direction.Length());
+		}
+		CHECK(num_misses == 0);
+		CHECK(max_error < 2.0 * cDefaultCollisionTolerance); // We hit the sphere at an angle so the error along the cast can be a bit bigger than the tolerance
+	}
+#endif // JPH_DOUBLE_PRECISION
 }
