@@ -1304,7 +1304,7 @@ void Vec4::SinCos(Vec4 &outSin, Vec4 &outCos) const
 	// get 0x3fc90000 (= 1.5703125) this means we can now multiply with a number of up to 2^16 without losing any bits.
 	// This leaves us with: x = (x - quadrant * 1.5703125) - quadrant * (PI / 2 - 1.5703125).
 	// PI / 2 - 1.5703125 in hexadecimal is 0x39fdaa22, stripping the lowest 12 bits we get 0x39fda000 (= 0.0004837512969970703125)
-	// This leaves uw with: x = ((x - quadrant * 1.5703125) - quadrant * 0.0004837512969970703125) - quadrant * (PI / 2 - 1.5703125 - 0.0004837512969970703125)
+	// This leaves us with: x = ((x - quadrant * 1.5703125) - quadrant * 0.0004837512969970703125) - quadrant * (PI / 2 - 1.5703125 - 0.0004837512969970703125)
 	// See: https://stackoverflow.com/questions/42455143/sine-cosine-modular-extended-precision-arithmetic
 	// After this we have x in the range [-PI / 4, PI / 4].
 	Vec4 float_quadrant = quadrant.ToFloat();

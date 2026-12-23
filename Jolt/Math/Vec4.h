@@ -287,9 +287,11 @@ public:
 	JPH_INLINE Vec4				FlipSign() const;
 
 	/// Calculate the sine and cosine for each element of this vector (input in radians)
+	/// Input values need to be in the range [-2^15 * PI, 2^15 * PI], outside that range the returned value becomes invalid. When accumulating angles, wrap them periodically, e.g. to [-PI, PI].
 	inline void					SinCos(Vec4 &outSin, Vec4 &outCos) const;
 
 	/// Calculate the tangent for each element of this vector (input in radians)
+	/// Input values need to be in the range [-2^15 * PI, 2^15 * PI], outside that range the returned value becomes invalid. Precision near the asymptotes decreases for larger angles. When accumulating angles, wrap them periodically, e.g. to [-PI, PI].
 	inline Vec4					Tan() const;
 
 	/// Calculate the arc sine for each element of this vector (returns value in the range [-PI / 2, PI / 2])
