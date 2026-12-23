@@ -182,9 +182,12 @@ void MotorcycleController::PreCollide(float inDeltaTime, PhysicsSystem &inPhysic
 			w->SetSteerAngle(steer_sign * steer_angle);
 		}
 	}
+}
 
-	// Reset applied impulse
-	mAppliedImpulse = 0;
+void MotorcycleController::PrepareSubStep()
+{
+	// The lean spring impulse is calculated per sub step, so we need to start accumulating from zero again
+	mAppliedImpulse = 0.0f;
 }
 
 bool MotorcycleController::SolveLongitudinalAndLateralConstraints(BodyState *ioBodyStates, float inDeltaTime)
@@ -208,8 +211,10 @@ bool MotorcycleController::SolveLongitudinalAndLateralConstraints(BodyState *ioB
 			const MotionProperties *mp = body->GetMotionProperties();
 			BodyState *body_state = body->GetBodyStateInternal(ioBodyStates);
 
-			Vec3 forward = body->GetRotation() * mConstraint.GetLocalForward();
-			Vec3 up = body->GetRotation() * mConstraint.GetLocalUp();
+			// Get the current rotation, the rotation of the body is only updated at the end of the step
+			Quat rotation = body_state->mDeltaRotation * body->GetRotation();
+			Vec3 forward = rotation * mConstraint.GetLocalForward();
+			Vec3 up = rotation * mConstraint.GetLocalUp();
 
 			// Calculate delta to target angle and derivative
 			float d_angle = -Sign(mTargetLean.Cross(up).Dot(forward)) * ACos(mTargetLean.Dot(up));
@@ -220,7 +225,7 @@ bool MotorcycleController::SolveLongitudinalAndLateralConstraints(BodyState *ioB
 
 			// Apply impulse taking into account the impulse we've applied earlier
 			float delta_impulse = total_impulse - mAppliedImpulse;
-			Vec3 dw = mp->MultiplyWorldSpaceInverseInertiaByVector(body->GetRotation(), delta_impulse * forward); // Delta angular velocity due to angular impulse
+			Vec3 dw = mp->MultiplyWorldSpaceInverseInertiaByVector(rotation, delta_impulse * forward); // Delta angular velocity due to angular impulse
 			body_state->mAngularVelocity += dw;
 			mAppliedImpulse = total_impulse;
 

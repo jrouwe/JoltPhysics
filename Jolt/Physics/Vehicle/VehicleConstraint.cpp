@@ -571,6 +571,9 @@ void VehicleConstraint::WarmStartVelocityConstraint(BodyState *ioBodyStates, flo
 		}
 
 	mPitchRollPart.WarmStart(*mBody, body_state, Body::sFixedToWorld, nullptr, inWarmStartImpulseRatio);
+
+	// Warm starting is done once at the start of every sub step
+	mController->PrepareSubStep();
 }
 
 bool VehicleConstraint::SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime)

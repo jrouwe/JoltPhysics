@@ -70,6 +70,9 @@ protected:
 	// Called after the wheel probes have been done
 	virtual void				PostCollide(float inDeltaTime, PhysicsSystem &inPhysicsSystem) = 0;
 
+	// Called at the start of every solver sub step, before SolveLongitudinalAndLateralConstraints is called (multiple times)
+	virtual void				PrepareSubStep()							{ /* Do nothing */ }
+
 	// Solve longitudinal and lateral constraint parts for all of the wheels
 	virtual bool				SolveLongitudinalAndLateralConstraints(BodyState *ioBodyStates, float inDeltaTime) = 0;
 
