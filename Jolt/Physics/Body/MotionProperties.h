@@ -220,31 +220,6 @@ public:
 	// FUNCTIONS BELOW THIS LINE ARE FOR INTERNAL USE ONLY
 	////////////////////////////////////////////////////////////
 
-	///@name Update linear and angular velocity (used during constraint solving)
-	///@{
-	inline void				ApplyLinearVelocityStep(Vec3Arg inLinearVelocity)
-	{
-		JPH_DET_LOG("ApplyLinearVelocityStep: " << inLinearVelocity);
-		JPH_ASSERT(BodyAccess::sCheckRights(BodyAccess::sVelocityAccess(), BodyAccess::EAccess::ReadWrite));
-		JPH_ASSERT(mCachedMotionType == EMotionType::Dynamic);
-		JPH_ASSERT(!inLinearVelocity.IsNaN());
-		mLinearVelocity = LockTranslation(inLinearVelocity);
-	}
-	inline void				AddLinearVelocityStep(Vec3Arg inLinearVelocityChange)			{ ApplyLinearVelocityStep(mLinearVelocity + inLinearVelocityChange); }
-	inline void				SubLinearVelocityStep(Vec3Arg inLinearVelocityChange)			{ ApplyLinearVelocityStep(mLinearVelocity - inLinearVelocityChange); }
-
-	inline void				ApplyAngularVelocityStep(Vec3Arg inAngularVelocity)
-	{
-		JPH_DET_LOG("ApplyAngularVelocityStep: " << inAngularVelocity);
-		JPH_ASSERT(BodyAccess::sCheckRights(BodyAccess::sVelocityAccess(), BodyAccess::EAccess::ReadWrite));
-		JPH_ASSERT(mCachedMotionType == EMotionType::Dynamic);
-		JPH_ASSERT(!inAngularVelocity.IsNaN());
-		mAngularVelocity = inAngularVelocity;
-	}
-	inline void				AddAngularVelocityStep(Vec3Arg inAngularVelocityChange)			{ ApplyAngularVelocityStep(mAngularVelocity + inAngularVelocityChange); }
-	inline void				SubAngularVelocityStep(Vec3Arg inAngularVelocityChange)			{ ApplyAngularVelocityStep(mAngularVelocity - inAngularVelocityChange); }
-	///@}
-
 	/// Apply drag (should only be called by the PhysicsSystem)
 	JPH_INLINE void			ApplyDragInternal(BodyState &ioState, float inDeltaTime) const;
 

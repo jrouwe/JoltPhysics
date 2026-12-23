@@ -257,7 +257,7 @@ bool Body::ApplyBuoyancyImpulse(float inTotalVolume, float inSubmergedVolume, Ve
 
 		// Calculate the resulting delta linear velocity due to buoyancy and drag
 		Vec3 delta_linear_velocity = (drag_impulse + buoyancy_impulse) * inverse_mass;
-		mMotionProperties->AddLinearVelocityStep(delta_linear_velocity);
+		mMotionProperties->SetLinearVelocityClamped(mMotionProperties->GetLinearVelocity() + delta_linear_velocity);
 
 		// Determine average width of the body (across the three axis)
 		float l = (size.GetX() + size.GetY() + size.GetZ()) / 3.0f;
@@ -275,7 +275,7 @@ bool Body::ApplyBuoyancyImpulse(float inTotalVolume, float inSubmergedVolume, Ve
 
 		// Calculate total delta angular velocity due to drag and buoyancy
 		Vec3 delta_angular_velocity = drag_delta_angular_velocity + inv_inertia * inRelativeCenterOfBuoyancy.Cross(buoyancy_impulse + drag_impulse);
-		mMotionProperties->AddAngularVelocityStep(delta_angular_velocity);
+		mMotionProperties->SetAngularVelocityClamped(mMotionProperties->GetAngularVelocity() + delta_angular_velocity);
 		return true;
 	}
 
