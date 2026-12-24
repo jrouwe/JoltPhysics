@@ -213,6 +213,9 @@ TEST_SUITE("EPATests")
 		CHECK_APPROX_EQUAL(normal.NormalizedOr(Vec3::sZero()), Vec3(1, 0, 0));
 	}
 
+	JPH_SUPPRESS_WARNING_PUSH
+	JPH_MSVC_SUPPRESS_WARNING(4746) // volatile access of 'X' is subject to / volatile : <iso | ms> setting; consider using __iso_volatile_load / store intrinsic functions
+
 	// Test sliver triangles that are big enough to not be considered degenerate, but for which the determinant that is used to calculate the barycentric coordinates is zero.
 	// The barycentric coordinates used to be uninitialized in this case, which resulted in random contact points.
 	TEST_CASE("TestEPASliverTriangleBarycentricCoordinates")
@@ -269,4 +272,6 @@ TEST_SUITE("EPATests")
 			CHECK_APPROX_EQUAL(closest, test_case.mClosest, 1.0e-4f);
 		}
 	}
+
+	JPH_SUPPRESS_WARNING_POP
 }
