@@ -17,6 +17,8 @@
 #include <Jolt/Physics/Collision/Shape/ScaledShape.h>
 #include <Jolt/Physics/Collision/Shape/StaticCompoundShape.h>
 #include <Jolt/Physics/Collision/Shape/MutableCompoundShape.h>
+#include <Jolt/Physics/Collision/Shape/MeshShape.h>
+#include <Jolt/Geometry/RayTriangle.h>
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
 #include <Jolt/Physics/PhysicsSystem.h>
 #include <Layers.h>
@@ -634,4 +636,106 @@ TEST_SUITE("RayShapeTests")
 		CHECK_APPROX_EQUAL(closest.mHit.mFraction, 0.3125f);
 	}
 #endif
+
+	// Test a ray against 4 copies of a triangle using RayTriangle4 and check that the results match
+	static bool sHitsTriangle4(Vec3Arg inOrigin, Vec3Arg inDirection, Vec3Arg inV0, Vec3Arg inV1, Vec3Arg inV2)
+	{
+		Vec4 fraction = RayTriangle4(inOrigin, inDirection, inV0.SplatX(), inV0.SplatY(), inV0.SplatZ(), inV1.SplatX(), inV1.SplatY(), inV1.SplatZ(), inV2.SplatX(), inV2.SplatY(), inV2.SplatZ());
+		CHECK(fraction == fraction.SplatX());
+		return fraction.GetX() <= 1.0f;
+	}
+
+	TEST_CASE("TestRayTriangleSharedEdge")
+	{
+		// Rays through the edge between two triangles should always hit one of them
+		UnitTestRandom random;
+		uniform_real_distribution<float> range(-1.0f, 1.0f);
+		for (int i = 0; i < 10000; ++i)
+		{
+			Vec3 v0(range(random), range(random), range(random));
+			Vec3 v1(range(random), range(random), range(random));
+			Vec3 normal = (v1 - v0).NormalizedOr(Vec3::sAxisX()).GetNormalizedPerpendicular();
+			Vec3 side = (v1 - v0).Cross(normal);
+			Vec3 v2 = 0.5f * (v0 + v1) + side;
+			Vec3 v3 = 0.5f * (v0 + v1) - side;
+
+			Vec3 target = v0 + 0.5f * (1.0f + range(random)) * (v1 - v0);
+			Vec3 origin = target + 5.0f * (normal + 0.5f * Vec3(range(random), range(random), range(random)));
+			Vec3 direction = 2.0f * (target - origin);
+
+			CHECK(min(RayTriangle(origin, direction, v0, v1, v2), RayTriangle(origin, direction, v1, v0, v3)) <= 1.0f);
+			CHECK((sHitsTriangle4(origin, direction, v0, v1, v2) || sHitsTriangle4(origin, direction, v1, v0, v3)));
+		}
+	}
+
+	TEST_CASE("TestRayNearlyParallelToTriangle")
+	{
+		// Rays that are nearly parallel to the triangle and pass at a distance should not hit
+		Vec3 v0(0.1f, 0, 0.2f);
+		Vec3 v1(1.1f, 0, 0.2f);
+		Vec3 v2(0.6f, 0, 1.0f);
+		for (float slope = 1.0e-3f; slope > 1.0e-9f; slope *= 0.5f)
+			for (float distance = 0.01f; distance < 2.0f; distance *= 1.5f)
+				for (float sign : { -1.0f, 1.0f })
+				{
+					Vec3 origin(-3.0f, sign * slope, 0.2f - distance);
+					Vec3 direction(8.0f, -2.0f * sign * slope, 0);
+					CHECK(RayTriangle(origin, direction, v0, v1, v2) == FLT_MAX);
+					CHECK(!sHitsTriangle4(origin, direction, v0, v1, v2));
+				}
+	}
+
+	// Create a flat grid of 2 * inSize x 2 * inSize quads of 0.5m
+	static ShapeRefC sCreateGrid(int inSize)
+	{
+		TriangleList triangles;
+		for (int z = -inSize; z < inSize; ++z)
+			for (int x = -inSize; x < inSize; ++x)
+			{
+				Float3 v0(0.5f * float(x), 0, 0.5f * float(z));
+				Float3 v1(0.5f * float(x), 0, 0.5f * float(z + 1));
+				Float3 v2(0.5f * float(x + 1), 0, 0.5f * float(z + 1));
+				Float3 v3(0.5f * float(x + 1), 0, 0.5f * float(z));
+				triangles.push_back(Triangle(v0, v1, v2));
+				triangles.push_back(Triangle(v0, v2, v3));
+			}
+		return MeshShapeSettings(triangles).Create().Get();
+	}
+
+	TEST_CASE("TestRayMeshSharedEdges")
+	{
+		// Rays that hit edges and vertices of a mesh should not pass through it
+		ShapeRefC shape = sCreateGrid(24);
+		for (float origin_x : { 0.0f, 0.1f, 0.25f })
+			for (int z = 16; z <= 64; ++z)
+				for (int x = -16; x <= 16; ++x)
+				{
+					Vec3 origin(origin_x, 1.6f, 4.0f);
+					Vec3 direction = 2.0f * (Vec3(0.125f * float(x), 0, 0.125f * float(z)) - origin);
+					RayCastResult hit;
+					CHECK(shape->CastRay(RayCast(origin, direction), SubShapeIDCreator(), hit));
+					CHECK_APPROX_EQUAL(hit.mFraction, 0.5f);
+				}
+	}
+
+	TEST_CASE("TestRaySeamBetweenMeshes")
+	{
+		// Rays that hit the seam between two rotated bodies should not pass between them
+		PhysicsTestContext context;
+		ShapeRefC shape = sCreateGrid(8);
+		Quat rotation = Quat::sRotation(Vec3::sAxisY(), 0.3f);
+		RVec3 seam(50.0f, 0, 20.0f);
+		for (float x : { -4.0f, 4.0f })
+			context.GetBodyInterface().CreateAndAddBody(BodyCreationSettings(shape, seam + rotation * Vec3(x, 0, 0), rotation, EMotionType::Static, Layers::NON_MOVING), EActivation::DontActivate);
+
+		for (int z = -24; z <= 24; ++z)
+			for (int x = -8; x <= 8; ++x)
+			{
+				RVec3 target = seam + rotation * Vec3(0, 0, 0.125f * float(z));
+				Vec3 offset(0.25f * float(x), 1.6f, 0.3f);
+				RayCastResult hit;
+				CHECK(context.GetSystem()->GetNarrowPhaseQuery().CastRay(RRayCast(target + offset, -2.0f * offset), hit));
+				CHECK_APPROX_EQUAL(hit.mFraction, 0.5f);
+			}
+	}
 }
