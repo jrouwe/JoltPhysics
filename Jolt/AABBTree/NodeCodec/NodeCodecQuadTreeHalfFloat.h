@@ -62,6 +62,9 @@ public:
 	class EncodingContext
 	{
 	public:
+		/// Maximum error that vertex quantization introduces as a fraction of the size of the mesh (half a step of 21 bits, see TriangleCodecIndexed8BitPackSOA4Flags)
+		static constexpr float			cMaxQuantizationError = 0.5f / ((1 << 21) - 1);
+
 		/// Mimics the size a call to NodeAllocate() would add to the buffer
 		void							PrepareNodeAllocate(const AABBTreeBuilder::Node *inNode, uint64 &ioBufferSize) const
 		{
@@ -87,6 +90,10 @@ public:
 			// Remember the start of the node
 			size_t node_start = ioBuffer.size();
 
+			// The triangle codec quantizes the vertices relative to the bounds of the entire mesh, which can move them slightly
+			// outside of the bounds of their node. Expand the bounds so that they still contain the quantized triangles.
+			Vec3 quantization_error = cMaxQuantizationError * (inNodeBoundsMax - inNodeBoundsMin) + FLT_EPSILON * Vec3::sMax(inNodeBoundsMin.Abs(), inNodeBoundsMax.Abs());
+
 			// Fill in bounds
 			Node *node = ioBuffer.Allocate<Node>();
 
@@ -97,12 +104,14 @@ public:
 					const AABBTreeBuilder::Node *this_node = ioChildren[i];
 
 					// Copy bounding box
-					node->mBoundsMinX[i] = HalfFloatConversion::FromFloat<HalfFloatConversion::ROUND_TO_NEG_INF>(this_node->mBounds.mMin.GetX());
-					node->mBoundsMinY[i] = HalfFloatConversion::FromFloat<HalfFloatConversion::ROUND_TO_NEG_INF>(this_node->mBounds.mMin.GetY());
-					node->mBoundsMinZ[i] = HalfFloatConversion::FromFloat<HalfFloatConversion::ROUND_TO_NEG_INF>(this_node->mBounds.mMin.GetZ());
-					node->mBoundsMaxX[i] = HalfFloatConversion::FromFloat<HalfFloatConversion::ROUND_TO_POS_INF>(this_node->mBounds.mMax.GetX());
-					node->mBoundsMaxY[i] = HalfFloatConversion::FromFloat<HalfFloatConversion::ROUND_TO_POS_INF>(this_node->mBounds.mMax.GetY());
-					node->mBoundsMaxZ[i] = HalfFloatConversion::FromFloat<HalfFloatConversion::ROUND_TO_POS_INF>(this_node->mBounds.mMax.GetZ());
+					Vec3 bounds_min = this_node->mBounds.mMin - quantization_error;
+					Vec3 bounds_max = this_node->mBounds.mMax + quantization_error;
+					node->mBoundsMinX[i] = HalfFloatConversion::FromFloat<HalfFloatConversion::ROUND_TO_NEG_INF>(bounds_min.GetX());
+					node->mBoundsMinY[i] = HalfFloatConversion::FromFloat<HalfFloatConversion::ROUND_TO_NEG_INF>(bounds_min.GetY());
+					node->mBoundsMinZ[i] = HalfFloatConversion::FromFloat<HalfFloatConversion::ROUND_TO_NEG_INF>(bounds_min.GetZ());
+					node->mBoundsMaxX[i] = HalfFloatConversion::FromFloat<HalfFloatConversion::ROUND_TO_POS_INF>(bounds_max.GetX());
+					node->mBoundsMaxY[i] = HalfFloatConversion::FromFloat<HalfFloatConversion::ROUND_TO_POS_INF>(bounds_max.GetY());
+					node->mBoundsMaxZ[i] = HalfFloatConversion::FromFloat<HalfFloatConversion::ROUND_TO_POS_INF>(bounds_max.GetZ());
 
 					// Store triangle count
 					node->mNodeProperties[i] = this_node->GetTriangleCount() << TRIANGLE_COUNT_SHIFT;

@@ -6,6 +6,14 @@
 
 JPH_NAMESPACE_BEGIN
 
+/// Multiplier for the upper bound of the round off error in the barycentric coordinates of a ray vs triangle test.
+/// A ray that hits the edge between two triangles can fall just outside of both when we don't take round off into account.
+static constexpr float cRayTriangleTolerance = FLT_EPSILON;
+
+/// Max tolerance as a fraction of the triangle size. For a ray that is (nearly) parallel to the triangle the round off error
+/// can become bigger than the triangle, this avoids that the ray hits when it passes next to the triangle.
+static constexpr float cRayTriangleMaxTolerance = 1.0e-3f;
+
 /// Intersect ray with triangle, returns closest point or FLT_MAX if no hit (branch less version)
 /// Adapted from: http://en.wikipedia.org/wiki/M%C3%B6ller%E2%80%93Trumbore_intersection_algorithm
 JPH_INLINE float RayTriangle(Vec3Arg inOrigin, Vec3Arg inDirection, Vec3Arg inV0, Vec3Arg inV1, Vec3Arg inV2)
@@ -36,6 +44,14 @@ JPH_INLINE float RayTriangle(Vec3Arg inOrigin, Vec3Arg inDirection, Vec3Arg inV0
 	// Calculate distance from inV0 to ray origin
 	Vec3 s = inOrigin - inV0;
 
+	// Calculate tolerance for u and v
+	Vec3 abs_s = s.Abs();
+	Vec3 abs_d = inDirection.Abs();
+	Vec3 abs_e = e1.Abs() + e2.Abs();
+	Vec3 max_error = abs_d * abs_e.Swizzle<SWIZZLE_Y, SWIZZLE_Z, SWIZZLE_X>() + abs_d.Swizzle<SWIZZLE_Y, SWIZZLE_Z, SWIZZLE_X>() * abs_e; // Cross product but with + and in the order Z, X, Y
+	Vec3 tolerance = Vec3::sReplicate(cRayTriangleTolerance * abs_s.Swizzle<SWIZZLE_Z, SWIZZLE_X, SWIZZLE_Y>().Dot(max_error)) / det.Abs();
+	tolerance = Vec3::sMin(tolerance, Vec3::sReplicate(cRayTriangleMaxTolerance));
+
 	// Calculate u parameter
 	Vec3 u = Vec3::sReplicate(s.Dot(p)) / det;
 
@@ -57,12 +73,12 @@ JPH_INLINE float RayTriangle(Vec3Arg inOrigin, Vec3Arg inDirection, Vec3Arg inV0
 				UVec4::sOr
 				(
 					det_near_zero,
-					Vec3::sLess(u, zero)
+					Vec3::sLess(u, -tolerance)
 				),
 				UVec4::sOr
 				(
-					Vec3::sLess(v, zero),
-					Vec3::sGreater(u + v, one)
+					Vec3::sLess(v, -tolerance),
+					Vec3::sGreater(u + v, one + tolerance)
 				)
 			),
 			Vec3::sLess(t, zero)
@@ -117,6 +133,16 @@ JPH_INLINE Vec4 RayTriangle4(Vec3Arg inOrigin, Vec3Arg inDirection, Vec4Arg inV0
 	Vec4 sy = inOrigin.SplatY() - inV0Y;
 	Vec4 sz = inOrigin.SplatZ() - inV0Z;
 
+	// Calculate tolerance for u and v
+	Vec4 abs_dx = dx.Abs();
+	Vec4 abs_dy = dy.Abs();
+	Vec4 abs_dz = dz.Abs();
+	Vec4 abs_ex = e1x.Abs() + e2x.Abs();
+	Vec4 abs_ey = e1y.Abs() + e2y.Abs();
+	Vec4 abs_ez = e1z.Abs() + e2z.Abs();
+	Vec4 max_error = sx.Abs() * (abs_dy * abs_ez + abs_dz * abs_ey) + sy.Abs() * (abs_dz * abs_ex + abs_dx * abs_ez) + sz.Abs() * (abs_dx * abs_ey + abs_dy * abs_ex);
+	Vec4 tolerance = Vec4::sMin(cRayTriangleTolerance * max_error, cRayTriangleMaxTolerance * det);
+
 	// Calculate u parameter and flip sign if determinant was negative
 	Vec4 u = Vec4::sXor(sx * px + sy * py + sz * pz, det_sign);
 
@@ -140,12 +166,12 @@ JPH_INLINE Vec4 RayTriangle4(Vec3Arg inOrigin, Vec3Arg inDirection, Vec4Arg inV0
 				UVec4::sOr
 				(
 					det_near_zero,
-					Vec4::sLess(u, zero)
+					Vec4::sLess(u, -tolerance)
 				),
 				UVec4::sOr
 				(
-					Vec4::sLess(v, zero),
-					Vec4::sGreater(u + v, det)
+					Vec4::sLess(v, -tolerance),
+					Vec4::sGreater(u + v, det + tolerance)
 				)
 			),
 			Vec4::sLess(t, zero)
