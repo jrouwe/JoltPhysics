@@ -62,23 +62,22 @@ public:
 	static inline float		sGetMinusJV(const BodyState *inState1, const BodyState *inState2, Vec3Arg inR1, Vec3Arg inR2, Vec3Arg inWorldSpaceAxis)
 	{
 		// Calculate jacobian multiplied by linear velocity
-		float jv;
+		Vec3 acc;
 		if constexpr (Type1 != EMotionType::Static && Type2 != EMotionType::Static)
-			jv = inWorldSpaceAxis.Dot(inState1->mLinearVelocity - inState2->mLinearVelocity);
+			acc = inWorldSpaceAxis * (inState1->mLinearVelocity - inState2->mLinearVelocity);
 		else if constexpr (Type1 != EMotionType::Static)
-			jv = inWorldSpaceAxis.Dot(inState1->mLinearVelocity);
+			acc = inWorldSpaceAxis * inState1->mLinearVelocity;
 		else if constexpr (Type2 != EMotionType::Static)
-			jv = -inWorldSpaceAxis.Dot(inState2->mLinearVelocity);
+			acc = inWorldSpaceAxis * (-inState2->mLinearVelocity);
 		else
 			JPH_ASSERT(false); // Static vs static is nonsensical!
 
-		// Calculate jacobian multiplied by angular velocity
 		if constexpr (Type1 != EMotionType::Static)
-			jv += inR1.Cross(inWorldSpaceAxis).Dot(inState1->mAngularVelocity);
+			acc += inR1.Cross(inWorldSpaceAxis) * inState1->mAngularVelocity;
 		if constexpr (Type2 != EMotionType::Static)
-			jv -= inR2.Cross(inWorldSpaceAxis).Dot(inState2->mAngularVelocity);
+			acc -= inR2.Cross(inWorldSpaceAxis) * inState2->mAngularVelocity;
 
-		return jv;
+		return acc.ReduceSum();
 	}
 
 	static inline float	sGetImpulse(const BodyState *inState1, const BodyState *inState2, Vec3Arg inR1, Vec3Arg inR2, float inEffectiveMass, Vec3Arg inWorldSpaceAxis, float inBias = 0.0f)
