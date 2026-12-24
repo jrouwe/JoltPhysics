@@ -212,4 +212,66 @@ TEST_SUITE("EPATests")
 		CHECK_APPROX_EQUAL(pb, Vec3(-1, 0, 0));
 		CHECK_APPROX_EQUAL(normal.NormalizedOr(Vec3::sZero()), Vec3(1, 0, 0));
 	}
+
+	JPH_SUPPRESS_WARNING_PUSH
+	JPH_MSVC_SUPPRESS_WARNING(4746) // volatile access of 'X' is subject to / volatile : <iso | ms> setting; consider using __iso_volatile_load / store intrinsic functions
+
+	// Test sliver triangles that are big enough to not be considered degenerate, but for which the determinant that is used to calculate the barycentric coordinates is zero.
+	// The barycentric coordinates used to be uninitialized in this case, which resulted in random contact points.
+	TEST_CASE("TestEPASliverTriangleBarycentricCoordinates")
+	{
+		using Triangle = EPAConvexHullBuilder::Triangle;
+
+		struct TestCase
+		{
+			Vec3			mPositions[3];
+			bool			mLambdaRelativeTo0;
+			Vec3			mClosest;
+		};
+
+		// The 3rd vertex is almost on the line through the first two. Its offset is so small that it gets lost when calculating the squared length of an edge.
+		constexpr float cOffset = 1.0f / 16384.0f;
+		const TestCase test_cases[] = {
+			// Origin on the edge between the 1st and 2nd vertex
+			{ { Vec3(-1, 0, 1), Vec3(3, 0, -3), Vec3(0, cOffset, 0) }, true, Vec3::sZero() },
+			{ { Vec3(-1, 0, 1), Vec3(3, 0, -3), Vec3(2, cOffset, -2) }, false, Vec3::sZero() },
+
+			// Origin on the edge between the reference vertex and the 3rd vertex
+			{ { Vec3(1, 0, -1), Vec3(5, 0, -5), Vec3(-1, cOffset, 1) }, true, Vec3::sZero() },
+			{ { Vec3(5, 0, -5), Vec3(1, 0, -1), Vec3(-1, cOffset, 1) }, false, Vec3::sZero() },
+
+			// Origin beyond the end of the triangle, closest to the vertex that is not the reference vertex
+			{ { Vec3(5, 0, -5), Vec3(1, 0, -1), Vec3(4, cOffset, -4) }, true, Vec3(1, 0, -1) },
+			{ { Vec3(1, 0, -1), Vec3(5, 0, -5), Vec3(4, cOffset, -4) }, false, Vec3(1, 0, -1) }
+		};
+
+		for (const TestCase &test_case : test_cases)
+		{
+			const Vec3 *p = test_case.mPositions;
+
+			// Construct the triangle in memory filled with garbage so that uninitialized members have a predictable, invalid value.
+			// The writes are volatile to avoid that the compiler removes them.
+			alignas(Triangle) uint8 buffer[sizeof(Triangle)];
+			for (volatile uint8 &b : buffer)
+				b = 0xcd;
+			const Triangle *t = ::new (buffer) Triangle(0, 1, 2, p);
+
+			// The triangle should not be seen as degenerate or else we're not testing the right thing
+			CHECK(t->mClosestLenSq != FLT_MAX);
+
+			// The closest point should be on the triangle
+			CHECK(t->mLambda[0] >= 0.0f);
+			CHECK(t->mLambda[1] >= 0.0f);
+			CHECK(t->mLambda[0] + t->mLambda[1] <= 1.0f);
+
+			// Check that it is the point closest to the origin
+			CHECK(t->mLambdaRelativeTo0 == test_case.mLambdaRelativeTo0);
+			Vec3 closest = t->mLambdaRelativeTo0?
+				p[0] + t->mLambda[0] * (p[1] - p[0]) + t->mLambda[1] * (p[2] - p[0])
+				: p[1] + t->mLambda[0] * (p[0] - p[1]) + t->mLambda[1] * (p[2] - p[1]);
+			CHECK_APPROX_EQUAL(closest, test_case.mClosest, 1.0e-4f);
+		}
+	}
+
+	JPH_SUPPRESS_WARNING_POP
 }
