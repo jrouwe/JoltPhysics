@@ -815,8 +815,8 @@ void ContactConstraintManager::TemplatedGetContactsFromCache(ContactAllocator &i
 			constraint->mFrictionLambda[1] = output_cm->mFrictionLambda[1];
 			constraint->mAngularFrictionLambda = output_cm->mAngularFrictionLambda;
 
-			// Calculate effective mass etc.
-			sCalculateConstraintProperties<Type1, Type2>(*constraint);
+			// Calculate initial normal velocity for restitution
+			sCalculateNormalVelocity<Type1, Type2>(*constraint);
 
 		#ifdef JPH_DEBUG_RENDERER
 			// Draw the manifold
@@ -1114,8 +1114,8 @@ void ContactConstraintManager::TemplatedAddContactConstraint(ContactAllocator &i
 			constraint->mAngularFrictionLambda = 0.0f;
 		}
 
-		// Calculate effective mass etc.
-		sCalculateConstraintProperties<Type1, Type2>(*constraint);
+		// Calculate initial normal velocity for restitution
+		sCalculateNormalVelocity<Type1, Type2>(*constraint);
 
 #ifdef JPH_DEBUG_RENDERER
 		// Draw the manifold
@@ -1361,26 +1361,71 @@ bool ContactConstraintManager::WereBodiesInContact(const BodyID &inBody1ID, cons
 }
 
 template <EMotionType Type1, EMotionType Type2>
-void ContactConstraintManager::sCalculateConstraintProperties(ContactConstraint &ioConstraint)
+void ContactConstraintManager::sCalculateNormalVelocity(ContactConstraint &ioConstraint)
+{
+	const MotionProperties *mp1 = ioConstraint.mBody1->GetMotionPropertiesUnchecked();
+	const MotionProperties *mp2 = ioConstraint.mBody2->GetMotionPropertiesUnchecked();
+
+	Vec3 ws_normal = ioConstraint.GetWorldSpaceNormal();
+
+	for (uint32 i = 0; i < ioConstraint.mNumContactPoints; ++i)
+	{
+		WorldContactPoint &wcp = ioConstraint.mContactPoints[i];
+
+		// Fetch world space contact points
+		Vec3 r1 = Vec3::sLoadFloat3Unsafe(wcp.mPosition1WS);
+		Vec3 r2 = Vec3::sLoadFloat3Unsafe(wcp.mPosition2WS);
+
+		// Calculate velocity of collision points
+		Vec3 relative_velocity;
+		if constexpr (Type1 != EMotionType::Static && Type2 != EMotionType::Static)
+			relative_velocity = mp2->GetPointVelocityCOM(r2) - mp1->GetPointVelocityCOM(r1);
+		else if constexpr (Type1 != EMotionType::Static)
+			relative_velocity = -mp1->GetPointVelocityCOM(r1);
+		else if constexpr (Type2 != EMotionType::Static)
+			relative_velocity = mp2->GetPointVelocityCOM(r2);
+		else
+		{
+			JPH_ASSERT(false, "Static vs static makes no sense");
+			relative_velocity = Vec3::sZero();
+		}
+
+		wcp.mNormalVelocity = relative_velocity.Dot(ws_normal);
+	}
+}
+
+template <EMotionType Type1, EMotionType Type2>
+void ContactConstraintManager::sCalculateConstraintProperties(ContactConstraint &ioConstraint, const BodyState *inBodyStates)
 {
 	using ContactPart = ContactConstraintPart<Type1, Type2>;
 
-	MotionProperties *mp1 = ioConstraint.mBody1->GetMotionPropertiesUnchecked();
-	MotionProperties *mp2 = ioConstraint.mBody2->GetMotionPropertiesUnchecked();
+	const BodyState *state1 = inBodyStates + ioConstraint.mBodyState1;
+	const BodyState *state2 = inBodyStates + ioConstraint.mBodyState2;
 
 	// Get scaled inverse mass and inertia
-	// Note that this function is called during collision detection, at this point the BodyStates have not been created yet
 	BodyMassState mass1, mass2;
-	mass1.mInvMass = ioConstraint.mInvMass1;
 	if constexpr (Type1 == EMotionType::Dynamic)
-		mass1.mInvInertia = SymMat33(ioConstraint.mInvInertiaScale1 * mp1->GetInverseInertiaForRotation(Mat44::sRotation(ioConstraint.mBody1->GetRotation())));
+	{
+		mass1 = *state1;
+		mass1.mInvMass = ioConstraint.mInvMass1;
+		mass1.mInvInertia *= ioConstraint.mInvInertiaScale1;
+	}
 	else
+	{
+		mass1.mInvMass = 0.0f;
 		mass1.mInvInertia = SymMat33::sZero();
-	mass2.mInvMass = ioConstraint.mInvMass2;
+	}
 	if constexpr (Type2 == EMotionType::Dynamic)
-		mass2.mInvInertia = SymMat33(ioConstraint.mInvInertiaScale2 * mp2->GetInverseInertiaForRotation(Mat44::sRotation(ioConstraint.mBody2->GetRotation())));
+	{
+		mass2 = *state2;
+		mass2.mInvMass = ioConstraint.mInvMass2;
+		mass2.mInvInertia *= ioConstraint.mInvInertiaScale2;
+	}
 	else
+	{
+		mass2.mInvMass = 0.0f;
 		mass2.mInvInertia = SymMat33::sZero();
+	}
 
 	Vec3 ws_normal = ioConstraint.GetWorldSpaceNormal();
 
@@ -1399,22 +1444,6 @@ void ContactConstraintManager::sCalculateConstraintProperties(ContactConstraint 
 
 		// Calculate effective mass
 		wcp.mNonPenetrationEffectiveMass = ContactPart::sGetEffectiveMass(&mass1, &mass2, r1, r2, ws_normal);
-
-		// Calculate velocity of collision points
-		Vec3 relative_velocity;
-		if constexpr (Type1 != EMotionType::Static && Type2 != EMotionType::Static)
-			relative_velocity = mp2->GetPointVelocityCOM(r2) - mp1->GetPointVelocityCOM(r1);
-		else if constexpr (Type1 != EMotionType::Static)
-			relative_velocity = -mp1->GetPointVelocityCOM(r1);
-		else if constexpr (Type2 != EMotionType::Static)
-			relative_velocity = mp2->GetPointVelocityCOM(r2);
-		else
-		{
-			JPH_ASSERT(false, "Static vs static makes no sense");
-			relative_velocity = Vec3::sZero();
-		}
-		
-		wcp.mNormalVelocity = relative_velocity.Dot(ws_normal);
 	}
 
 	// Finalize friction points
@@ -1441,6 +1470,46 @@ void ContactConstraintManager::sCalculateConstraintProperties(ContactConstraint 
 	ioConstraint.mFrictionEffectiveMass[0] = ContactPart::sGetEffectiveMass(&mass1, &mass2, friction_r1, friction_r2, t1);
 	ioConstraint.mFrictionEffectiveMass[1] = ContactPart::sGetEffectiveMass(&mass1, &mass2, friction_r1, friction_r2, t2);
 	ioConstraint.mAngularFrictionEffectiveMass = AngularFrictionConstraintPart<Type1, Type2>::sGetEffectiveMass(&mass1, &mass2, ws_normal);
+}
+
+void ContactConstraintManager::CalculateConstraintProperties(const uint32 *inConstraintOffsetBegin, const uint32 *inConstraintOffsetEnd, const BodyState *inBodyStates)
+{
+	JPH_PROFILE_FUNCTION();
+
+	// Build dispatch table
+	using DispatchFunc = void (*)(ContactConstraint &, const BodyState *);
+	static const DispatchFunc table[] = {
+		nullptr, // Static vs static doesn't exist
+		nullptr, // Static vs kinematic doesn't exist
+		sCalculateConstraintProperties<EMotionType::Static, EMotionType::Dynamic>,
+
+		nullptr, // Kinematic vs static doesn't exist
+		nullptr, // Kinematic vs kinematic doesn't exist
+		sCalculateConstraintProperties<EMotionType::Kinematic, EMotionType::Dynamic>,
+
+		sCalculateConstraintProperties<EMotionType::Dynamic, EMotionType::Static>,
+		sCalculateConstraintProperties<EMotionType::Dynamic, EMotionType::Kinematic>,
+		sCalculateConstraintProperties<EMotionType::Dynamic, EMotionType::Dynamic>
+	};
+
+	if (inConstraintOffsetBegin >= inConstraintOffsetEnd)
+		return;
+
+	ContactConstraint *next_constraint = reinterpret_cast<ContactConstraint *>(mConstraints + *inConstraintOffsetBegin);
+	for (const uint32 *next_constraint_offset = inConstraintOffsetBegin + 1; next_constraint != nullptr; ++next_constraint_offset)
+	{
+		ContactConstraint &constraint = *next_constraint;
+		if (next_constraint_offset < inConstraintOffsetEnd)
+		{
+			next_constraint = reinterpret_cast<ContactConstraint *>(mConstraints + *next_constraint_offset);
+			PrefetchL1(next_constraint);
+		}
+		else
+			next_constraint = nullptr;
+
+		// Dispatch to the correct templated form
+		table[constraint.mFunctionIdx](constraint, inBodyStates);
+	}
 }
 
 template <EMotionType Type1, EMotionType Type2>

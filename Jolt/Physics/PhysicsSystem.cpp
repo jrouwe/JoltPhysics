@@ -1423,6 +1423,10 @@ void PhysicsSystem::JobSolve(const PhysicsUpdateContext *ioContext, PhysicsUpdat
 							// Only for the first sub step we need to apply a ratio
 							float sub_step_warm_start_impulse_ratio = sub_step == 0? warm_start_impulse_ratio : 1.0f;
 	
+							// Effective masses only need to be calculated once
+							if (sub_step == 0)
+								mContactManager.CalculateConstraintProperties(contacts_begin, contacts_end, ioStep->mBodyStates);
+
 							ConstraintManager::sWarmStartVelocityConstraints(active_constraints, constraints_begin, constraints_end, ioStep->mBodyStates, sub_step_warm_start_impulse_ratio);
 	 						mContactManager.WarmStartVelocityConstraints(contacts_begin, contacts_end, ioStep->mBodyStates, sub_step_warm_start_impulse_ratio);
 							break;
@@ -1567,6 +1571,10 @@ void PhysicsSystem::JobSolve(const PhysicsUpdateContext *ioContext, PhysicsUpdat
 				{
 					ApplyGravity(ioStep->mBodyStates, body_start, body_end, sub_step_delta_time);
 			
+					// Effective masses only need to be calculated once
+					if (sub_step == 0)
+						mContactManager.CalculateConstraintProperties(contacts_begin, contacts_end, ioStep->mBodyStates);
+
 					ConstraintManager::sWarmStartVelocityConstraints(active_constraints, constraints_begin, constraints_end, ioStep->mBodyStates, sub_step_warm_start_impulse_ratio);
 					mContactManager.WarmStartVelocityConstraints(contacts_begin, contacts_end, ioStep->mBodyStates, sub_step_warm_start_impulse_ratio);
 

@@ -19,6 +19,7 @@ public:
 								SymMat33() = default;
 	JPH_INLINE explicit			SymMat33(float inA, float inB, float inC, float inD, float inE, float inF) : mElements { inA, inB, inC, inD, inE, inF } { }
 	JPH_INLINE					SymMat33(Mat44Arg inM) : mElements { inM(0, 0), inM(1, 1), inM(2, 2), inM(1, 0), inM(2, 1), inM(2, 0) } { }
+	SymMat33 &					operator = (const SymMat33 &inM2) = default;
 
 	JPH_INLINE explicit			operator Mat44 () const
 	{
@@ -49,6 +50,18 @@ public:
 		return diagonal * inV
 			+ off_diagonal * inV.Swizzle<SWIZZLE_Y, SWIZZLE_Z, SWIZZLE_X>()
 			+ (off_diagonal * inV).Swizzle<SWIZZLE_Z, SWIZZLE_X, SWIZZLE_Y>();
+	}
+
+	/// Comparison
+	JPH_INLINE bool				operator == (const SymMat33 &inM2) const	{ return memcmp(mElements, inM2.mElements, sizeof(mElements)) == 0; }
+	JPH_INLINE bool				operator != (const SymMat33 &inM2) const	{ return !(*this == inM2); }
+
+	/// Multiply matrix with float
+	JPH_INLINE SymMat33 &		operator *= (float inV)
+	{
+		for (float &e : mElements)
+			e *= inV;
+		return *this;
 	}
 
 private:

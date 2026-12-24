@@ -27,6 +27,15 @@ TEST_SUITE("SymMat33Tests")
 		CHECK(identity * Vec3(1, 2, 3) == Vec3(1, 2, 3));
 	}
 
+	TEST_CASE("TestSymMat33Equals")
+	{
+		SymMat33 a(1, 2, 3, 4, 5, 6);
+		SymMat33 b(1, 2, 3, 4, 5, 7);
+		CHECK(a != b);
+		SymMat33 c(1, 2, 3, 4, 5, 6);
+		CHECK(a == c);
+	}
+
 	TEST_CASE("TestSymMat33Construct")
 	{
 		// Construct from elements, diagonal first
@@ -42,6 +51,14 @@ TEST_SUITE("SymMat33Tests")
 		Mat44 mat = sCreateMat44();
 		mat.SetTranslation(Vec3(7, 8, 9));
 		CHECK(Mat44(SymMat33(mat)) == sCreateMat44());
+	}
+
+	TEST_CASE("TestSymMat33MultiplyFloat")
+	{
+		SymMat33 mat(1, 2, 3, 4, 5, 6);
+		SymMat33 &result = mat *= 2.0f;
+		CHECK(&result == &mat);
+		CHECK(mat == SymMat33(2, 4, 6, 8, 10, 12));
 	}
 
 	TEST_CASE("TestSymMat33MultiplyVec3")

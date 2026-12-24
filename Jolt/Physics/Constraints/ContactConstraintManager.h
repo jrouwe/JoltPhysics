@@ -183,6 +183,10 @@ public:
 		return reinterpret_cast<const ContactConstraint *>(mConstraints + inConstraintOffset)->mReportContactSolved;
 	}
 
+	/// Calculate effective masses and friction points, needs to be called once per simulation step before WarmStartVelocityConstraints.
+	/// Uses only the mass and inertia from the body states so the result doesn't depend on the order in which constraints are processed.
+	void						CalculateConstraintProperties(const uint32 *inConstraintOffsetBegin, const uint32 *inConstraintOffsetEnd, const BodyState *inBodyStates);
+
 	/// Apply last frame's impulses as an initial guess for this frame's impulses
 	void						WarmStartVelocityConstraints(const uint32 *inConstraintOffsetBegin, const uint32 *inConstraintOffsetEnd, BodyState *ioBodyStates, float inWarmStartImpulseRatio);
 
@@ -527,9 +531,14 @@ private:
 	template <EMotionType Type1, EMotionType Type2>
 	void						TemplatedAddContactConstraint(ContactAllocator &ioContactAllocator, bool &ioActivateAndLinkBodies, BodyPairHandle inBodyPairHandle, Body &inBody1, Body &inBody2, const ContactManifold &inManifold);
 
-	/// Internal helper function to precompute constraint values.
+	/// Internal helper function to calculate the relative velocity along the normal at the contact points before gravity and impulses are applied.
+	/// Called when the constraint is created as the velocities in the body states have already been modified by the time CalculateConstraintProperties is called.
 	template <EMotionType Type1, EMotionType Type2>
-	static void					sCalculateConstraintProperties(ContactConstraint &ioConstraint);
+	static void					sCalculateNormalVelocity(ContactConstraint &ioConstraint);
+
+	/// Internal helper function to precompute constraint values. Templated to the motion type to reduce the amount of branches and calculations.
+	template <EMotionType Type1, EMotionType Type2>
+	static void					sCalculateConstraintProperties(ContactConstraint &ioConstraint, const BodyState *inBodyStates);
 
 	/// Internal helper function to warm start contact constraint. Templated to the motion type to reduce the amount of branches and calculations.
 	template <EMotionType Type1, EMotionType Type2>
