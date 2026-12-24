@@ -1363,6 +1363,8 @@ bool ContactConstraintManager::WereBodiesInContact(const BodyID &inBody1ID, cons
 template <EMotionType Type1, EMotionType Type2>
 void ContactConstraintManager::sCalculateConstraintProperties(ContactConstraint &ioConstraint)
 {
+	using ContactPart = ContactConstraintPart<Type1, Type2>;
+
 	MotionProperties *mp1 = ioConstraint.mBody1->GetMotionPropertiesUnchecked();
 	MotionProperties *mp2 = ioConstraint.mBody2->GetMotionPropertiesUnchecked();
 
@@ -1396,7 +1398,7 @@ void ContactConstraintManager::sCalculateConstraintProperties(ContactConstraint 
 		friction_r2 += r2;
 
 		// Calculate effective mass
-		wcp.mNonPenetrationEffectiveMass = ContactConstraintPart<Type1, Type2>::sGetEffectiveMass(&mass1, &mass2, r1, r2, ws_normal);
+		wcp.mNonPenetrationEffectiveMass = ContactPart::sGetEffectiveMass(&mass1, &mass2, r1, r2, ws_normal);
 
 		// Calculate velocity of collision points
 		Vec3 relative_velocity;
@@ -1436,8 +1438,8 @@ void ContactConstraintManager::sCalculateConstraintProperties(ContactConstraint 
 	ioConstraint.GetTangents(t1, t2);
 
 	// Calculate effective mass for friction constraint
-	ioConstraint.mFrictionEffectiveMass[0] = ContactConstraintPart<Type1, Type2>::sGetEffectiveMass(&mass1, &mass2, friction_r1, friction_r2, t1);
-	ioConstraint.mFrictionEffectiveMass[1] = ContactConstraintPart<Type1, Type2>::sGetEffectiveMass(&mass1, &mass2, friction_r1, friction_r2, t2);
+	ioConstraint.mFrictionEffectiveMass[0] = ContactPart::sGetEffectiveMass(&mass1, &mass2, friction_r1, friction_r2, t1);
+	ioConstraint.mFrictionEffectiveMass[1] = ContactPart::sGetEffectiveMass(&mass1, &mass2, friction_r1, friction_r2, t2);
 	ioConstraint.mAngularFrictionEffectiveMass = AngularFrictionConstraintPart<Type1, Type2>::sGetEffectiveMass(&mass1, &mass2, ws_normal);
 }
 
@@ -1545,6 +1547,8 @@ void ContactConstraintManager::WarmStartVelocityConstraints(const uint32 *inCons
 template <EMotionType Type1, EMotionType Type2>
 void ContactConstraintManager::sSolveVelocityConstraint(ContactConstraint &ioConstraint, BodyState *ioBodyStates, const PhysicsSettings &inSettings, Vec3Arg inGravity, float inDeltaTime, bool inCorrectPosition)
 {
+	using ContactPart = ContactConstraintPart<Type1, Type2>;
+
 	BodyState *state1 = ioBodyStates + ioConstraint.mBodyState1;
 	BodyState *state2 = ioBodyStates + ioConstraint.mBodyState2;
 
@@ -1617,7 +1621,7 @@ void ContactConstraintManager::sSolveVelocityConstraint(ContactConstraint &ioCon
 		}
 
 		// Calculate jacobian multiplied by linear velocity
-		float jv = ContactConstraintPart<Type1, Type2>::sGetMinusJV(state1, state2, r1, r2, ws_normal);
+		float jv = ContactPart::sGetMinusJV(state1, state2, r1, r2, ws_normal);
 
 		// Lagrange multiplier
 		float lambda = wcp.mNonPenetrationEffectiveMass * (mass_scale * jv - normal_velocity_bias) - lambda_scale * wcp.mNonPenetrationLambda;
@@ -1677,8 +1681,8 @@ void ContactConstraintManager::sSolveVelocityConstraint(ContactConstraint &ioCon
 				float surface_velocity1 = t1.Dot(ws_surface_velocity);
 				float surface_velocity2 = t2.Dot(ws_surface_velocity);
 
-				lambda1 = ioConstraint.mFrictionLambda[0] + ContactConstraintPart<Type1, Type2>::sGetImpulse(state1, state2, friction_r1, friction_r2, ioConstraint.mFrictionEffectiveMass[0], t1, surface_velocity1);
-				lambda2 = ioConstraint.mFrictionLambda[1] + ContactConstraintPart<Type1, Type2>::sGetImpulse(state1, state2, friction_r1, friction_r2, ioConstraint.mFrictionEffectiveMass[1], t2, surface_velocity2);
+				lambda1 = ioConstraint.mFrictionLambda[0] + ContactPart::sGetImpulse(state1, state2, friction_r1, friction_r2, ioConstraint.mFrictionEffectiveMass[0], t1, surface_velocity1);
+				lambda2 = ioConstraint.mFrictionLambda[1] + ContactPart::sGetImpulse(state1, state2, friction_r1, friction_r2, ioConstraint.mFrictionEffectiveMass[1], t2, surface_velocity2);
 
 				// If the total lambda that we will apply is too large, scale it back
 				float total_lambda_sq = Square(lambda1) + Square(lambda2);
@@ -1767,7 +1771,7 @@ void ContactConstraintManager::sSolveVelocityConstraint(ContactConstraint &ioCon
 						float force_delta_velocity = min(0.0f, relative_acceleration.Dot(ws_normal) * inDeltaTime);
 
 						float bias = ioConstraint.mCombinedRestitution * (wcp.mNormalVelocity - force_delta_velocity);
-						float lambda = wcp.mNonPenetrationEffectiveMass * (ContactConstraintPart<Type1, Type2>::sGetMinusJV(state1, state2, r1, r2, ws_normal) - bias);
+						float lambda = wcp.mNonPenetrationEffectiveMass * (ContactPart::sGetMinusJV(state1, state2, r1, r2, ws_normal) - bias);
 
 						// Contact constraints can only push and not pull
 						lambda = max(lambda, -wcp.mNonPenetrationLambda);
