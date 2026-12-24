@@ -684,23 +684,23 @@ JPH_INLINE ContactConstraintManager::ContactConstraint *ContactConstraintManager
 	{
 		const MotionProperties *mp1 = inBody1.GetMotionPropertiesUnchecked();
 		constraint->mInvMass1 = inSettings.mInvMassScale1 * mp1->GetInverseMass();
-		constraint->mInvInertia1 = Mat33(inSettings.mInvInertiaScale1 * mp1->GetInverseInertiaForRotation(Mat44::sRotation(inBody1.GetRotation())));
+		constraint->mInvInertia1 = SymMat33(inSettings.mInvInertiaScale1 * mp1->GetInverseInertiaForRotation(Mat44::sRotation(inBody1.GetRotation())));
 	}
 	else
 	{
 		constraint->mInvMass1 = 0.0f;
-		constraint->mInvInertia1 = Mat33::sZero();
+		constraint->mInvInertia1 = SymMat33::sZero();
 	}
 	if constexpr (Type2 == EMotionType::Dynamic)
 	{
 		const MotionProperties *mp2 = inBody2.GetMotionPropertiesUnchecked();
 		constraint->mInvMass2 = inSettings.mInvMassScale2 * mp2->GetInverseMass();
-		constraint->mInvInertia2 = Mat33(inSettings.mInvInertiaScale2 * mp2->GetInverseInertiaForRotation(Mat44::sRotation(inBody2.GetRotation())));
+		constraint->mInvInertia2 = SymMat33(inSettings.mInvInertiaScale2 * mp2->GetInverseInertiaForRotation(Mat44::sRotation(inBody2.GetRotation())));
 	}
 	else
 	{
 		constraint->mInvMass2 = 0.0f;
-		constraint->mInvInertia2 = Mat33::sZero();
+		constraint->mInvInertia2 = SymMat33::sZero();
 	}
 	constraint->mCachedManifoldHandle = inCachedManifoldHandle;
 	constraint->mFunctionIdx = sGetFunctionIdxMakeInactiveStatic(inBody1, inBody2);
@@ -1380,9 +1380,6 @@ void ContactConstraintManager::sCalculateConstraintProperties(ContactConstraint 
 
 	Vec3 ws_normal = ioConstraint.GetWorldSpaceNormal();
 
-	Mat44 inv_i1 = ioConstraint.mInvInertia1.ToMat44();
-	Mat44 inv_i2 = ioConstraint.mInvInertia2.ToMat44();
-
 	Vec3 friction_r1 = Vec3::sZero(), friction_r2 = Vec3::sZero();
 	for (uint32 i = 0; i < ioConstraint.mNumContactPoints; ++i)
 	{
@@ -1397,7 +1394,7 @@ void ContactConstraintManager::sCalculateConstraintProperties(ContactConstraint 
 		friction_r2 += r2;
 
 		// Calculate effective mass
-		wcp.mNonPenetrationEffectiveMass = ContactConstraintPart<Type1, Type2>::sGetEffectiveMass(r1, r2, ioConstraint.mInvMass1, inv_i1, ioConstraint.mInvMass2, inv_i2, ws_normal);
+		wcp.mNonPenetrationEffectiveMass = ContactConstraintPart<Type1, Type2>::sGetEffectiveMass(r1, r2, ioConstraint.mInvMass1, ioConstraint.mInvInertia1, ioConstraint.mInvMass2, ioConstraint.mInvInertia2, ws_normal);
 
 		// Calculate velocity of collision points
 		Vec3 relative_velocity;
@@ -1437,9 +1434,9 @@ void ContactConstraintManager::sCalculateConstraintProperties(ContactConstraint 
 	ioConstraint.GetTangents(t1, t2);
 
 	// Calculate effective mass for friction constraint
-	ioConstraint.mFrictionEffectiveMass[0] = ContactConstraintPart<Type1, Type2>::sGetEffectiveMass(friction_r1, friction_r2, ioConstraint.mInvMass1, inv_i1, ioConstraint.mInvMass2, inv_i2, t1);
-	ioConstraint.mFrictionEffectiveMass[1] = ContactConstraintPart<Type1, Type2>::sGetEffectiveMass(friction_r1, friction_r2, ioConstraint.mInvMass1, inv_i1, ioConstraint.mInvMass2, inv_i2, t2);
-	ioConstraint.mAngularFrictionEffectiveMass = AngularFrictionConstraintPart<Type1, Type2>::sGetEffectiveMass(inv_i1, inv_i2, ws_normal);
+	ioConstraint.mFrictionEffectiveMass[0] = ContactConstraintPart<Type1, Type2>::sGetEffectiveMass(friction_r1, friction_r2, ioConstraint.mInvMass1, ioConstraint.mInvInertia1, ioConstraint.mInvMass2, ioConstraint.mInvInertia2, t1);
+	ioConstraint.mFrictionEffectiveMass[1] = ContactConstraintPart<Type1, Type2>::sGetEffectiveMass(friction_r1, friction_r2, ioConstraint.mInvMass1, ioConstraint.mInvInertia1, ioConstraint.mInvMass2, ioConstraint.mInvInertia2, t2);
+	ioConstraint.mAngularFrictionEffectiveMass = AngularFrictionConstraintPart<Type1, Type2>::sGetEffectiveMass(ioConstraint.mInvInertia1, ioConstraint.mInvInertia2, ws_normal);
 }
 
 template <EMotionType Type1, EMotionType Type2>
@@ -1449,9 +1446,6 @@ void ContactConstraintManager::sWarmStartConstraint(ContactConstraint &ioConstra
 	BodyState *state2 = ioBodyStates + ioConstraint.mBodyState2;
 
 	Vec3 ws_normal = ioConstraint.GetWorldSpaceNormal();
-
-	Mat44 inv_i1 = ioConstraint.mInvInertia1.ToMat44();
-	Mat44 inv_i2 = ioConstraint.mInvInertia2.ToMat44();
 
 	// Warm starting: Apply impulse from last frame
 	for (uint32 i = 0; i < ioConstraint.mNumContactPoints; ++i)
@@ -1470,12 +1464,12 @@ void ContactConstraintManager::sWarmStartConstraint(ContactConstraint &ioConstra
 		if constexpr (Type1 == EMotionType::Dynamic)
 		{
 			state1->mLinearVelocity -= ioConstraint.mInvMass1 * impulse;
-			state1->mAngularVelocity -= inv_i1.Multiply3x3(r1.Cross(impulse));
+			state1->mAngularVelocity -= ioConstraint.mInvInertia1 * r1.Cross(impulse);
 		}
 		if constexpr (Type2 == EMotionType::Dynamic)
 		{
 			state2->mLinearVelocity += ioConstraint.mInvMass2 * impulse;
-			state2->mAngularVelocity += inv_i2.Multiply3x3(r2.Cross(impulse));
+			state2->mAngularVelocity += ioConstraint.mInvInertia2 * r2.Cross(impulse);
 		}
 	}
 
@@ -1495,13 +1489,13 @@ void ContactConstraintManager::sWarmStartConstraint(ContactConstraint &ioConstra
 	{
 		Vec3 friction_r1 = Vec3::sLoadFloat3Unsafe(ioConstraint.mFrictionPoint1);
 		state1->mLinearVelocity -= ioConstraint.mInvMass1 * impulse;
-		state1->mAngularVelocity -= inv_i1.Multiply3x3(friction_r1.Cross(impulse) + angular_impulse);
+		state1->mAngularVelocity -= ioConstraint.mInvInertia1 * (friction_r1.Cross(impulse) + angular_impulse);
 	}
 	if constexpr (Type2 == EMotionType::Dynamic)
 	{
 		Vec3 friction_r2 = Vec3::sLoadFloat3Unsafe(ioConstraint.mFrictionPoint2);
 		state2->mLinearVelocity += ioConstraint.mInvMass2 * impulse;
-		state2->mAngularVelocity += inv_i2.Multiply3x3(friction_r2.Cross(impulse) + angular_impulse);
+		state2->mAngularVelocity += ioConstraint.mInvInertia2 * (friction_r2.Cross(impulse) + angular_impulse);
 	}
 }
 
@@ -1561,9 +1555,6 @@ void ContactConstraintManager::sSolveVelocityConstraint(ContactConstraint &ioCon
 		delta_pos -= state1->mDeltaPosition;
 	if constexpr (Type2 != EMotionType::Static)
 		delta_pos += state2->mDeltaPosition;
-
-	Mat44 inv_i1 = ioConstraint.mInvInertia1.ToMat44();
-	Mat44 inv_i2 = ioConstraint.mInvInertia2.ToMat44();
 
 	// Apply non-penetration constraints
 	for (uint32 i = 0; i < ioConstraint.mNumContactPoints; ++i)
@@ -1640,12 +1631,12 @@ void ContactConstraintManager::sSolveVelocityConstraint(ContactConstraint &ioCon
 		if constexpr (Type1 == EMotionType::Dynamic)
 		{
 			state1->mLinearVelocity -= ioConstraint.mInvMass1 * impulse;
-			state1->mAngularVelocity -= inv_i1.Multiply3x3(r1.Cross(impulse));
+			state1->mAngularVelocity -= ioConstraint.mInvInertia1 * r1.Cross(impulse);
 		}
 		if constexpr (Type2 == EMotionType::Dynamic)
 		{
 			state2->mLinearVelocity += ioConstraint.mInvMass2 * impulse;
-			state2->mAngularVelocity += inv_i2.Multiply3x3(r2.Cross(impulse));
+			state2->mAngularVelocity += ioConstraint.mInvInertia2 * r2.Cross(impulse);
 		}
 	}
 
@@ -1717,12 +1708,12 @@ void ContactConstraintManager::sSolveVelocityConstraint(ContactConstraint &ioCon
 			if constexpr (Type1 == EMotionType::Dynamic)
 			{
 				state1->mLinearVelocity -= ioConstraint.mInvMass1 * impulse;
-				state1->mAngularVelocity -= inv_i1.Multiply3x3(friction_r1.Cross(impulse) + angular_impulse);
+				state1->mAngularVelocity -= ioConstraint.mInvInertia1 * (friction_r1.Cross(impulse) + angular_impulse);
 			}
 			if constexpr (Type2 == EMotionType::Dynamic)
 			{
 				state2->mLinearVelocity += ioConstraint.mInvMass2 * impulse;
-				state2->mAngularVelocity += inv_i2.Multiply3x3(friction_r2.Cross(impulse) + angular_impulse);
+				state2->mAngularVelocity += ioConstraint.mInvInertia2 * (friction_r2.Cross(impulse) + angular_impulse);
 			}
 		}
 
@@ -1783,12 +1774,12 @@ void ContactConstraintManager::sSolveVelocityConstraint(ContactConstraint &ioCon
 						if constexpr (Type1 == EMotionType::Dynamic)
 						{
 							state1->mLinearVelocity -= ioConstraint.mInvMass1 * impulse;
-							state1->mAngularVelocity -= inv_i1.Multiply3x3(r1.Cross(impulse));
+							state1->mAngularVelocity -= ioConstraint.mInvInertia1 * r1.Cross(impulse);
 						}
 						if constexpr (Type2 == EMotionType::Dynamic)
 						{
 							state2->mLinearVelocity += ioConstraint.mInvMass2 * impulse;
-							state2->mAngularVelocity += inv_i2.Multiply3x3(r2.Cross(impulse));
+							state2->mAngularVelocity += ioConstraint.mInvInertia2 * r2.Cross(impulse);
 						}
 					}
 				}

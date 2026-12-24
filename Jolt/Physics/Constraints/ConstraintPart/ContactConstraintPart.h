@@ -5,6 +5,7 @@
 #pragma once
 
 #include <Jolt/Physics/Body/Body.h>
+#include <Jolt/Math/SymMat33.h>
 
 JPH_NAMESPACE_BEGIN
 
@@ -13,7 +14,7 @@ template <EMotionType Type1, EMotionType Type2>
 class ContactConstraintPart
 {
 public:
-	static inline float		sGetEffectiveMass(Vec3Arg inR1, Vec3Arg inR2, float inInvM1, Mat44Arg inInvI1, float inInvM2, Mat44Arg inInvI2, Vec3Arg inWorldSpaceAxis)
+	static inline float		sGetEffectiveMass(Vec3Arg inR1, Vec3Arg inR2, float inInvM1, SymMat33Arg inInvI1, float inInvM2, SymMat33Arg inInvI2, Vec3Arg inWorldSpaceAxis)
 	{
 		// Calculate inverse effective mass: K = J M^-1 J^T
 		float inv_effective_mass;
@@ -21,7 +22,7 @@ public:
 		if constexpr (Type1 == EMotionType::Dynamic)
 		{
 			Vec3 r1_cross_axis = inR1.Cross(inWorldSpaceAxis);
-			Vec3 inv_i1_r1_cross_axis = inInvI1.Multiply3x3(r1_cross_axis);
+			Vec3 inv_i1_r1_cross_axis = inInvI1 * r1_cross_axis;
 			inv_effective_mass = inInvM1 + inv_i1_r1_cross_axis.Dot(r1_cross_axis);
 		}
 		else
@@ -30,7 +31,7 @@ public:
 		if constexpr (Type2 == EMotionType::Dynamic)
 		{
 			Vec3 r2_cross_axis = inR2.Cross(inWorldSpaceAxis);
-			Vec3 inv_i2_r2_cross_axis = inInvI2.Multiply3x3(r2_cross_axis);
+			Vec3 inv_i2_r2_cross_axis = inInvI2 * r2_cross_axis;
 			inv_effective_mass += inInvM2 + inv_i2_r2_cross_axis.Dot(r2_cross_axis);
 		}
 

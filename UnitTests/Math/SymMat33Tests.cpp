@@ -1,0 +1,80 @@
+// Jolt Physics Library (https://github.com/jrouwe/JoltPhysics)
+// SPDX-FileCopyrightText: 2026 Jorrit Rouwe
+// SPDX-License-Identifier: MIT
+
+#include "UnitTestFramework.h"
+#include <Jolt/Math/SymMat33.h>
+
+TEST_SUITE("SymMat33Tests")
+{
+	// Symmetric matrix with a different value for each unique element: a = 1, b = 2, c = 3, d = 4, e = 5, f = 6
+	static Mat44 sCreateMat44()
+	{
+		return Mat44(Vec4(1, 4, 6, 0), Vec4(4, 2, 5, 0), Vec4(6, 5, 3, 0), Vec4(0, 0, 0, 1));
+	}
+
+	TEST_CASE("TestSymMat33Zero")
+	{
+		SymMat33 zero = SymMat33::sZero();
+		CHECK(Mat44(zero) == Mat44(Vec4::sZero(), Vec4::sZero(), Vec4::sZero(), Vec4(0, 0, 0, 1)));
+		CHECK(zero * Vec3(1, 2, 3) == Vec3::sZero());
+	}
+
+	TEST_CASE("TestSymMat33Identity")
+	{
+		SymMat33 identity = SymMat33::sIdentity();
+		CHECK(Mat44(identity) == Mat44::sIdentity());
+		CHECK(identity * Vec3(1, 2, 3) == Vec3(1, 2, 3));
+	}
+
+	TEST_CASE("TestSymMat33Construct")
+	{
+		// Construct from elements, diagonal first
+		CHECK(Mat44(SymMat33(1, 2, 3, 4, 5, 6)) == sCreateMat44());
+
+		// Construct from Mat44
+		CHECK(Mat44(SymMat33(sCreateMat44())) == sCreateMat44());
+	}
+
+	TEST_CASE("TestSymMat33ConstructIgnoresTranslation")
+	{
+		// Only the upper left 3x3 part should be used
+		Mat44 mat = sCreateMat44();
+		mat.SetTranslation(Vec3(7, 8, 9));
+		CHECK(Mat44(SymMat33(mat)) == sCreateMat44());
+	}
+
+	TEST_CASE("TestSymMat33MultiplyVec3")
+	{
+		// Surround the matrix with other values to detect reading outside of the matrix
+		SymMat33 matrices[] = { SymMat33(100, 200, 300, 400, 500, 600), SymMat33(1, 2, 3, 4, 5, 6), SymMat33(700, 800, 900, 1000, 1100, 1200) };
+		const SymMat33 &mat = matrices[1];
+
+		// The unit axes should return the columns of the matrix
+		CHECK(mat * Vec3::sAxisX() == Vec3(1, 4, 6));
+		CHECK(mat * Vec3::sAxisY() == Vec3(4, 2, 5));
+		CHECK(mat * Vec3::sAxisZ() == Vec3(6, 5, 3));
+
+		CHECK(mat * Vec3(1, 2, 3) == Vec3(27, 23, 25));
+		CHECK(mat * Vec3(-1, 2, -3) == Vec3(-11, -15, -5));
+	}
+
+	TEST_CASE("TestSymMat33MultiplyVec3Random")
+	{
+		// Compare with Mat44 for random matrices
+		UnitTestRandom random;
+		uniform_real_distribution<float> element(-10.0f, 10.0f);
+		for (int i = 0; i < 1000; ++i)
+		{
+			float a = element(random), b = element(random), c = element(random), d = element(random), e = element(random), f = element(random);
+			Mat44 mat44(Vec4(a, d, f, 0), Vec4(d, b, e, 0), Vec4(f, e, c, 0), Vec4(0, 0, 0, 1));
+
+			float x = element(random), y = element(random), z = element(random);
+			Vec3 v(x, y, z);
+
+			Vec3 expected = mat44.Multiply3x3(v);
+			CHECK_APPROX_EQUAL(SymMat33(a, b, c, d, e, f) * v, expected, 1.0e-3f);
+			CHECK_APPROX_EQUAL(SymMat33(mat44) * v, expected, 1.0e-3f);
+		}
+	}
+}

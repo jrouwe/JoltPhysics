@@ -13,15 +13,15 @@ template <EMotionType Type1, EMotionType Type2>
 class AngularFrictionConstraintPart
 {
 public:
-	static inline float	sGetEffectiveMass(Mat44Arg inInvI1, Mat44Arg inInvI2, Vec3Arg inWorldSpaceAxis)
+	static inline float	sGetEffectiveMass(SymMat33Arg inInvI1, SymMat33Arg inInvI2, Vec3Arg inWorldSpaceAxis)
 	{
 		float inv_effective_mass = 0.0f;
 		if constexpr (Type1 == EMotionType::Dynamic && Type2 == EMotionType::Dynamic)
-			inv_effective_mass = inWorldSpaceAxis.Dot(inInvI1.Multiply3x3(inWorldSpaceAxis) + inInvI2.Multiply3x3(inWorldSpaceAxis));
+			inv_effective_mass = inWorldSpaceAxis.Dot(inInvI1 * inWorldSpaceAxis + inInvI2 * inWorldSpaceAxis);
 		else if constexpr (Type1 == EMotionType::Dynamic)
-			inv_effective_mass = inWorldSpaceAxis.Dot(inInvI1.Multiply3x3(inWorldSpaceAxis));
+			inv_effective_mass = inWorldSpaceAxis.Dot(inInvI1 * inWorldSpaceAxis);
 		else if constexpr (Type2 == EMotionType::Dynamic)
-			inv_effective_mass = inWorldSpaceAxis.Dot(inInvI2.Multiply3x3(inWorldSpaceAxis));
+			inv_effective_mass = inWorldSpaceAxis.Dot(inInvI2 * inWorldSpaceAxis);
 		else
 			JPH_ASSERT(false); // Static vs static is nonsensical!
 

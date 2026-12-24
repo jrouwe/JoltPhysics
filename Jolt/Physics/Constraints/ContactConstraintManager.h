@@ -424,32 +424,6 @@ private:
 	ManifoldCache *				mReadCache = nullptr;						///< The cache we're currently reading from (fixed at the start of the step so that it remains even after we swap mCacheWriteIdx in FinalizeContactCacheAndCallContactPointRemovedCallbacks, valid only during stepping)
 	ManifoldCache *				mWriteCache = nullptr;						///< The cache we're currently writing to (fixed at the start of the step so that it remains even after we swap mCacheWriteIdx in FinalizeContactCacheAndCallContactPointRemovedCallbacks, valid only during stepping)
 
-	class Mat33
-	{
-	public:
-								Mat33() = default;
-								Mat33(Float3 inC0, Float3 inC1, Float3 inC2) : mCol { inC0, inC1, inC2 } { }
-		JPH_INLINE				Mat33(Mat44Arg inInertia)
-		{
-			for (int i = 0; i < 3; ++i)
-				inInertia.GetColumn3(i).StoreFloat3(&mCol[i]);
-		}
-
-		JPH_INLINE Mat44		ToMat44() const
-		{
-			return Mat44(Vec4(Vec3::sLoadFloat3Unsafe(mCol[0]), 0), Vec4(Vec3::sLoadFloat3Unsafe(mCol[1]), 0), Vec4(Vec3::sLoadFloat3Unsafe(mCol[2]), 0), Vec4(0, 0, 0, 1));
-		}
-
-		JPH_INLINE static Mat33	sZero()
-		{
-			Float3 zero(0, 0, 0);
-			return Mat33(zero, zero, zero);
-		}
-
-	private:
-		Float3					mCol[3];
-	};
-
 	/// World space contact point, used for solving penetrations
 	class WorldContactPoint
 	{
@@ -513,9 +487,9 @@ private:
 		Float3					mRelativeLinearSurfaceVelocity;
 		Float3					mRelativeAngularSurfaceVelocity;
 		float					mInvMass1;
-		Mat33					mInvInertia1;
+		SymMat33				mInvInertia1;
 		float					mInvMass2;
-		Mat33					mInvInertia2;
+		SymMat33				mInvInertia2;
 		float					mFrictionEffectiveMass[2];
 		float					mFrictionLambda[2];
 		float					mAngularFrictionEffectiveMass;
