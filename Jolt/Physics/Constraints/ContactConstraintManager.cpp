@@ -1442,12 +1442,16 @@ void ContactConstraintManager::sCalculateConstraintProperties(ContactConstraint 
 template <EMotionType Type1, EMotionType Type2>
 void ContactConstraintManager::sWarmStartConstraint(ContactConstraint &ioConstraint, BodyState *ioBodyStates, float inWarmStartImpulseRatio)
 {
+	const MotionProperties *mp1 = ioConstraint.mBody1->GetMotionPropertiesUnchecked();
+	const MotionProperties *mp2 = ioConstraint.mBody2->GetMotionPropertiesUnchecked();
+
 	BodyState *state1 = ioBodyStates + ioConstraint.mBodyState1;
 	BodyState *state2 = ioBodyStates + ioConstraint.mBodyState2;
 
 	Vec3 ws_normal = ioConstraint.GetWorldSpaceNormal();
 
 	// Warm starting: Apply impulse from last frame
+	// Note that nothing reads the linear velocity in this function so we only need to call LockTranslation when applying the last impulse
 	for (uint32 i = 0; i < ioConstraint.mNumContactPoints; ++i)
 	{
 		WorldContactPoint &wcp = ioConstraint.mContactPoints[i];
@@ -1488,13 +1492,13 @@ void ContactConstraintManager::sWarmStartConstraint(ContactConstraint &ioConstra
 	if constexpr (Type1 == EMotionType::Dynamic)
 	{
 		Vec3 friction_r1 = Vec3::sLoadFloat3Unsafe(ioConstraint.mFrictionPoint1);
-		state1->mLinearVelocity -= ioConstraint.mInvMass1 * impulse;
+		state1->mLinearVelocity = mp1->LockTranslation(state1->mLinearVelocity - ioConstraint.mInvMass1 * impulse);
 		state1->mAngularVelocity -= ioConstraint.mInvInertia1 * (friction_r1.Cross(impulse) + angular_impulse);
 	}
 	if constexpr (Type2 == EMotionType::Dynamic)
 	{
 		Vec3 friction_r2 = Vec3::sLoadFloat3Unsafe(ioConstraint.mFrictionPoint2);
-		state2->mLinearVelocity += ioConstraint.mInvMass2 * impulse;
+		state2->mLinearVelocity = mp2->LockTranslation(state2->mLinearVelocity + ioConstraint.mInvMass2 * impulse);
 		state2->mAngularVelocity += ioConstraint.mInvInertia2 * (friction_r2.Cross(impulse) + angular_impulse);
 	}
 }
@@ -1630,12 +1634,12 @@ void ContactConstraintManager::sSolveVelocityConstraint(ContactConstraint &ioCon
 		Vec3 impulse = lambda * ws_normal;
 		if constexpr (Type1 == EMotionType::Dynamic)
 		{
-			state1->mLinearVelocity -= ioConstraint.mInvMass1 * impulse;
+			state1->mLinearVelocity = mp1->LockTranslation(state1->mLinearVelocity - ioConstraint.mInvMass1 * impulse);
 			state1->mAngularVelocity -= ioConstraint.mInvInertia1 * r1.Cross(impulse);
 		}
 		if constexpr (Type2 == EMotionType::Dynamic)
 		{
-			state2->mLinearVelocity += ioConstraint.mInvMass2 * impulse;
+			state2->mLinearVelocity = mp2->LockTranslation(state2->mLinearVelocity + ioConstraint.mInvMass2 * impulse);
 			state2->mAngularVelocity += ioConstraint.mInvInertia2 * r2.Cross(impulse);
 		}
 	}
@@ -1707,12 +1711,12 @@ void ContactConstraintManager::sSolveVelocityConstraint(ContactConstraint &ioCon
 			// Apply the linear and angular friction impulse
 			if constexpr (Type1 == EMotionType::Dynamic)
 			{
-				state1->mLinearVelocity -= ioConstraint.mInvMass1 * impulse;
+				state1->mLinearVelocity = mp1->LockTranslation(state1->mLinearVelocity - ioConstraint.mInvMass1 * impulse);
 				state1->mAngularVelocity -= ioConstraint.mInvInertia1 * (friction_r1.Cross(impulse) + angular_impulse);
 			}
 			if constexpr (Type2 == EMotionType::Dynamic)
 			{
-				state2->mLinearVelocity += ioConstraint.mInvMass2 * impulse;
+				state2->mLinearVelocity = mp2->LockTranslation(state2->mLinearVelocity + ioConstraint.mInvMass2 * impulse);
 				state2->mAngularVelocity += ioConstraint.mInvInertia2 * (friction_r2.Cross(impulse) + angular_impulse);
 			}
 		}
@@ -1773,12 +1777,12 @@ void ContactConstraintManager::sSolveVelocityConstraint(ContactConstraint &ioCon
 						Vec3 impulse = lambda * ws_normal;
 						if constexpr (Type1 == EMotionType::Dynamic)
 						{
-							state1->mLinearVelocity -= ioConstraint.mInvMass1 * impulse;
+							state1->mLinearVelocity = mp1->LockTranslation(state1->mLinearVelocity - ioConstraint.mInvMass1 * impulse);
 							state1->mAngularVelocity -= ioConstraint.mInvInertia1 * r1.Cross(impulse);
 						}
 						if constexpr (Type2 == EMotionType::Dynamic)
 						{
-							state2->mLinearVelocity += ioConstraint.mInvMass2 * impulse;
+							state2->mLinearVelocity = mp2->LockTranslation(state2->mLinearVelocity + ioConstraint.mInvMass2 * impulse);
 							state2->mAngularVelocity += ioConstraint.mInvInertia2 * r2.Cross(impulse);
 						}
 					}
