@@ -52,14 +52,12 @@ class PointConstraintPart
 			// v' = v + M^-1 P
 			if (inBody1.IsDynamic())
 			{
-				const MotionProperties *mp1 = inBody1.GetMotionProperties();
-				ioState1->mLinearVelocity = mp1->LockTranslation(ioState1->mLinearVelocity - mp1->GetInverseMass() * inLambda);
+				ioState1->mLinearVelocity = ioState1->LockTranslation(ioState1->mLinearVelocity - ioState1->mInvMass * inLambda);
 				ioState1->mAngularVelocity -= mInvI1_R1X * inLambda;
 			}
 			if (inBody2.IsDynamic())
 			{
-				const MotionProperties *mp2 = inBody2.GetMotionProperties();
-				ioState2->mLinearVelocity = mp2->LockTranslation(ioState2->mLinearVelocity + mp2->GetInverseMass() * inLambda);
+				ioState2->mLinearVelocity = ioState2->LockTranslation(ioState2->mLinearVelocity + ioState2->mInvMass * inLambda);
 				ioState2->mAngularVelocity += mInvI2_R2X * inLambda;
 			}
 			return true;

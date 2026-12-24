@@ -1321,6 +1321,18 @@ void PhysicsSystem::JobPreSolve(PhysicsUpdateContext *ioContext, PhysicsUpdateCo
 		const Body &body = mBodyManager.GetBody(body_ids[i]);
 		const MotionProperties *mp = body.GetMotionPropertiesUnchecked();
 		BodyState &state = ioStep->mBodyStates[i];
+		Vec3(mp->GetLinearDOFsMask().ReinterpretAsFloat()).StoreFloat3(&state.mLinearDOFsMask);
+		if (body.IsDynamic())
+		{
+			state.mInvMass = mp->GetInverseMass();
+			state.mInvInertia = SymMat33(mp->GetInverseInertiaForRotation(Mat44::sRotation(body.GetRotation())));
+		}
+		else
+		{
+			// Kinematic bodies have infinite mass (note that MotionProperties can contain a non-zero inverse mass for when the body becomes dynamic)
+			state.mInvMass = 0.0f;
+			state.mInvInertia = SymMat33::sZero();
+		}
 		state.mLinearVelocity = mp->GetLinearVelocity();
 		state.mAngularVelocity = mp->GetAngularVelocity();
 		state.mDeltaPosition = Vec3::sZero();

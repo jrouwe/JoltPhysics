@@ -4,10 +4,39 @@
 
 #pragma once
 
+#include <Jolt/Math/SymMat33.h>
+
 JPH_NAMESPACE_BEGIN
 
-/// State of a body, internally used during the simulation step to have a compact representation of the relevant properties
-class BodyState
+/// Cached inverse mass and world space inverse inertia tensor of a Body
+class BodyMassState
+{
+public:
+	/// Takes a translation vector inV and returns a vector where the components that are not allowed by mLinearDOFsMask are set to 0
+	JPH_INLINE Vec3	LockTranslation(Vec3Arg inV) const							{ return Vec3::sAnd(inV, Vec3::sLoadFloat3Unsafe(mLinearDOFsMask)); }
+
+	Float3			mLinearDOFsMask;											///< Mask for linear degrees of freedom (0 = locked, 0xffffffff = free)
+	float			mInvMass;													///< Inverse mass of the body (0 if infinite mass)
+	SymMat33		mInvInertia;												///< Inverse inertia tensor in world space (0 if infinite mass)
+};
+
+/// Current (cached) velocity of a Body
+class BodyVelocityState
+{
+public:
+	/// Velocity of a point (relative to the center of mass)
+	Vec3			GetPointVelocityCOM(Vec3Arg inPointRelativeToCOM) const		{ return mLinearVelocity + mAngularVelocity.Cross(inPointRelativeToCOM); }
+
+	/// Get the velocity of a body given its state. Bodies without a state (inState == nullptr, see Body::GetBodyStateInternal) don't move.
+	static Vec3		sGetLinearVelocity(const BodyVelocityState *inState)		{ return inState != nullptr? inState->mLinearVelocity : Vec3::sZero(); }
+	static Vec3		sGetAngularVelocity(const BodyVelocityState *inState)		{ return inState != nullptr? inState->mAngularVelocity : Vec3::sZero(); }
+
+	Vec3			mLinearVelocity;											///< World space linear velocity of the center of mass (m / s)
+	Vec3			mAngularVelocity;											///< World space angular velocity (rad / s)
+};
+
+/// Position and rotation delta for a Body
+class BodyPositionState
 {
 public:
 	void			AddRotationStep(Vec3Arg inAngularVelocityTimesDeltaTime)
@@ -29,17 +58,13 @@ public:
 		}
 	}
 
-	/// Velocity of a point (relative to the center of mass)
-	Vec3			GetPointVelocityCOM(Vec3Arg inPointRelativeToCOM) const		{ return mLinearVelocity + mAngularVelocity.Cross(inPointRelativeToCOM); }
+	Vec3			mDeltaPosition;												///< Change in center of mass position
+	Quat			mDeltaRotation;												///< Change in orientation
+};
 
-	/// Get the velocity of a body given its state. Bodies without a state (inState == nullptr, see Body::GetBodyStateInternal) don't move.
-	static Vec3		sGetLinearVelocity(const BodyState *inState)				{ return inState != nullptr? inState->mLinearVelocity : Vec3::sZero(); }
-	static Vec3		sGetAngularVelocity(const BodyState *inState)				{ return inState != nullptr? inState->mAngularVelocity : Vec3::sZero(); }
-
-	Vec3			mLinearVelocity;
-	Vec3			mAngularVelocity;
-	Vec3			mDeltaPosition;
-	Quat			mDeltaRotation;
+/// State of a body, internally used during the simulation step to have a compact representation of the relevant properties
+class BodyState : public BodyMassState, public BodyVelocityState, public BodyPositionState
+{
 };
 
 JPH_NAMESPACE_END

@@ -48,9 +48,9 @@ private:
 			// Euler velocity integration:
 			// v' = v + M^-1 P
 			if (inBody1.IsDynamic())
-				ioState1->mAngularVelocity -= mInvI1.Multiply3x3(inLambda);
+				ioState1->mAngularVelocity -= ioState1->mInvInertia * inLambda;
 			if (inBody2.IsDynamic())
-				ioState2->mAngularVelocity += mInvI2.Multiply3x3(inLambda);
+				ioState2->mAngularVelocity += ioState2->mInvInertia * inLambda;
 			return true;
 		}
 
@@ -138,15 +138,15 @@ public:
 	inline void					CalculateConstraintProperties(const Body &inBody1, Mat44Arg inRotation1, const Body &inBody2, Mat44Arg inRotation2)
 	{
 		// Calculate properties used during constraint solving
-		mInvI1 = inBody1.IsDynamic()? inBody1.GetMotionProperties()->GetInverseInertiaForRotation(inRotation1) : Mat44::sZero();
-		mInvI2 = inBody2.IsDynamic()? inBody2.GetMotionProperties()->GetInverseInertiaForRotation(inRotation2) : Mat44::sZero();
+		Mat44 inv_i1 = inBody1.IsDynamic()? inBody1.GetMotionProperties()->GetInverseInertiaForRotation(inRotation1) : Mat44::sZero();
+		Mat44 inv_i2 = inBody2.IsDynamic()? inBody2.GetMotionProperties()->GetInverseInertiaForRotation(inRotation2) : Mat44::sZero();
 
 		// Calculate effective mass: K^-1 = (J M^-1 J^T)^-1
-		Mat44 inertia_sum = mInvI1 + mInvI2;
+		Mat44 inertia_sum = inv_i1 + inv_i2;
 		if (!mEffectiveMass.SetInversed3x3(inertia_sum))
 		{
 			// If a column is zero, the axis is locked and we set the column to identity.
-			// This does not matter because any impulse will always be multiplied with mInvI1 or mInvI2 which will result in zero for the locked coordinate.
+			// This does not matter because any impulse will always be multiplied with the inverse inertia of body 1 or 2 which will result in zero for the locked coordinate.
 			Vec4 zero = Vec4::sZero();
 			if (inertia_sum.GetColumn4(0) == zero)
 				inertia_sum.SetColumn4(0, Vec4(1, 0, 0, 0));
@@ -209,8 +209,6 @@ public:
 	}
 
 private:
-	Mat44						mInvI1;
-	Mat44						mInvI2;
 	Mat44						mEffectiveMass;
 	Vec3						mTotalLambda { Vec3::sZero() };
 };

@@ -94,7 +94,7 @@ void RackAndPinionConstraint::WarmStartVelocityConstraint(BodyState *ioBodyState
 	BodyState *state2 = mBody2->GetBodyStateInternal(ioBodyStates);
 
 	// Warm starting: Apply previous frame impulse
-	mRackAndPinionConstraintPart.WarmStart(state1, *mBody2, state2, inWarmStartImpulseRatio);
+	mRackAndPinionConstraintPart.WarmStart(state1, state2, inWarmStartImpulseRatio);
 }
 
 bool RackAndPinionConstraint::SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime)
@@ -102,7 +102,7 @@ bool RackAndPinionConstraint::SolveVelocityConstraint(BodyState *ioBodyStates, f
 	BodyState *state1 = mBody1->GetBodyStateInternal(ioBodyStates);
 	BodyState *state2 = mBody2->GetBodyStateInternal(ioBodyStates);
 
-	return mRackAndPinionConstraintPart.SolveVelocityConstraint(state1, mWorldSpaceHingeAxis, *mBody2, state2, mWorldSpaceSliderAxis, mRatio);
+	return mRackAndPinionConstraintPart.SolveVelocityConstraint(state1, mWorldSpaceHingeAxis, state2, mWorldSpaceSliderAxis, mRatio);
 }
 
 #ifdef JPH_DEBUG_RENDERER

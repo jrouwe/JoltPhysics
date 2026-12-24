@@ -487,9 +487,9 @@ private:
 		Float3					mRelativeLinearSurfaceVelocity;
 		Float3					mRelativeAngularSurfaceVelocity;
 		float					mInvMass1;
-		SymMat33				mInvInertia1;
+		float					mInvInertiaScale1;
 		float					mInvMass2;
-		SymMat33				mInvInertia2;
+		float					mInvInertiaScale2;
 		float					mFrictionEffectiveMass[2];
 		float					mFrictionLambda[2];
 		float					mAngularFrictionEffectiveMass;

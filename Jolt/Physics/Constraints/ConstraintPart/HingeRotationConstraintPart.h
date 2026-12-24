@@ -61,9 +61,9 @@ private:
 			// v' = v + M^-1 P
 			Vec3 impulse = mB2xA1 * inLambda[0] + mC2xA1 * inLambda[1];
 			if (inBody1.IsDynamic())
-				ioState1->mAngularVelocity -= mInvI1.Multiply3x3(impulse);
+				ioState1->mAngularVelocity -= ioState1->mInvInertia * impulse;
 			if (inBody2.IsDynamic())
-				ioState2->mAngularVelocity += mInvI2.Multiply3x3(impulse);
+				ioState2->mAngularVelocity += ioState2->mInvInertia * impulse;
 			return true;
 		}
 
@@ -98,13 +98,13 @@ public:
 		mC2 = a2.Cross(mB2);
 
 		// Calculate properties used during constraint solving
-		mInvI1 = inBody1.IsDynamic()? inBody1.GetMotionProperties()->GetInverseInertiaForRotation(inRotation1) : Mat44::sZero();
-		mInvI2 = inBody2.IsDynamic()? inBody2.GetMotionProperties()->GetInverseInertiaForRotation(inRotation2) : Mat44::sZero();
+		Mat44 inv_i1 = inBody1.IsDynamic()? inBody1.GetMotionProperties()->GetInverseInertiaForRotation(inRotation1) : Mat44::sZero();
+		Mat44 inv_i2 = inBody2.IsDynamic()? inBody2.GetMotionProperties()->GetInverseInertiaForRotation(inRotation2) : Mat44::sZero();
 		mB2xA1 = mB2.Cross(mA1);
 		mC2xA1 = mC2.Cross(mA1);
 
 		// Calculate effective mass: K^-1 = (J M^-1 J^T)^-1
-		Mat44 summed_inv_inertia = mInvI1 + mInvI2;
+		Mat44 summed_inv_inertia = inv_i1 + inv_i2;
 		Mat22 inv_effective_mass;
 		inv_effective_mass(0, 0) = mB2xA1.Dot(summed_inv_inertia.Multiply3x3(mB2xA1));
 		inv_effective_mass(0, 1) = mB2xA1.Dot(summed_inv_inertia.Multiply3x3(mC2xA1));
@@ -168,8 +168,6 @@ private:
 	Vec3						mA1;						///< World space hinge axis for body 1
 	Vec3						mB2;						///< World space perpendiculars of hinge axis for body 2
 	Vec3						mC2;
-	Mat44						mInvI1;
-	Mat44						mInvI2;
 	Vec3						mB2xA1;
 	Vec3						mC2xA1;
 	Mat22						mEffectiveMass;
