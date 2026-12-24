@@ -4,8 +4,8 @@
 
 #pragma once
 
-#include <Jolt/Physics/Body/Body.h>
-#include <Jolt/Math/SymMat33.h>
+#include <Jolt/Physics/Body/BodyState.h>
+#include <Jolt/Physics/Body/MotionType.h>
 
 JPH_NAMESPACE_BEGIN
 
