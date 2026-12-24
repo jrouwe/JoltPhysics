@@ -85,11 +85,15 @@ public:
 			return mEdge[(inIndex + 1) % 3];
 		}
 
+		/// Set mLambda to the point closest to the origin on the edges inReference + l0 * inEdge0 and inReference + l1 * inEdge1.
+		/// Used when the triangle is so thin that the barycentric coordinates cannot be calculated, in this case these 2 edges cover the entire triangle.
+		inline void		SetLambdaFromEdges(Vec3Arg inReference, Vec3Arg inEdge0, Vec3Arg inEdge1);
+
 		Edge			mEdge[3];							///< 3 edges of this triangle
 		Vec3			mNormal;							///< Normal of this triangle, length is 2 times area of triangle
 		Vec3			mCentroid;							///< Center of the triangle
 		float			mClosestLenSq = FLT_MAX;			///< Closest distance^2 from origin to triangle
-		float			mLambda[2];							///< Barycentric coordinates of closest point to origin on triangle
+		float			mLambda[2] = { 0.0f, 0.0f };		///< Barycentric coordinates of closest point to origin on triangle
 		bool			mLambdaRelativeTo0;					///< How to calculate the closest point, true: y0 + l0 * (y1 - y0) + l1 * (y2 - y0), false: y1 + l0 * (y0 - y1) + l1 * (y2 - y1)
 		bool			mClosestPointInterior = false;		///< Flag that indicates that the closest point from this triangle to the origin is an interior point
 		bool			mRemoved = false;					///< Flag that indicates that triangle has been removed
@@ -709,6 +713,25 @@ private:
 
 JPH_PRECISE_MATH_ON
 
+void EPAConvexHullBuilder::Triangle::SetLambdaFromEdges(Vec3Arg inReference, Vec3Arg inEdge0, Vec3Arg inEdge1)
+{
+	// Calculate the fraction along each edge that is closest to the origin (the edges have a non-zero length or else the triangle would have been degenerate)
+	float l0 = Clamp(-inReference.Dot(inEdge0) / inEdge0.LengthSq(), 0.0f, 1.0f);
+	float l1 = Clamp(-inReference.Dot(inEdge1) / inEdge1.LengthSq(), 0.0f, 1.0f);
+
+	// Select the edge that is closest
+	if ((inReference + l0 * inEdge0).LengthSq() < (inReference + l1 * inEdge1).LengthSq())
+	{
+		mLambda[0] = l0;
+		mLambda[1] = 0.0f;
+	}
+	else
+	{
+		mLambda[0] = 0.0f;
+		mLambda[1] = l1;
+	}
+}
+
 EPAConvexHullBuilder::Triangle::Triangle(int inIdx0, int inIdx1, int inIdx2, const Vec3 *inPositions)
 {
 	// Fill in indexes
@@ -742,7 +765,8 @@ EPAConvexHullBuilder::Triangle::Triangle(int inIdx0, int inIdx1, int inIdx2, con
 	// We first check which of the edges is shorter.
 	float y20_dot_y20 = y20.Dot(y20);
 	float y21_dot_y21 = y21.Dot(y21);
-	if (y20_dot_y20 < y21_dot_y21)
+	mLambdaRelativeTo0 = y20_dot_y20 < y21_dot_y21;
+	if (mLambdaRelativeTo0)
 	{
 		// We select the edges y10 and y20
 		mNormal = y10.CrossPrecise(y20);
@@ -782,13 +806,17 @@ EPAConvexHullBuilder::Triangle::Triangle(int inIdx0, int inIdx1, int inIdx2, con
 				float l1 = DifferenceOfProducts(y10_dot_y20, y0_dot_y10, y10_dot_y10, y0_dot_y20) / determinant;
 				mLambda[0] = l0;
 				mLambda[1] = l1;
-				mLambdaRelativeTo0 = true;
 
 				// Check if closest point is interior to the triangle. For a convex hull which contains the origin each face must contain the origin, but because
 				// our faces are triangles, we can have multiple coplanar triangles and only 1 will have the origin as an interior point. We want to use this triangle
 				// to calculate the contact points because it gives the most accurate results, so we will only add these triangles to the priority queue.
 				if (l0 > -cBarycentricEpsilon && l1 > -cBarycentricEpsilon && l0 + l1 < 1.0f + cBarycentricEpsilon)
 					mClosestPointInterior = true;
+			}
+			else
+			{
+				// Triangle is a sliver, use the closest point on its edges
+				SetLambdaFromEdges(y0, y10, y20);
 			}
 		}
 	}
@@ -828,11 +856,15 @@ EPAConvexHullBuilder::Triangle::Triangle(int inIdx0, int inIdx1, int inIdx2, con
 				float l1 = DifferenceOfProducts(y10_dot_y21, y1_dot_y10, y10_dot_y10, y1_dot_y21) / determinant;
 				mLambda[0] = l0;
 				mLambda[1] = l1;
-				mLambdaRelativeTo0 = false;
 
 				// Again check if the closest point is inside the triangle
 				if (l0 > -cBarycentricEpsilon && l1 > -cBarycentricEpsilon && l0 + l1 < 1.0f + cBarycentricEpsilon)
 					mClosestPointInterior = true;
+			}
+			else
+			{
+				// Triangle is a sliver, use the closest point on its edges
+				SetLambdaFromEdges(y1, -y10, y21);
 			}
 		}
 	}
