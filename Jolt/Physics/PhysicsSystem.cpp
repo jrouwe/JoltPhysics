@@ -2141,10 +2141,7 @@ void PhysicsSystem::sSolveCCDContact(Body &ioBody1, const BodyMassState &inMass1
 	if constexpr (Type2 == EMotionType::Dynamic)
 		mass2 = ioBody2.GetMassStateInternal(inContactSettings.mInvMassScale2, inContactSettings.mInvInertiaScale2);
 	else
-	{
-		mass2.mInvMass = 0.0f;
-		mass2.mInvInertia = SymMat33::sZero();
-	}
+		mass2 = BodyMassState::sFixed();
 
 	// Get velocities
 	BodyVelocityState velocity1 = ioBody1.GetVelocityStateInternal();

@@ -15,6 +15,9 @@ public:
 	/// Takes a translation vector inV and returns a vector where the components that are not allowed by mLinearDOFsMask are set to 0
 	JPH_INLINE Vec3	LockTranslation(Vec3Arg inV) const							{ return Vec3::sAnd(inV, Vec3::sLoadFloat3Unsafe(mLinearDOFsMask)); }
 
+	/// Return a body that cannot move
+	static inline BodyMassState	sFixed()										{ BodyMassState state; state.mLinearDOFsMask = { 0, 0, 0 }; state.mInvMass = 0.0f; state.mInvInertia = SymMat33::sZero(); return state; }
+
 	Float3			mLinearDOFsMask;											///< Mask for linear degrees of freedom (0 = locked, 0xffffffff = free)
 	float			mInvMass;													///< Inverse mass of the body (0 if infinite mass)
 	SymMat33		mInvInertia;												///< Inverse inertia tensor in world space (0 if infinite mass)

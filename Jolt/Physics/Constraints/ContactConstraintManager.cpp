@@ -1411,10 +1411,7 @@ void ContactConstraintManager::sCalculateConstraintProperties(ContactConstraint 
 		mass1.mInvInertia *= ioConstraint.mInvInertiaScale1;
 	}
 	else
-	{
-		mass1.mInvMass = 0.0f;
-		mass1.mInvInertia = SymMat33::sZero();
-	}
+		mass1 = BodyMassState::sFixed();
 	if constexpr (Type2 == EMotionType::Dynamic)
 	{
 		mass2 = *state2;
@@ -1422,10 +1419,7 @@ void ContactConstraintManager::sCalculateConstraintProperties(ContactConstraint 
 		mass2.mInvInertia *= ioConstraint.mInvInertiaScale2;
 	}
 	else
-	{
-		mass2.mInvMass = 0.0f;
-		mass2.mInvInertia = SymMat33::sZero();
-	}
+		mass2 = BodyMassState::sFixed();
 
 	Vec3 ws_normal = ioConstraint.GetWorldSpaceNormal();
 
