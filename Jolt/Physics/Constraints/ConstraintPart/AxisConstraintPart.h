@@ -55,12 +55,12 @@ class AxisConstraintPart
 			Vec3 impulse = inLambda * inWorldSpaceAxis;
 			if (ioState1 != nullptr && inBody1.IsDynamic())
 			{
-				ioState1->mLinearVelocity = ioState1->LockTranslation(ioState1->mLinearVelocity - ioState1->mInvMass * impulse);
+				ioState1->mLinearVelocity -= ioState1->GetInvMass() * impulse;
 				ioState1->mAngularVelocity -= inLambda * Vec3::sLoadFloat3Unsafe(mInvI1_R1PlusUxAxis);
 			}
 			if (ioState2 != nullptr && inBody2.IsDynamic())
 			{
-				ioState2->mLinearVelocity = ioState2->LockTranslation(ioState2->mLinearVelocity + ioState2->mInvMass * impulse);
+				ioState2->mLinearVelocity += ioState2->GetInvMass() * impulse;
 				ioState2->mAngularVelocity += inLambda * Vec3::sLoadFloat3Unsafe(mInvI2_R2xAxis);
 			}
 			return true;

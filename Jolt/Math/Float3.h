@@ -19,7 +19,13 @@ public:
 	Float3 &	operator = (const Float3 &inRHS) = default;
 	constexpr	Float3(float inX, float inY, float inZ) : x(inX), y(inY), z(inZ) { }
 
-	float		operator [] (int inCoordinate) const
+	float		operator [] (uint inCoordinate) const
+	{
+		JPH_ASSERT(inCoordinate < 3);
+		return *(&x + inCoordinate);
+	}
+
+	float &		operator [] (uint inCoordinate)
 	{
 		JPH_ASSERT(inCoordinate < 3);
 		return *(&x + inCoordinate);

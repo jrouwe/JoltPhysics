@@ -12,14 +12,25 @@ JPH_NAMESPACE_BEGIN
 class BodyMassState
 {
 public:
-	/// Takes a translation vector inV and returns a vector where the components that are not allowed by mLinearDOFsMask are set to 0
-	JPH_INLINE Vec3	LockTranslation(Vec3Arg inV) const							{ return Vec3::sAnd(inV, Vec3::sLoadFloat3Unsafe(mLinearDOFsMask)); }
+	/// Get the inverse mass of the body (0 if infinite mass), 0 for axis that are locked
+	JPH_INLINE Vec3	GetInvMass() const											{ return Vec3::sLoadFloat3Unsafe(mInvMass); }
+
+	/// Get a scalar version of the inverse mass, only returns 0 if the body has infinite mass or all translation axis are locked
+	JPH_INLINE float GetInvMassScalar() const									{ return GetInvMass().ReduceMax(); }
 
 	/// Return a body that cannot move
-	static inline BodyMassState	sFixed()										{ BodyMassState state; state.mLinearDOFsMask = { 0, 0, 0 }; state.mInvMass = 0.0f; state.mInvInertia = SymMat33::sZero(); return state; }
+	static inline BodyMassState	sFixed()										{ BodyMassState state; state.mInvMass = { 0.0f, 0.0f, 0.0f }; state.mInvInertia = SymMat33::sZero(); return state; }
 
-	Float3			mLinearDOFsMask;											///< Mask for linear degrees of freedom (0 = locked, 0xffffffff = free)
-	float			mInvMass;													///< Inverse mass of the body (0 if infinite mass)
+	inline BodyMassState Scaled(float inInvMassScale, float inInvInertiaScale) const
+	{
+		BodyMassState state;
+		for (int i = 0; i < 3; ++i)
+			state.mInvMass[i] = mInvMass[i] * inInvMassScale;
+		state.mInvInertia = mInvInertia * inInvInertiaScale;
+		return state;
+	}
+
+	Float3			mInvMass;													///< Inverse mass of the body (0 if infinite mass), 0 for axis that are locked
 	SymMat33		mInvInertia;												///< Inverse inertia tensor in world space (0 if infinite mass)
 };
 

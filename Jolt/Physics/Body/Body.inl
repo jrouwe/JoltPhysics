@@ -80,27 +80,19 @@ inline bool Body::sFindCollidingPairsCanCollide(const Body &inBody1, const Body 
 
 BodyMassState Body::GetMassStateInternal(float inInvMassScale, float inInvInertiaScale) const
 {
-	BodyMassState state;
-
-	// Static bodies cannot move
-	if (IsStatic())
-		Vec3::sZero().StoreFloat3(&state.mLinearDOFsMask);
-	else
-		Vec3(mMotionProperties->GetLinearDOFsMask().ReinterpretAsFloat()).StoreFloat3(&state.mLinearDOFsMask);
-
 	if (IsDynamic())
 	{
-		state.mInvMass = inInvMassScale * mMotionProperties->GetInverseMass();
+		BodyMassState state;
+		float inv_mass = inInvMassScale * mMotionProperties->GetInverseMass();
+		mMotionProperties->LockTranslation(Vec3::sReplicate(inv_mass)).StoreFloat3(&state.mInvMass);
 		state.mInvInertia = SymMat33(inInvInertiaScale * mMotionProperties->GetInverseInertiaForRotation(Mat44::sRotation(GetRotation())));
+		return state;
 	}
 	else
 	{
 		// Kinematic bodies have infinite mass (note that MotionProperties can contain a non-zero inverse mass for when the body becomes dynamic)
-		state.mInvMass = 0.0f;
-		state.mInvInertia = SymMat33::sZero();
+		return BodyMassState::sFixed();
 	}
-
-	return state;
 }
 
 BodyVelocityState Body::GetVelocityStateInternal() const

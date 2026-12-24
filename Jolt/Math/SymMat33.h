@@ -17,9 +17,10 @@ class [[nodiscard]] SymMat33
 {
 public:
 								SymMat33() = default;
+								SymMat33(const SymMat33 &) = default;
+	SymMat33 &					operator = (const SymMat33 &inM2) = default;
 	JPH_INLINE explicit			SymMat33(float inA, float inB, float inC, float inD, float inE, float inF) : mElements { inA, inB, inC, inD, inE, inF } { }
 	JPH_INLINE					SymMat33(Mat44Arg inM) : mElements { inM(0, 0), inM(1, 1), inM(2, 2), inM(1, 0), inM(2, 1), inM(2, 0) } { }
-	SymMat33 &					operator = (const SymMat33 &inM2) = default;
 
 	JPH_INLINE explicit			operator Mat44 () const
 	{
@@ -38,6 +39,14 @@ public:
 	JPH_INLINE static SymMat33	sIdentity()
 	{
 		return SymMat33 { 1, 1, 1, 0, 0, 0 };
+	}
+
+	JPH_INLINE SymMat33			operator * (float inScalar) const
+	{
+		SymMat33 result;
+		for (int i = 0; i < 6; ++i)
+			result.mElements[i] = mElements[i] * inScalar;
+		return result;
 	}
 
 	JPH_INLINE Vec3				operator * (Vec3Arg inV) const

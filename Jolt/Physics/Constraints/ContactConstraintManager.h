@@ -491,9 +491,9 @@ private:
 		float					mCombinedRestitution;
 		Float3					mRelativeLinearSurfaceVelocity;
 		Float3					mRelativeAngularSurfaceVelocity;
-		float					mInvMass1;
+		float					mInvMassScale1;
 		float					mInvInertiaScale1;
-		float					mInvMass2;
+		float					mInvMassScale2;
 		float					mInvInertiaScale2;
 		float					mFrictionEffectiveMass[2];
 		float					mFrictionLambda[2];

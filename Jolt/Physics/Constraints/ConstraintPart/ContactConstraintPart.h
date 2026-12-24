@@ -23,7 +23,7 @@ public:
 		{
 			Vec3 r1_cross_axis = inR1.Cross(inWorldSpaceAxis);
 			Vec3 inv_i1_r1_cross_axis = inMass1->mInvInertia * r1_cross_axis;
-			inv_effective_mass = inMass1->mInvMass + inv_i1_r1_cross_axis.Dot(r1_cross_axis);
+			inv_effective_mass = inMass1->GetInvMassScalar() + inv_i1_r1_cross_axis.Dot(r1_cross_axis);
 		}
 		else
 			inv_effective_mass = 0.0f;
@@ -32,7 +32,7 @@ public:
 		{
 			Vec3 r2_cross_axis = inR2.Cross(inWorldSpaceAxis);
 			Vec3 inv_i2_r2_cross_axis = inMass2->mInvInertia * r2_cross_axis;
-			inv_effective_mass += inMass2->mInvMass + inv_i2_r2_cross_axis.Dot(r2_cross_axis);
+			inv_effective_mass += inMass2->GetInvMassScalar() + inv_i2_r2_cross_axis.Dot(r2_cross_axis);
 		}
 
 		return 1.0f / (inv_effective_mass + 1.0e-24f); // Prevent division by zero
@@ -70,12 +70,12 @@ public:
 		Vec3 impulse = inLambda * inWorldSpaceAxis;
 		if constexpr (Type1 == EMotionType::Dynamic)
 		{
-			ioVelocity1->mLinearVelocity = inMass1->LockTranslation(ioVelocity1->mLinearVelocity - inMass1->mInvMass * impulse);
+			ioVelocity1->mLinearVelocity -= inMass1->GetInvMass() * impulse;
 			ioVelocity1->mAngularVelocity -= inMass1->mInvInertia * inR1.Cross(impulse);
 		}
 		if constexpr (Type2 == EMotionType::Dynamic)
 		{
-			ioVelocity2->mLinearVelocity = inMass2->LockTranslation(ioVelocity2->mLinearVelocity + inMass2->mInvMass * impulse);
+			ioVelocity2->mLinearVelocity += inMass2->GetInvMass() * impulse;
 			ioVelocity2->mAngularVelocity += inMass2->mInvInertia * inR2.Cross(impulse);
 		}
 	}

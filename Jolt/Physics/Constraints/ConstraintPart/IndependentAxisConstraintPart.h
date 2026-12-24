@@ -60,12 +60,12 @@ class IndependentAxisConstraintPart
 			// v' = v + M^-1 P
 			if (inBody1.IsDynamic())
 			{
-				ioState1->mLinearVelocity = ioState1->LockTranslation(ioState1->mLinearVelocity + (ioState1->mInvMass * inLambda) * inN1);
+				ioState1->mLinearVelocity += (ioState1->GetInvMass() * inLambda) * inN1;
 				ioState1->mAngularVelocity += mInvI1_R1xN1 * inLambda;
 			}
 			if (inBody2.IsDynamic())
 			{
-				ioState2->mLinearVelocity = ioState2->LockTranslation(ioState2->mLinearVelocity + (inRatio * ioState2->mInvMass * inLambda) * inN2);
+				ioState2->mLinearVelocity += inRatio * (ioState2->GetInvMass() * inLambda) * inN2;
 				ioState2->mAngularVelocity += mInvI2_RatioR2xN2 * inLambda;
 			}
 			return true;

@@ -56,8 +56,11 @@ TEST_SUITE("SymMat33Tests")
 	TEST_CASE("TestSymMat33MultiplyFloat")
 	{
 		SymMat33 mat(1, 2, 3, 4, 5, 6);
-		SymMat33 &result = mat *= 2.0f;
-		CHECK(&result == &mat);
+		SymMat33 result = mat * 4.0f;
+		CHECK(result == SymMat33(4, 8, 12, 16, 20, 24));
+
+		SymMat33 &result2 = mat *= 2.0f;
+		CHECK(&result2 == &mat);
 		CHECK(mat == SymMat33(2, 4, 6, 8, 10, 12));
 	}
 

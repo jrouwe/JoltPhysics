@@ -2356,9 +2356,9 @@ void PhysicsSystem::JobResolveCCDContacts(PhysicsUpdateContext *ioContext, Physi
 						Vec3 r1_plus_u_x_n = r1_plus_u.Cross(ccd_body->mContactNormal);
 						Vec3 invi1_r1_plus_u_x_n = mass1.mInvInertia * r1_plus_u_x_n;
 						float jv = r1_plus_u_x_n.Dot(body_mp->GetAngularVelocity()) - normal_velocity - normal_velocity_bias;
-						float inv_effective_mass = mass1.mInvMass + inv_m2 + invi1_r1_plus_u_x_n.Dot(r1_plus_u_x_n);
+						float inv_effective_mass = mass1.GetInvMassScalar() + inv_m2 + invi1_r1_plus_u_x_n.Dot(r1_plus_u_x_n);
 						float lambda = jv / inv_effective_mass;
-						body_mp->SetLinearVelocityClamped(body_mp->GetLinearVelocity() - (lambda * mass1.mInvMass) * ccd_body->mContactNormal);
+						body_mp->SetLinearVelocityClamped(body_mp->GetLinearVelocity() - (lambda * mass1.GetInvMass()) * ccd_body->mContactNormal);
 						body_mp->SetAngularVelocityClamped(body_mp->GetAngularVelocity() - lambda * invi1_r1_plus_u_x_n);
 						Vec3 delta_v2 = inv_body2_transform.Multiply3x3(lambda * ccd_body->mContactNormal);
 						vtx0.mVelocity += delta_v2 * vtx0.mInvMass;

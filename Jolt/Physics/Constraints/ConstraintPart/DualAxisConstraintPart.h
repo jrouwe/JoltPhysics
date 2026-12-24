@@ -66,12 +66,12 @@ private:
 			Vec3 impulse = inN1 * inLambda[0] + inN2 * inLambda[1];
 			if (inBody1.IsDynamic())
 			{
-				ioState1->mLinearVelocity = ioState1->LockTranslation(ioState1->mLinearVelocity - ioState1->mInvMass * impulse);
+				ioState1->mLinearVelocity -= ioState1->GetInvMass() * impulse;
 				ioState1->mAngularVelocity -= mInvI1_R1PlusUxN1 * inLambda[0] + mInvI1_R1PlusUxN2 * inLambda[1];
 			}
 			if (inBody2.IsDynamic())
 			{
-				ioState2->mLinearVelocity = ioState2->LockTranslation(ioState2->mLinearVelocity + ioState2->mInvMass * impulse);
+				ioState2->mLinearVelocity += ioState2->GetInvMass() * impulse;
 				ioState2->mAngularVelocity += mInvI2_R2xN1 * inLambda[0] + mInvI2_R2xN2 * inLambda[1];
 			}
 			return true;

@@ -51,7 +51,7 @@ class RackAndPinionConstraintPart
 			// Euler velocity integration:
 			// v' = v + M^-1 P
 			ioState1->mAngularVelocity += inLambda * mInvI1_A;
-			ioState2->mLinearVelocity = ioState2->LockTranslation(ioState2->mLinearVelocity - inLambda * mRatio_InvM2_B);
+			ioState2->mLinearVelocity -= inLambda * mRatio_InvM2_B;
 			return true;
 		}
 
@@ -74,8 +74,9 @@ public:
 		mInvI1_A = inBody1.GetMotionProperties()->MultiplyWorldSpaceInverseInertiaByVector(inBody1.GetRotation(), inWorldSpaceHingeAxis);
 
 		// Calculate: r/m2 b
-		float ratio_inv_m2 = inRatio * inBody2.GetMotionProperties()->GetInverseMass();
-		mRatio_InvM2_B = ratio_inv_m2 * inWorldSpaceSliderAxis;
+		const MotionProperties *mp2 = inBody2.GetMotionProperties();
+		float ratio_inv_m2 = inRatio * mp2->GetInverseMass();
+		mRatio_InvM2_B = mp2->LockTranslation(ratio_inv_m2 * inWorldSpaceSliderAxis);
 
 		// K^-1 = 1 / (J M^-1 J^T) = 1 / (a^T I1^-1 a + 1/m2 * r^2 * b . b)
 		float inv_effective_mass = inWorldSpaceHingeAxis.Dot(mInvI1_A) + ratio_inv_m2 * inRatio;
