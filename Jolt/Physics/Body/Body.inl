@@ -78,42 +78,6 @@ inline bool Body::sFindCollidingPairsCanCollide(const Body &inBody1, const Body 
 	return true;
 }
 
-void Body::AddRotationStep(Vec3Arg inAngularVelocityTimesDeltaTime)
-{
-	JPH_ASSERT(IsRigidBody());
-	JPH_ASSERT(BodyAccess::sCheckRights(BodyAccess::sPositionAccess(), BodyAccess::EAccess::ReadWrite));
-
-	// This used to use the equation: d/dt R(t) = 1/2 * w(t) * R(t) so that R(t + dt) = R(t) + 1/2 * w(t) * R(t) * dt
-	// See: Appendix B of An Introduction to Physically Based Modeling: Rigid Body Simulation II-Nonpenetration Constraints
-	// URL: https://www.cs.cmu.edu/~baraff/sigcourse/notesd2.pdf
-	// But this is a first order approximation and does not work well for kinematic ragdolls that are driven to a new
-	// pose if the poses differ enough. So now we split w(t) * dt into an axis and angle part and create a quaternion with it.
-	// Note that the resulting quaternion is normalized since otherwise numerical drift will eventually make the rotation non-normalized.
-	// Slowly rotating bodies must keep rotating, so only steps of at most 1.0e-15 radians are skipped. Above that length the squared length is so far
-	// above FLT_MIN that squared components that are denormal (or flushed to zero) are negligible and the axis is accurately normalized.
-	// Note that mRotation is single precision: for a general orientation, rounding dominates the result of steps of about 1.0e-7 radians and smaller.
-	float len = inAngularVelocityTimesDeltaTime.Length();
-	if (len > 1.0e-15f)
-	{
-		mRotation = (Quat::sRotation(inAngularVelocityTimesDeltaTime / len, len) * mRotation).Normalized();
-		JPH_ASSERT(!mRotation.IsNaN());
-	}
-}
-
-void Body::SubRotationStep(Vec3Arg inAngularVelocityTimesDeltaTime)
-{
-	JPH_ASSERT(IsRigidBody());
-	JPH_ASSERT(BodyAccess::sCheckRights(BodyAccess::sPositionAccess(), BodyAccess::EAccess::ReadWrite));
-
-	// See comment at Body::AddRotationStep
-	float len = inAngularVelocityTimesDeltaTime.Length();
-	if (len > 1.0e-15f)
-	{
-		mRotation = (Quat::sRotation(inAngularVelocityTimesDeltaTime / len, -len) * mRotation).Normalized();
-		JPH_ASSERT(!mRotation.IsNaN());
-	}
-}
-
 void Body::AddRotationStep(Quat inStep)
 {
 	JPH_ASSERT(IsRigidBody());

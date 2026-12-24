@@ -360,13 +360,10 @@ public:
 	/// It assumes that body 1 is dynamic and active and guarantees that it body 1 collides with body 2 that body 2 will not collide with body 1 in order to avoid finding duplicate collision pairs
 	static inline bool		sFindCollidingPairsCanCollide(const Body &inBody1, const Body &inBody2);
 
-	/// Update position using an Euler step (used during position integrate & constraint solving)
+	/// Update position using an Euler step (used after the simulation step calculates a new position)
 	inline void				AddPositionStep(Vec3Arg inLinearVelocityTimesDeltaTime)			{ JPH_ASSERT(IsRigidBody()); JPH_ASSERT(BodyAccess::sCheckRights(BodyAccess::sPositionAccess(), BodyAccess::EAccess::ReadWrite)); mPosition += mMotionProperties->LockTranslation(inLinearVelocityTimesDeltaTime); JPH_ASSERT(!mPosition.IsNaN()); }
-	inline void				SubPositionStep(Vec3Arg inLinearVelocityTimesDeltaTime)			{ JPH_ASSERT(IsRigidBody()); JPH_ASSERT(BodyAccess::sCheckRights(BodyAccess::sPositionAccess(), BodyAccess::EAccess::ReadWrite)); mPosition -= mMotionProperties->LockTranslation(inLinearVelocityTimesDeltaTime); JPH_ASSERT(!mPosition.IsNaN()); }
 
-	/// Update rotation using an Euler step (used during position integrate & constraint solving)
-	inline void				AddRotationStep(Vec3Arg inAngularVelocityTimesDeltaTime);
-	inline void				SubRotationStep(Vec3Arg inAngularVelocityTimesDeltaTime);
+	/// Update rotation using an Euler step (used after the simulation step calculates a new rotation)
 	inline void				AddRotationStep(Quat inStep);
 
 	/// Function to update body's layer (should only be called internally since it also requires updating the broadphase)

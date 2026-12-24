@@ -17,8 +17,12 @@ public:
 		// URL: https://www.cs.cmu.edu/~baraff/sigcourse/notesd2.pdf
 		// But this is a first order approximation and does not work well for kinematic ragdolls that are driven to a new
 		// pose if the poses differ enough. So now we split w(t) * dt into an axis and angle part and create a quaternion with it.
+		// Note that the resulting quaternion is normalized since otherwise numerical drift will eventually make the rotation non-normalized.
+		// Slowly rotating bodies must keep rotating, so only steps of at most 1.0e-15 radians are skipped. Above that length the squared length is so far
+		// above FLT_MIN that squared components that are denormal (or flushed to zero) are negligible and the axis is accurately normalized.
+		// Note that mRotation is single precision: for a general orientation, rounding dominates the result of steps of about 1.0e-7 radians and smaller.
 		float len = inAngularVelocityTimesDeltaTime.Length();
-		if (len > 1.0e-6f)
+		if (len > 1.0e-15f)
 		{
 			mDeltaRotation = Quat::sRotation(inAngularVelocityTimesDeltaTime / len, len) * mDeltaRotation;
 			JPH_ASSERT(!mDeltaRotation.IsNaN());
