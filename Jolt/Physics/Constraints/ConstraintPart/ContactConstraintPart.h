@@ -14,7 +14,7 @@ template <EMotionType Type1, EMotionType Type2>
 class ContactConstraintPart
 {
 public:
-	static inline float		sGetEffectiveMass(Vec3Arg inR1, Vec3Arg inR2, float inInvM1, SymMat33Arg inInvI1, float inInvM2, SymMat33Arg inInvI2, Vec3Arg inWorldSpaceAxis)
+	static inline float		sGetEffectiveMass(const BodyMassState *inMass1, const BodyMassState *inMass2, Vec3Arg inR1, Vec3Arg inR2, Vec3Arg inWorldSpaceAxis)
 	{
 		// Calculate inverse effective mass: K = J M^-1 J^T
 		float inv_effective_mass;
@@ -22,8 +22,8 @@ public:
 		if constexpr (Type1 == EMotionType::Dynamic)
 		{
 			Vec3 r1_cross_axis = inR1.Cross(inWorldSpaceAxis);
-			Vec3 inv_i1_r1_cross_axis = inInvI1 * r1_cross_axis;
-			inv_effective_mass = inInvM1 + inv_i1_r1_cross_axis.Dot(r1_cross_axis);
+			Vec3 inv_i1_r1_cross_axis = inMass1->mInvInertia * r1_cross_axis;
+			inv_effective_mass = inMass1->mInvMass + inv_i1_r1_cross_axis.Dot(r1_cross_axis);
 		}
 		else
 			inv_effective_mass = 0.0f;
@@ -31,144 +31,54 @@ public:
 		if constexpr (Type2 == EMotionType::Dynamic)
 		{
 			Vec3 r2_cross_axis = inR2.Cross(inWorldSpaceAxis);
-			Vec3 inv_i2_r2_cross_axis = inInvI2 * r2_cross_axis;
-			inv_effective_mass += inInvM2 + inv_i2_r2_cross_axis.Dot(r2_cross_axis);
+			Vec3 inv_i2_r2_cross_axis = inMass2->mInvInertia * r2_cross_axis;
+			inv_effective_mass += inMass2->mInvMass + inv_i2_r2_cross_axis.Dot(r2_cross_axis);
 		}
 
-		return 1.0f / (inv_effective_mass + 1.0e-24f);
+		return 1.0f / (inv_effective_mass + 1.0e-24f); // Prevent division by zero
 	}
 
-	static inline float		sGetMinusJV(Vec3Arg inR1, Vec3Arg inR2, Vec3Arg inLinearVelocity1, Vec3Arg inAngularVelocity1, Vec3Arg inLinearVelocity2, Vec3Arg inAngularVelocity2, Vec3Arg inWorldSpaceAxis)
+	static inline float		sGetMinusJV(const BodyVelocityState *inVelocity1, const BodyVelocityState *inVelocity2, Vec3Arg inR1, Vec3Arg inR2, Vec3Arg inWorldSpaceAxis)
 	{
 		// Calculate jacobian multiplied by linear velocity
 		Vec3 acc;
 		if constexpr (Type1 != EMotionType::Static && Type2 != EMotionType::Static)
-			acc = inWorldSpaceAxis * (inLinearVelocity1 - inLinearVelocity2);
+			acc = inWorldSpaceAxis * (inVelocity1->mLinearVelocity - inVelocity2->mLinearVelocity);
 		else if constexpr (Type1 != EMotionType::Static)
-			acc = inWorldSpaceAxis * inLinearVelocity1;
+			acc = inWorldSpaceAxis * inVelocity1->mLinearVelocity;
 		else if constexpr (Type2 != EMotionType::Static)
-			acc = inWorldSpaceAxis * (-inLinearVelocity2);
+			acc = -inWorldSpaceAxis * inVelocity2->mLinearVelocity;
 		else
 			JPH_ASSERT(false); // Static vs static is nonsensical!
 
 		if constexpr (Type1 != EMotionType::Static)
-			acc += inR1.Cross(inWorldSpaceAxis) * inAngularVelocity1;
+			acc += inR1.Cross(inWorldSpaceAxis) * inVelocity1->mAngularVelocity;
 		if constexpr (Type2 != EMotionType::Static)
-			acc -= inR2.Cross(inWorldSpaceAxis) * inAngularVelocity2;
+			acc -= inR2.Cross(inWorldSpaceAxis) * inVelocity2->mAngularVelocity;
 
 		return acc.ReduceSum();
 	}
 
-	static inline float		sGetMinusJV(const BodyState *inState1, const BodyState *inState2, Vec3Arg inR1, Vec3Arg inR2, Vec3Arg inWorldSpaceAxis)
+	static inline float		sGetImpulse(const BodyVelocityState *inVelocity1, const BodyVelocityState *inVelocity2, Vec3Arg inR1, Vec3Arg inR2, float inEffectiveMass, Vec3Arg inWorldSpaceAxis, float inBias = 0.0f)
 	{
-		// Calculate jacobian multiplied by linear velocity
-		Vec3 acc;
-		if constexpr (Type1 != EMotionType::Static && Type2 != EMotionType::Static)
-			acc = inWorldSpaceAxis * (inState1->mLinearVelocity - inState2->mLinearVelocity);
-		else if constexpr (Type1 != EMotionType::Static)
-			acc = inWorldSpaceAxis * inState1->mLinearVelocity;
-		else if constexpr (Type2 != EMotionType::Static)
-			acc = inWorldSpaceAxis * (-inState2->mLinearVelocity);
-		else
-			JPH_ASSERT(false); // Static vs static is nonsensical!
-
-		if constexpr (Type1 != EMotionType::Static)
-			acc += inR1.Cross(inWorldSpaceAxis) * inState1->mAngularVelocity;
-		if constexpr (Type2 != EMotionType::Static)
-			acc -= inR2.Cross(inWorldSpaceAxis) * inState2->mAngularVelocity;
-
-		return acc.ReduceSum();
-	}
-
-	static inline float	sGetImpulse(const BodyState *inState1, const BodyState *inState2, Vec3Arg inR1, Vec3Arg inR2, float inEffectiveMass, Vec3Arg inWorldSpaceAxis, float inBias = 0.0f)
-	{
-		float jv = sGetMinusJV(inState1, inState2, inR1, inR2, inWorldSpaceAxis);
+		float jv = sGetMinusJV(inVelocity1, inVelocity2, inR1, inR2, inWorldSpaceAxis);
 		return inEffectiveMass * (jv - inBias);
 	}
 
-	inline float		GetInvEffectiveMass(Vec3Arg inR1, Vec3Arg inR2, float inInvM1, Mat44Arg inInvI1, float inInvM2, Mat44Arg inInvI2, Vec3Arg inWorldSpaceAxis)
-	{
-		// Calculate inverse effective mass: K = J M^-1 J^T
-		float inv_effective_mass;
-
-		if constexpr (Type1 != EMotionType::Static)
-		{
-			mR1xAxis = inR1.Cross(inWorldSpaceAxis);
-
-			if constexpr (Type1 == EMotionType::Dynamic)
-			{
-				mInvI1_R1xAxis = inInvI1.Multiply3x3(mR1xAxis);
-				inv_effective_mass = inInvM1 + mInvI1_R1xAxis.Dot(mR1xAxis);
-			}
-			else
-				inv_effective_mass = 0.0f;
-		}
-		else
-			inv_effective_mass = 0.0f;
-
-		if constexpr (Type2 != EMotionType::Static)
-		{
-			mR2xAxis = inR2.Cross(inWorldSpaceAxis);
-
-			if constexpr (Type2 == EMotionType::Dynamic)
-			{
-				mInvI2_R2xAxis = inInvI2.Multiply3x3(mR2xAxis);
-				inv_effective_mass += inInvM2 + mInvI2_R2xAxis.Dot(mR2xAxis);
-			}
-		}
-
-		return inv_effective_mass + 1.0e-24f; // Prevent having to check for division by zero
-	}
-
-	inline float		GetMinusJV(Vec3Arg inLinearVelocity1, Vec3Arg inAngularVelocity1, Vec3Arg inLinearVelocity2, Vec3Arg inAngularVelocity2, Vec3Arg inWorldSpaceAxis) const
-	{
-		// Calculate jacobian multiplied by linear velocity
-		float jv;
-		if constexpr (Type1 != EMotionType::Static && Type2 != EMotionType::Static)
-			jv = inWorldSpaceAxis.Dot(inLinearVelocity1 - inLinearVelocity2);
-		else if constexpr (Type1 != EMotionType::Static)
-			jv = inWorldSpaceAxis.Dot(inLinearVelocity1);
-		else if constexpr (Type2 != EMotionType::Static)
-			jv = -inWorldSpaceAxis.Dot(inLinearVelocity2);
-		else
-			JPH_ASSERT(false); // Static vs static is nonsensical!
-
-		// Calculate jacobian multiplied by angular velocity
-		if constexpr (Type1 != EMotionType::Static)
-			jv += mR1xAxis.Dot(inAngularVelocity1);
-		if constexpr (Type2 != EMotionType::Static)
-			jv -= mR2xAxis.Dot(inAngularVelocity2);
-
-		return jv;
-	}
-
-	inline float		GetImpulse(Vec3Arg inR1, Vec3Arg inR2, Vec3Arg inLinearVelocity1, Vec3Arg inAngularVelocity1, Vec3Arg inLinearVelocity2, Vec3Arg inAngularVelocity2, float inInvMass1, Mat44Arg inInvI1, float inInvMass2, Mat44Arg inInvI2, Vec3Arg inWorldSpaceAxis, float inBias = 0.0f)
-	{
-		float inv_effective_mass = GetInvEffectiveMass(inR1, inR2, inInvMass1, inInvI1, inInvMass2, inInvI2, inWorldSpaceAxis);
-		float jv = GetMinusJV(inLinearVelocity1, inAngularVelocity1, inLinearVelocity2, inAngularVelocity2, inWorldSpaceAxis);
-		return (jv - inBias) / inv_effective_mass;
-	}
-
-	inline void			ApplyImpulse(Vec3 &ioLinearVelocity1, Vec3 &ioAngularVelocity1, Vec3 &ioLinearVelocity2, Vec3 &ioAngularVelocity2, float inInvMass1, float inInvMass2, float inLambda, Vec3Arg inWorldSpaceAxis) const
+	static inline void		sApplyImpulse(BodyVelocityState *ioVelocity1, const BodyMassState *inMass1, BodyVelocityState *ioVelocity2, const BodyMassState *inMass2, Vec3Arg inR1, Vec3Arg inR2, float inLambda, Vec3Arg inWorldSpaceAxis)
 	{
 		Vec3 impulse = inLambda * inWorldSpaceAxis;
 		if constexpr (Type1 == EMotionType::Dynamic)
 		{
-			ioLinearVelocity1 -= inInvMass1 * impulse;
-			ioAngularVelocity1 -= inLambda * mInvI1_R1xAxis;
+			ioVelocity1->mLinearVelocity = inMass1->LockTranslation(ioVelocity1->mLinearVelocity - inMass1->mInvMass * impulse);
+			ioVelocity1->mAngularVelocity -= inMass1->mInvInertia * inR1.Cross(impulse);
 		}
 		if constexpr (Type2 == EMotionType::Dynamic)
 		{
-			ioLinearVelocity2 += inInvMass2 * impulse;
-			ioAngularVelocity2 += inLambda * mInvI2_R2xAxis;
+			ioVelocity2->mLinearVelocity = inMass2->LockTranslation(ioVelocity2->mLinearVelocity + inMass2->mInvMass * impulse);
+			ioVelocity2->mAngularVelocity += inMass2->mInvInertia * inR2.Cross(impulse);
 		}
 	}
-
-private:
-	Vec3				mR1xAxis;
-	Vec3				mR2xAxis;
-	Vec3				mInvI1_R1xAxis;
-	Vec3				mInvI2_R2xAxis;
 };
 
 JPH_NAMESPACE_END

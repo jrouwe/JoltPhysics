@@ -14,80 +14,43 @@ template <EMotionType Type1, EMotionType Type2>
 class AngularFrictionConstraintPart
 {
 public:
-	static inline float	sGetEffectiveMass(SymMat33Arg inInvI1, SymMat33Arg inInvI2, Vec3Arg inWorldSpaceAxis)
+	static inline float	sGetEffectiveMass(const BodyMassState *inMass1, const BodyMassState *inMass2, Vec3Arg inWorldSpaceAxis)
 	{
 		float inv_effective_mass = 0.0f;
 		if constexpr (Type1 == EMotionType::Dynamic && Type2 == EMotionType::Dynamic)
-			inv_effective_mass = inWorldSpaceAxis.Dot(inInvI1 * inWorldSpaceAxis + inInvI2 * inWorldSpaceAxis);
+			inv_effective_mass = inWorldSpaceAxis.Dot(inMass1->mInvInertia * inWorldSpaceAxis + inMass2->mInvInertia * inWorldSpaceAxis);
 		else if constexpr (Type1 == EMotionType::Dynamic)
-			inv_effective_mass = inWorldSpaceAxis.Dot(inInvI1 * inWorldSpaceAxis);
+			inv_effective_mass = inWorldSpaceAxis.Dot(inMass1->mInvInertia * inWorldSpaceAxis);
 		else if constexpr (Type2 == EMotionType::Dynamic)
-			inv_effective_mass = inWorldSpaceAxis.Dot(inInvI2 * inWorldSpaceAxis);
+			inv_effective_mass = inWorldSpaceAxis.Dot(inMass2->mInvInertia * inWorldSpaceAxis);
 		else
 			JPH_ASSERT(false); // Static vs static is nonsensical!
 
-		return 1.0f / (inv_effective_mass + 1.0e-24f);
+		return 1.0f / (inv_effective_mass + 1.0e-24f); // Prevent division by zero
 	}
 
-	inline float		GetInvEffectiveMass(Mat44Arg inInvI1, Mat44Arg inInvI2, Vec3Arg inWorldSpaceAxis)
-	{
-		if constexpr (Type1 == EMotionType::Dynamic)
-			mInvI1_Axis = inInvI1.Multiply3x3(inWorldSpaceAxis);
-		if constexpr (Type2 == EMotionType::Dynamic)
-			mInvI2_Axis = inInvI2.Multiply3x3(inWorldSpaceAxis);
-
-		float inv_effective_mass = 0.0f;
-		if constexpr (Type1 == EMotionType::Dynamic && Type2 == EMotionType::Dynamic)
-			inv_effective_mass = inWorldSpaceAxis.Dot(mInvI1_Axis + mInvI2_Axis);
-		else if constexpr (Type1 == EMotionType::Dynamic)
-			inv_effective_mass = inWorldSpaceAxis.Dot(mInvI1_Axis);
-		else if constexpr (Type2 == EMotionType::Dynamic)
-			inv_effective_mass = inWorldSpaceAxis.Dot(mInvI2_Axis);
-		else
-			JPH_ASSERT(false); // Static vs static is nonsensical!
-
-		return inv_effective_mass + 1.0e-24f; // Prevent having to check for division by zero
-	}
-
-	static inline float	sGetMinusJV(Vec3Arg inAngularVelocity1, Vec3Arg inAngularVelocity2, Vec3Arg inWorldSpaceAxis)
+	static inline float	sGetMinusJV(const BodyVelocityState *inVelocity1, const BodyVelocityState *inVelocity2, Vec3Arg inWorldSpaceAxis)
 	{
 		float jv;
 		if constexpr (Type1 != EMotionType::Static && Type2 != EMotionType::Static)
-			jv = inWorldSpaceAxis.Dot(inAngularVelocity1 - inAngularVelocity2);
+			jv = inWorldSpaceAxis.Dot(inVelocity1->mAngularVelocity - inVelocity2->mAngularVelocity);
 		else if constexpr (Type1 != EMotionType::Static)
-			jv = inWorldSpaceAxis.Dot(inAngularVelocity1);
+			jv = inWorldSpaceAxis.Dot(inVelocity1->mAngularVelocity);
 		else if constexpr (Type2 != EMotionType::Static)
-			jv = -inWorldSpaceAxis.Dot(inAngularVelocity2);
+			jv = -inWorldSpaceAxis.Dot(inVelocity2->mAngularVelocity);
 		else
 			JPH_ASSERT(false); // Static vs static is nonsensical!
 		return jv;
 	}
 
-	static inline float	sGetMinusJV(const BodyState *inState1, const BodyState *inState2, Vec3Arg inWorldSpaceAxis)
+	static inline void	sApplyImpulse(BodyVelocityState *ioVelocity1, const BodyMassState *inMass1, BodyVelocityState *ioVelocity2, const BodyMassState *inMass2, float inLambda, Vec3Arg inWorldSpaceAxis)
 	{
-		float jv;
-		if constexpr (Type1 != EMotionType::Static && Type2 != EMotionType::Static)
-			jv = inWorldSpaceAxis.Dot(inState1->mAngularVelocity - inState2->mAngularVelocity);
-		else if constexpr (Type1 != EMotionType::Static)
-			jv = inWorldSpaceAxis.Dot(inState1->mAngularVelocity);
-		else if constexpr (Type2 != EMotionType::Static)
-			jv = -inWorldSpaceAxis.Dot(inState2->mAngularVelocity);
-		else
-			JPH_ASSERT(false); // Static vs static is nonsensical!
-		return jv;
-	}
-
-	inline void			ApplyImpulse(Vec3 &ioAngularVelocity1, Vec3 &ioAngularVelocity2, float inLambda) const
-	{
+		Vec3 angular_impulse = inLambda * inWorldSpaceAxis;
 		if constexpr (Type1 == EMotionType::Dynamic)
-			ioAngularVelocity1 -= inLambda * mInvI1_Axis;
+			ioVelocity1->mAngularVelocity -= inMass1->mInvInertia * angular_impulse;
 		if constexpr (Type2 == EMotionType::Dynamic)
-			ioAngularVelocity2 += inLambda * mInvI2_Axis;
+			ioVelocity2->mAngularVelocity += inMass2->mInvInertia * angular_impulse;
 	}
-
-private:
-	Vec3				mInvI1_Axis;
-	Vec3				mInvI2_Axis;
 };
 
 JPH_NAMESPACE_END

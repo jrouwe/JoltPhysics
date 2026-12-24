@@ -1366,13 +1366,19 @@ void ContactConstraintManager::sCalculateConstraintProperties(ContactConstraint 
 	MotionProperties *mp1 = ioConstraint.mBody1->GetMotionPropertiesUnchecked();
 	MotionProperties *mp2 = ioConstraint.mBody2->GetMotionPropertiesUnchecked();
 
-	// Get scaled inverse inertia
+	// Get scaled inverse mass and inertia
 	// Note that this function is called during collision detection, at this point the BodyStates have not been created yet
-	SymMat33 inv_i1 = SymMat33::sZero(), inv_i2 = SymMat33::sZero();
+	BodyMassState mass1, mass2;
+	mass1.mInvMass = ioConstraint.mInvMass1;
 	if constexpr (Type1 == EMotionType::Dynamic)
-		inv_i1 = SymMat33(ioConstraint.mInvInertiaScale1 * mp1->GetInverseInertiaForRotation(Mat44::sRotation(ioConstraint.mBody1->GetRotation())));
+		mass1.mInvInertia = SymMat33(ioConstraint.mInvInertiaScale1 * mp1->GetInverseInertiaForRotation(Mat44::sRotation(ioConstraint.mBody1->GetRotation())));
+	else
+		mass1.mInvInertia = SymMat33::sZero();
+	mass2.mInvMass = ioConstraint.mInvMass2;
 	if constexpr (Type2 == EMotionType::Dynamic)
-		inv_i2 = SymMat33(ioConstraint.mInvInertiaScale2 * mp2->GetInverseInertiaForRotation(Mat44::sRotation(ioConstraint.mBody2->GetRotation())));
+		mass2.mInvInertia = SymMat33(ioConstraint.mInvInertiaScale2 * mp2->GetInverseInertiaForRotation(Mat44::sRotation(ioConstraint.mBody2->GetRotation())));
+	else
+		mass2.mInvInertia = SymMat33::sZero();
 
 	Vec3 ws_normal = ioConstraint.GetWorldSpaceNormal();
 
@@ -1390,7 +1396,7 @@ void ContactConstraintManager::sCalculateConstraintProperties(ContactConstraint 
 		friction_r2 += r2;
 
 		// Calculate effective mass
-		wcp.mNonPenetrationEffectiveMass = ContactConstraintPart<Type1, Type2>::sGetEffectiveMass(r1, r2, ioConstraint.mInvMass1, inv_i1, ioConstraint.mInvMass2, inv_i2, ws_normal);
+		wcp.mNonPenetrationEffectiveMass = ContactConstraintPart<Type1, Type2>::sGetEffectiveMass(&mass1, &mass2, r1, r2, ws_normal);
 
 		// Calculate velocity of collision points
 		Vec3 relative_velocity;
@@ -1430,9 +1436,9 @@ void ContactConstraintManager::sCalculateConstraintProperties(ContactConstraint 
 	ioConstraint.GetTangents(t1, t2);
 
 	// Calculate effective mass for friction constraint
-	ioConstraint.mFrictionEffectiveMass[0] = ContactConstraintPart<Type1, Type2>::sGetEffectiveMass(friction_r1, friction_r2, ioConstraint.mInvMass1, inv_i1, ioConstraint.mInvMass2, inv_i2, t1);
-	ioConstraint.mFrictionEffectiveMass[1] = ContactConstraintPart<Type1, Type2>::sGetEffectiveMass(friction_r1, friction_r2, ioConstraint.mInvMass1, inv_i1, ioConstraint.mInvMass2, inv_i2, t2);
-	ioConstraint.mAngularFrictionEffectiveMass = AngularFrictionConstraintPart<Type1, Type2>::sGetEffectiveMass(inv_i1, inv_i2, ws_normal);
+	ioConstraint.mFrictionEffectiveMass[0] = ContactConstraintPart<Type1, Type2>::sGetEffectiveMass(&mass1, &mass2, friction_r1, friction_r2, t1);
+	ioConstraint.mFrictionEffectiveMass[1] = ContactConstraintPart<Type1, Type2>::sGetEffectiveMass(&mass1, &mass2, friction_r1, friction_r2, t2);
+	ioConstraint.mAngularFrictionEffectiveMass = AngularFrictionConstraintPart<Type1, Type2>::sGetEffectiveMass(&mass1, &mass2, ws_normal);
 }
 
 template <EMotionType Type1, EMotionType Type2>

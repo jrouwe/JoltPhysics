@@ -1319,22 +1319,9 @@ void PhysicsSystem::JobPreSolve(PhysicsUpdateContext *ioContext, PhysicsUpdateCo
 	for (uint32 i = 0; i < num_active_bodies; ++i)
 	{
 		const Body &body = mBodyManager.GetBody(body_ids[i]);
-		const MotionProperties *mp = body.GetMotionPropertiesUnchecked();
 		BodyState &state = ioStep->mBodyStates[i];
-		Vec3(mp->GetLinearDOFsMask().ReinterpretAsFloat()).StoreFloat3(&state.mLinearDOFsMask);
-		if (body.IsDynamic())
-		{
-			state.mInvMass = mp->GetInverseMass();
-			state.mInvInertia = SymMat33(mp->GetInverseInertiaForRotation(Mat44::sRotation(body.GetRotation())));
-		}
-		else
-		{
-			// Kinematic bodies have infinite mass (note that MotionProperties can contain a non-zero inverse mass for when the body becomes dynamic)
-			state.mInvMass = 0.0f;
-			state.mInvInertia = SymMat33::sZero();
-		}
-		state.mLinearVelocity = mp->GetLinearVelocity();
-		state.mAngularVelocity = mp->GetAngularVelocity();
+		static_cast<BodyMassState &>(state) = body.GetMassStateInternal();
+		static_cast<BodyVelocityState &>(state) = body.GetVelocityStateInternal();
 		state.mDeltaPosition = Vec3::sZero();
 		state.mDeltaRotation = Quat::sIdentity();
 	}
@@ -2139,45 +2126,32 @@ void PhysicsSystem::ReportCCDContactSolved(const Body &inBody1, const Body &inBo
 }
 
 template <EMotionType Type2>
-void PhysicsSystem::sSolveCCDContact(Body &ioBody1, float inInvM1, Mat44Arg inInvI1, Vec3Arg inR1PlusU, Body &ioBody2, Vec3Arg inR2, Vec3Arg inContactNormal, float inNormalVelocityBias, Vec3Arg inFrictionDirection, const ContactSettings &inContactSettings, float &outNormalImpulse, Vec3 &outFrictionImpulse)
+void PhysicsSystem::sSolveCCDContact(Body &ioBody1, const BodyMassState &inMass1, Vec3Arg inR1PlusU, Body &ioBody2, Vec3Arg inR2, Vec3Arg inContactNormal, float inNormalVelocityBias, Vec3Arg inFrictionDirection, const ContactSettings &inContactSettings, float &outNormalImpulse, Vec3 &outFrictionImpulse)
 {
-	MotionProperties *body_mp = ioBody1.GetMotionProperties();
-
-	// Get inverse mass of body 2
-	float inv_m2;
-	Mat44 inv_i2;
+	// Get inverse mass and inertia of body 2
+	BodyMassState mass2;
 	if constexpr (Type2 == EMotionType::Dynamic)
-	{
-		inv_m2 = inContactSettings.mInvMassScale2 * ioBody2.GetMotionPropertiesUnchecked()->GetInverseMassUnchecked();
-		inv_i2 = inContactSettings.mInvInertiaScale2 * ioBody2.GetInverseInertia();
-	}
+		mass2 = ioBody2.GetMassStateInternal(inContactSettings.mInvMassScale2, inContactSettings.mInvInertiaScale2);
 	else
 	{
-		inv_m2 = 0.0f;
-		inv_i2 = Mat44::sZero();
+		mass2.mInvMass = 0.0f;
+		mass2.mInvInertia = SymMat33::sZero();
 	}
 
 	// Get velocities
-	Vec3 linear_velocity1 = body_mp->GetLinearVelocity();
-	Vec3 angular_velocity1 = body_mp->GetAngularVelocity();
-	Vec3 linear_velocity2, angular_velocity2;
+	BodyVelocityState velocity1 = ioBody1.GetVelocityStateInternal();
+	BodyVelocityState velocity2;
 	if constexpr (Type2 != EMotionType::Static)
-	{
-		const MotionProperties *body2_mp = ioBody2.GetMotionPropertiesUnchecked();
-		linear_velocity2 = body2_mp->GetLinearVelocity();
-		angular_velocity2 = body2_mp->GetAngularVelocity();
-	}
+		velocity2 = ioBody2.GetVelocityStateInternal();
 	else
-	{
-		linear_velocity2 = Vec3::sZero();
-		angular_velocity2 = Vec3::sZero();
-	}
+		velocity2.mLinearVelocity = velocity2.mAngularVelocity = Vec3::sZero();
+
+	using ContactPart = ContactConstraintPart<EMotionType::Dynamic, Type2>;
 
 	// Solve contact constraint
-	ContactConstraintPart<EMotionType::Dynamic, EMotionType::Dynamic> contact_constraint;
-	float contact_lambda = contact_constraint.GetImpulse(inR1PlusU, inR2, linear_velocity1, angular_velocity1, linear_velocity2, angular_velocity2, inInvM1, inInvI1, inv_m2, inv_i2, inContactNormal, inNormalVelocityBias);
-	contact_lambda = max(contact_lambda, 0.0f);
-	contact_constraint.ApplyImpulse(linear_velocity1, angular_velocity1, linear_velocity2, angular_velocity2, inInvM1, inv_m2, contact_lambda, inContactNormal);
+	float contact_effective_mass = ContactPart::sGetEffectiveMass(&inMass1, &mass2, inR1PlusU, inR2, inContactNormal);
+	float contact_lambda = max(ContactPart::sGetImpulse(&velocity1, &velocity2, inR1PlusU, inR2, contact_effective_mass, inContactNormal, inNormalVelocityBias), 0.0f);
+	ContactPart::sApplyImpulse(&velocity1, &inMass1, &velocity2, &mass2, inR1PlusU, inR2, contact_lambda, inContactNormal);
 	outNormalImpulse = contact_lambda;
 
 	// Apply friction
@@ -2192,22 +2166,23 @@ void PhysicsSystem::sSolveCCDContact(Body &ioBody1, float inInvM1, Mat44Arg inIn
 			// Normalize friction direction
 			Vec3 friction_direction = inFrictionDirection / Sqrt(friction_direction_len_sq);
 
-			ContactConstraintPart<EMotionType::Dynamic, EMotionType::Dynamic> friction_constraint;
-			float friction_lambda = friction_constraint.GetImpulse(inR1PlusU, inR2, linear_velocity1, angular_velocity1, linear_velocity2, angular_velocity2, inInvM1, inInvI1, inv_m2, inv_i2, friction_direction);
-			friction_lambda = Clamp(friction_lambda, -max_lambda_f, max_lambda_f);
-			friction_constraint.ApplyImpulse(linear_velocity1, angular_velocity1, linear_velocity2, angular_velocity2, inInvM1, inv_m2, friction_lambda, friction_direction);
+			// Solve friction constraint
+			float friction_effective_mass = ContactPart::sGetEffectiveMass(&inMass1, &mass2, inR1PlusU, inR2, friction_direction);
+			float friction_lambda = Clamp(ContactPart::sGetImpulse(&velocity1, &velocity2, inR1PlusU, inR2, friction_effective_mass, friction_direction), -max_lambda_f, max_lambda_f);
+			ContactPart::sApplyImpulse(&velocity1, &inMass1, &velocity2, &mass2, inR1PlusU, inR2, friction_lambda, friction_direction);
 			outFrictionImpulse = friction_lambda * friction_direction;
 		}
 	}
 
 	// Write back velocities
-	body_mp->SetLinearVelocityClamped(linear_velocity1);
-	body_mp->SetAngularVelocityClamped(angular_velocity1);
+	MotionProperties *body_mp = ioBody1.GetMotionProperties();
+	body_mp->SetLinearVelocityClamped(velocity1.mLinearVelocity);
+	body_mp->SetAngularVelocityClamped(velocity1.mAngularVelocity);
 	if constexpr (Type2 != EMotionType::Static)
 	{
 		MotionProperties *body2_mp = ioBody2.GetMotionProperties();
-		body2_mp->SetLinearVelocityClamped(linear_velocity2);
-		body2_mp->SetAngularVelocityClamped(angular_velocity2);
+		body2_mp->SetLinearVelocityClamped(velocity2.mLinearVelocity);
+		body2_mp->SetAngularVelocityClamped(velocity2.mAngularVelocity);
 	}
 }
 
@@ -2298,8 +2273,7 @@ void PhysicsSystem::JobResolveCCDContacts(PhysicsUpdateContext *ioContext, Physi
 					Vec3 v1 = body1.GetPointVelocityCOM(r1_plus_u);
 
 					// Calculate inverse mass for body 1
-					float inv_m1 = contact_settings.mInvMassScale1 * body_mp->GetInverseMass();
-					Mat44 inv_i1 = contact_settings.mInvInertiaScale1 * body1.GetInverseInertia();
+					BodyMassState mass1 = body1.GetMassStateInternal(contact_settings.mInvMassScale1, contact_settings.mInvInertiaScale1);
 
 					if (body2.IsRigidBody())
 					{
@@ -2322,7 +2296,7 @@ void PhysicsSystem::JobResolveCCDContacts(PhysicsUpdateContext *ioContext, Physi
 						Vec3 friction_direction = relative_velocity - normal_velocity * ccd_body->mContactNormal;
 
 						// Dispatch to the correct form
-						using DispatchFunc = void (*)(Body &, float, Mat44Arg, Vec3Arg, Body &, Vec3Arg, Vec3Arg, float, Vec3Arg, const ContactSettings &, float &, Vec3 &);
+						using DispatchFunc = void (*)(Body &, const BodyMassState &, Vec3Arg, Body &, Vec3Arg, Vec3Arg, float, Vec3Arg, const ContactSettings &, float &, Vec3 &);
 						static const DispatchFunc table[3] = {
 							sSolveCCDContact<EMotionType::Static>,
 							sSolveCCDContact<EMotionType::Kinematic>,
@@ -2330,7 +2304,7 @@ void PhysicsSystem::JobResolveCCDContacts(PhysicsUpdateContext *ioContext, Physi
 						};
 						float normal_impulse;
 						Vec3 friction_impulse;
-						table[(int)body2.GetMotionType()](body1, inv_m1, inv_i1, r1_plus_u, body2, r2, ccd_body->mContactNormal, normal_velocity_bias, friction_direction, contact_settings, normal_impulse, friction_impulse);
+						table[(int)body2.GetMotionType()](body1, mass1, r1_plus_u, body2, r2, ccd_body->mContactNormal, normal_velocity_bias, friction_direction, contact_settings, normal_impulse, friction_impulse);
 
 						// Report the applied impulse if requested
 						if (contact_settings.mReportContactSolved)
@@ -2375,11 +2349,11 @@ void PhysicsSystem::JobResolveCCDContacts(PhysicsUpdateContext *ioContext, Physi
 
 						// Calculate resulting velocity change (the math here is similar to AxisConstraintPart but without an inertia term for body 2 as we treat it as a point mass)
 						Vec3 r1_plus_u_x_n = r1_plus_u.Cross(ccd_body->mContactNormal);
-						Vec3 invi1_r1_plus_u_x_n = inv_i1.Multiply3x3(r1_plus_u_x_n);
+						Vec3 invi1_r1_plus_u_x_n = mass1.mInvInertia * r1_plus_u_x_n;
 						float jv = r1_plus_u_x_n.Dot(body_mp->GetAngularVelocity()) - normal_velocity - normal_velocity_bias;
-						float inv_effective_mass = inv_m1 + inv_m2 + invi1_r1_plus_u_x_n.Dot(r1_plus_u_x_n);
+						float inv_effective_mass = mass1.mInvMass + inv_m2 + invi1_r1_plus_u_x_n.Dot(r1_plus_u_x_n);
 						float lambda = jv / inv_effective_mass;
-						body_mp->SetLinearVelocityClamped(body_mp->GetLinearVelocity() - (lambda * inv_m1) * ccd_body->mContactNormal);
+						body_mp->SetLinearVelocityClamped(body_mp->GetLinearVelocity() - (lambda * mass1.mInvMass) * ccd_body->mContactNormal);
 						body_mp->SetAngularVelocityClamped(body_mp->GetAngularVelocity() - lambda * invi1_r1_plus_u_x_n);
 						Vec3 delta_v2 = inv_body2_transform.Multiply3x3(lambda * ccd_body->mContactNormal);
 						vtx0.mVelocity += delta_v2 * vtx0.mInvMass;

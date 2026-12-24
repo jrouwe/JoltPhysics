@@ -13,6 +13,7 @@
 #include <Jolt/Physics/Collision/TransformedShape.h>
 #include <Jolt/Physics/Body/MotionProperties.h>
 #include <Jolt/Physics/Body/BodyID.h>
+#include <Jolt/Physics/Body/BodyState.h>
 #include <Jolt/Physics/Body/BodyAccess.h>
 #include <Jolt/Physics/Body/BodyType.h>
 #include <Jolt/Core/StringTools.h>
@@ -401,6 +402,14 @@ public:
 	/// Returns nullptr if the body has no state because it is static, sleeping or a soft body.
 	BodyState *				GetBodyStateInternal(BodyState *inBodyStates) const				{ uint32 index = GetIndexInActiveBodiesInternal(); return index != cInactiveIndex && IsRigidBody()? inBodyStates + index : nullptr; }
 	const BodyState *		GetBodyStateInternal(const BodyState *inBodyStates) const		{ uint32 index = GetIndexInActiveBodiesInternal(); return index != cInactiveIndex && IsRigidBody()? inBodyStates + index : nullptr; }
+
+	/// Get the inverse mass and world space inverse inertia of this body, both are zero if the body is not dynamic (should only be called by the simulation)
+	/// @param inInvMassScale Scale factor for the inverse mass
+	/// @param inInvInertiaScale Scale factor for the inverse inertia
+	inline BodyMassState	GetMassStateInternal(float inInvMassScale = 1.0f, float inInvInertiaScale = 1.0f) const;
+
+	/// Get the current velocity of this body, zero if the body is static (should only be called by the simulation)
+	inline BodyVelocityState GetVelocityStateInternal() const;
 
 	/// Update eligibility for sleeping
 	ECanSleep				UpdateSleepStateInternal(float inDeltaTime, float inMaxMovement, float inTimeBeforeSleep);
