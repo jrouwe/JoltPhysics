@@ -101,6 +101,11 @@ public:
 
 			inv_effective_mass += mp1->GetInverseMass() + mInvI1_R1xN1.Dot(mR1xN1);
 		}
+		else
+		{
+			// This is used by SolveVelocityConstraint, also when the body is static
+			mR1xN1 = Vec3::sZero();
+		}
 
 		if (!inBody2.IsStatic())
 		{
@@ -110,6 +115,11 @@ public:
 			mInvI2_RatioR2xN2 = mp2->MultiplyWorldSpaceInverseInertiaByVector(inBody2.GetRotation(), mRatioR2xN2);
 
 			inv_effective_mass += Square(inRatio) * mp2->GetInverseMass() + mInvI2_RatioR2xN2.Dot(mRatioR2xN2);
+		}
+		else
+		{
+			// This is used by SolveVelocityConstraint, also when the body is static
+			mRatioR2xN2 = Vec3::sZero();
 		}
 
 		// Calculate inverse effective mass: K = J M^-1 J^T
