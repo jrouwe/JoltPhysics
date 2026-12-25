@@ -45,6 +45,7 @@ For breaking API changes see [this document](https://github.com/jrouwe/JoltPhysi
 * In double precision mode, `NarrowPhaseQuery::CastRay`, `NarrowPhaseQuery::CastShape`, `BroadPhaseQuery::CastAABox`, `BroadPhaseQuery::CollideSphere` and `BroadPhaseQuery::CollideOrientedBox` could miss a body at large world coordinates due to rounding in the broad phase. Bodies using `EMotionQuality::LinearCast` could tunnel through other bodies for the same reason. `BroadPhaseQuery::CastRay` now takes a `const RRayCast &`. `BroadPhaseQuery::CollideSphere` and `BroadPhaseQuery::CollidePoint` now take an `RVec3Arg` position.
 * `EPAPenetrationDepth` could use uninitialized barycentric coordinates when the closest triangle was a sliver. This resulted in random contact points and made the simulation non-deterministic in rare cases.
 * `PulleyConstraint` did not work correctly when one or more of the bodies were static or kinematic.
+* `VehicleConstraint` activated a dynamic body that had been removed from the `PhysicsSystem` (but not destroyed) when a wheel was touching it and the wheel collision test was not done every step (see `VehicleConstraint::SetNumStepsBetweenCollisionTestActive`). This caused a crash.
 
 ## v5.7.0
 
