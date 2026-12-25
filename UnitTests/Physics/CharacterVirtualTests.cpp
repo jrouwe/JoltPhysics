@@ -9,7 +9,9 @@
 #include <Jolt/Physics/Collision/Shape/RotatedTranslatedShape.h>
 #include <Jolt/Physics/Collision/Shape/MeshShape.h>
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
+#include <Jolt/Physics/Collision/Shape/SphereShape.h>
 #include <Jolt/Physics/Character/CharacterVirtual.h>
+#include <Jolt/Physics/SoftBody/SoftBodyCreationSettings.h>
 #include "Layers.h"
 
 TEST_SUITE("CharacterVirtualTests")
@@ -947,5 +949,61 @@ TEST_SUITE("CharacterVirtualTests")
 		CHECK(character1.GetNumContacts() == 2);
 		CHECK(character1.HasCollidedWith(floor_id));
 		CHECK(character1.HasCollidedWith(box_id));
+	}
+
+	// A soft body with a kinematic vertex has an inverse mass of 0. Moving a character parallel to its surface should not result in a NaN velocity.
+	TEST_CASE("TestMoveAlongSoftBodyWithInfiniteMass")
+	{
+		PhysicsTestContext c;
+		c.ZeroGravity();
+		PhysicsSystem *system = c.GetSystem();
+		BodyInterface &bi = c.GetBodyInterface();
+
+		// Create a triangle with 1 kinematic vertex that is too steep to walk on
+		Ref<SoftBodySharedSettings> shared_settings = new SoftBodySharedSettings;
+		shared_settings->mVertices.push_back(SoftBodySharedSettings::Vertex(Float3(-5, 0, -5), Float3(0, 0, 0), 0.0f));
+		shared_settings->mVertices.push_back(SoftBodySharedSettings::Vertex(Float3(0, 0, 5)));
+		shared_settings->mVertices.push_back(SoftBodySharedSettings::Vertex(Float3(5, 0, -5)));
+		shared_settings->AddFace(SoftBodySharedSettings::Face(0, 1, 2));
+		SoftBodySharedSettings::VertexAttributes vertex_attributes;
+		shared_settings->CreateConstraints(&vertex_attributes, 1);
+		shared_settings->Optimize();
+		const Quat cRotation = Quat::sRotation(Vec3::sAxisZ(), DegreesToRadians(-60.0f));
+		SoftBodyCreationSettings soft_body_settings(shared_settings, RVec3::sZero(), cRotation, Layers::MOVING);
+		BodyID soft_body_id = bi.CreateAndAddSoftBody(soft_body_settings, EActivation::Activate);
+
+		// Create a character that almost touches the triangle
+		const float cRadius = 0.5f;
+		CharacterVirtualSettings character_settings;
+		character_settings.mShape = new SphereShape(cRadius);
+		RVec3 position(cRotation.RotateAxisY() * (cRadius + character_settings.mCharacterPadding + 0.001f));
+		Ref<CharacterVirtual> character = new CharacterVirtual(&character_settings, position, Quat::sIdentity(), 0, system);
+
+		// Get the contact normal
+		TempAllocatorMalloc allocator;
+		character->RefreshContacts(system->GetDefaultBroadPhaseLayerFilter(Layers::MOVING), system->GetDefaultLayerFilter(Layers::MOVING), { }, { }, allocator);
+		CHECK(character->GetActiveContacts().size() == 1);
+		CHECK(character->GetActiveContacts()[0].mBodyB == soft_body_id);
+		Vec3 normal = character->GetActiveContacts()[0].mContactNormal;
+		CHECK(character->IsSlopeTooSteep(normal));
+
+		// Move up exactly parallel to the triangle
+		Vec3 velocity = 4.0f * Vec3(-normal.GetY(), normal.GetX(), 0);
+		CHECK(velocity.Dot(normal) == 0.0f);
+		character->SetLinearVelocity(velocity);
+		character->Update(c.GetDeltaTime(), Vec3::sZero(), system->GetDefaultBroadPhaseLayerFilter(Layers::MOVING), system->GetDefaultLayerFilter(Layers::MOVING), { }, { }, allocator);
+		CHECK(character->HasCollidedWith(soft_body_id));
+
+		// The soft body should not have received an impulse
+		CHECK(bi.GetLinearVelocity(soft_body_id) == Vec3::sZero());
+		CHECK(bi.GetAngularVelocity(soft_body_id) == Vec3::sZero());
+
+		// A 2nd character that is updated in the same frame and that moves into the triangle should not be affected
+		Ref<CharacterVirtual> character2 = new CharacterVirtual(&character_settings, position + Vec3(0, 0, 1.5f), Quat::sIdentity(), 0, system);
+		character2->SetLinearVelocity(Vec3(-1, 0, 0));
+		character2->Update(c.GetDeltaTime(), Vec3::sZero(), system->GetDefaultBroadPhaseLayerFilter(Layers::MOVING), system->GetDefaultLayerFilter(Layers::MOVING), { }, { }, allocator);
+		CHECK(character2->HasCollidedWith(soft_body_id));
+		CHECK(!character2->GetPosition().IsNaN());
+		CHECK(!character2->GetGroundVelocity().IsNaN());
 	}
 }
