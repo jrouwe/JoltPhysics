@@ -16,7 +16,7 @@
 
 JPH_NAMESPACE_BEGIN
 
-LargeIslandSplitter::EStatus LargeIslandSplitter::Splits::FetchNextBatch(uint32 &outConstraintsBegin, uint32 &outConstraintsEnd, uint32 &outContactsBegin, uint32 &outContactsEnd, bool &outFirstIteration)
+LargeIslandSplitter::EStatus LargeIslandSplitter::Splits::FetchNextBatch(uint32 &outConstraintsBegin, uint32 &outConstraintsEnd, uint32 &outContactsBegin, uint32 &outContactsEnd, bool &outFirstIteration, uint inBatchSize)
 {
 	{
 		// First check if we can get a new batch (doing a read to avoid hammering an atomic with an atomic subtract)
@@ -52,7 +52,7 @@ LargeIslandSplitter::EStatus LargeIslandSplitter::Splits::FetchNextBatch(uint32 
 	}
 
 	// Then try to actually get the batch
-	uint64 status = mStatus.fetch_add(cBatchSize, memory_order_acquire);
+	uint64 status = mStatus.fetch_add(inBatchSize, memory_order_acquire);
 	int iteration = sGetIteration(status);
 	if (iteration >= mNumIterations)
 		return EStatus::AllBatchesDone;
@@ -87,7 +87,7 @@ LargeIslandSplitter::EStatus LargeIslandSplitter::Splits::FetchNextBatch(uint32 
 	if (item_begin >= num_items)
 		return EStatus::WaitingForBatch;
 
-	uint item_end = min(item_begin + cBatchSize, num_items);
+	uint item_end = min(item_begin + inBatchSize, num_items);
 	if (item_end >= num_constraints)
 	{
 		if (item_begin < num_constraints)
@@ -183,9 +183,12 @@ LargeIslandSplitter::~LargeIslandSplitter()
 	JPH_ASSERT(mSplitIslands == nullptr);
 }
 
-void LargeIslandSplitter::Prepare(const IslandBuilder &inIslandBuilder, uint32 inNumActiveBodies, TempAllocator *inTempAllocator)
+void LargeIslandSplitter::Prepare(const IslandBuilder &inIslandBuilder, uint32 inNumActiveBodies, uint inMaxConcurrency, TempAllocator *inTempAllocator)
 {
 	JPH_PROFILE_FUNCTION();
+
+	// With a single thread there is no need for small batches
+	mBatchSize = inMaxConcurrency > 1? cBatchSize : cSingleThreadBatchSize;
 
 	// Count the total number of constraints and contacts that we will be putting in splits
 	JPH_ASSERT(mNumSplitIslands == 0);
@@ -500,7 +503,7 @@ LargeIslandSplitter::EStatus LargeIslandSplitter::FetchNextBatch(uint &outSplitI
 	// Loop over all split islands to find work
 	uint32 constraints_begin, constraints_end, contacts_begin, contacts_end;
 	for (Splits *s = mSplitIslands; s < mSplitIslands + num_splits_created; ++s)
-		switch (s->FetchNextBatch(constraints_begin, constraints_end, contacts_begin, contacts_end, outFirstIteration))
+		switch (s->FetchNextBatch(constraints_begin, constraints_end, contacts_begin, contacts_end, outFirstIteration, mBatchSize))
 		{
 		case EStatus::AllBatchesDone:
 			break;
