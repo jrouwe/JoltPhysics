@@ -793,7 +793,8 @@ bool CharacterVirtual::HandleContact(Vec3Arg inVelocity, Constraint &ioConstrain
 	float inv_effective_mass = inverse_inertia.Multiply3x3(jacobian).Dot(jacobian) + inverse_mass;
 
 	// Impulse P = M dv
-	float impulse = delta_velocity / inv_effective_mass;
+	// Note that the inverse effective mass is 0 for bodies that cannot move (e.g. a soft body with a kinematic vertex), avoid calculating 0 / 0
+	float impulse = delta_velocity > 0.0f? delta_velocity / inv_effective_mass : 0.0f;
 
 	// Clamp the impulse according to the character strength, character strength is a force in newtons, P = F dt
 	float max_impulse = mMaxStrength * inDeltaTime;
