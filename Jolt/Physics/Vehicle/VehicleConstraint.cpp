@@ -208,12 +208,13 @@ void VehicleConstraint::OnStep(const PhysicsStepListenerContext &inContext)
 			// Simplified wheel contact test
 			if (!w->mContactBodyID.IsInvalid())
 			{
-				// Test if the body is still valid
+				// Test if the body is still valid and has not been removed from the physics system
 				w->mContactBody = inContext.mPhysicsSystem->GetBodyLockInterfaceNoLock().TryGetBody(w->mContactBodyID);
-				if (w->mContactBody == nullptr)
+				if (w->mContactBody == nullptr || !w->mContactBody->IsInBroadPhase())
 				{
 					// It's not, forget the contact
 					w->mContactBodyID = BodyID();
+					w->mContactBody = nullptr;
 					w->mContactSubShapeID = SubShapeID();
 					w->mSuspensionLength = settings->mSuspensionMaxLength;
 				}

@@ -554,4 +554,42 @@ TEST_SUITE("WheeledVehicleTests")
 			for (float bar_stiffness : { 0.0f, 30000.0f })
 				check_axle(bar_stiffness, mass);
 	}
+
+	// Test removing (but not destroying) a body that the wheels are touching when the wheels don't check collision every step
+	TEST_CASE("TestRemoveBodyUnderWheels")
+	{
+		PhysicsTestContext c;
+		BodyInterface &bi = c.GetBodyInterface();
+		c.CreateFloor();
+
+		// Create a dynamic platform on the floor
+		BodyID platform_id = c.CreateBox(RVec3(0, 0.5f, 0), Quat::sIdentity(), EMotionType::Dynamic, EMotionQuality::Discrete, Layers::MOVING, Vec3(5.0f, 0.5f, 5.0f)).GetID();
+
+		// Create a vehicle on the platform
+		VehicleSettings settings;
+		settings.mPosition = RVec3(0, 2, 0);
+		VehicleConstraint *constraint = AddVehicle(c, settings);
+		constraint->SetNumStepsBetweenCollisionTestActive(4);
+		constraint->GetVehicleBody()->SetAllowSleeping(false);
+		c.Simulate(1.0f);
+		for (const Wheel *w : constraint->GetWheels())
+			CHECK(w->GetContactBodyID() == platform_id);
+
+		// Remove the platform
+		bi.RemoveBody(platform_id);
+		CHECK(!bi.IsActive(platform_id));
+
+		// The wheels should no longer touch the platform and the platform should not be activated
+		c.SimulateSingleStep();
+		for (const Wheel *w : constraint->GetWheels())
+			CHECK(!w->HasContact());
+		CHECK(!bi.IsActive(platform_id));
+
+		// The vehicle should fall and land on the floor
+		c.Simulate(1.0f);
+		CHECK(constraint->GetVehicleBody()->GetPosition().GetY() < 1.5_r);
+		CHECK(!bi.IsActive(platform_id));
+
+		bi.DestroyBody(platform_id);
+	}
 }
