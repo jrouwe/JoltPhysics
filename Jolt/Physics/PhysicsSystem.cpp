@@ -1569,6 +1569,11 @@ void PhysicsSystem::JobSolveVelocityConstraints(PhysicsUpdateContext *ioContext,
 				if (num_on_contact_solved > 0)
 					mContactManager.ReportContactsSolved(contacts_begin, contacts_end, num_on_contact_solved);
 			}
+			else
+			{
+				// Store the number of position steps, when this is 0 there will be no batches to process in JobSolvePositionConstraints
+				mIslandBuilder.SetNumPositionSteps(island_idx, steps_calculator.GetNumPositionSteps());
+			}
 
 		#ifdef JPH_TRACK_SIMULATION_STATS
 			uint64 num_ticks = GetProcessorTickCount() - start_tick;
@@ -2680,10 +2685,12 @@ void PhysicsSystem::JobSolvePositionConstraints(PhysicsUpdateContext *ioContext,
 			mIslandBuilder.GetConstraintsInIsland(island_idx, constraints_begin, constraints_end);
 			mIslandBuilder.GetContactsInIsland(island_idx, contacts_begin, contacts_end);
 
-			// If this island is a large island, it will be picked up as a batch and we don't need to do anything here
+			// If this island is a large island, it will be picked up as a batch and we don't need to do anything here.
+			// If there are no position steps then there are no batches, so we still need to update the bounds and check sleeping below.
 			uint num_items = uint(constraints_end - constraints_begin) + uint(contacts_end - contacts_begin);
 			if (mPhysicsSettings.mUseLargeIslandSplitter
-				&& num_items >= LargeIslandSplitter::cLargeIslandTreshold)
+				&& num_items >= LargeIslandSplitter::cLargeIslandTreshold
+				&& mIslandBuilder.GetNumPositionSteps(island_idx) > 0)
 				continue;
 
 		#ifdef JPH_TRACK_SIMULATION_STATS
