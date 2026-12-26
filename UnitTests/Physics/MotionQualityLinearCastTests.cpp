@@ -2,12 +2,15 @@
 // SPDX-FileCopyrightText: 2021 Jorrit Rouwe
 // SPDX-License-Identifier: MIT
 
+#include <Jolt/Jolt.h>
+
 #include "UnitTestFramework.h"
 #include "PhysicsTestContext.h"
 #include "Layers.h"
 #include "LoggingContactListener.h"
 #include "LoggingBodyActivationListener.h"
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
+#include <Jolt/Physics/Collision/Shape/ScaledShape.h>
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
 
 TEST_SUITE("MotionQualityLinearCastTests")
@@ -47,6 +50,25 @@ TEST_SUITE("MotionQualityLinearCastTests")
 		CHECK_APPROX_EQUAL(box2.GetPosition(), cPos2 - cVelocity / cFrequency);
 		CHECK_APPROX_EQUAL(box2.GetLinearVelocity(), -cVelocity);
 		CHECK_APPROX_EQUAL(box2.GetAngularVelocity(), Vec3::sZero());
+	}
+
+	TEST_CASE("TestLinearCastMirroredBox")
+	{
+		PhysicsTestContext c(1.0f / cFrequency, 1);
+		c.ZeroGravity();
+
+		// Mirror the longest axis. Using its signed scale would make the linear cast threshold larger than the entire step.
+		Ref<ScaledShapeSettings> shape = new ScaledShapeSettings(new BoxShapeSettings(Vec3::sReplicate(cBoxExtent)), Vec3(0.5f, -8, 1));
+		Body &box = c.CreateBody(shape, cPos1, Quat::sIdentity(), EMotionType::Dynamic, EMotionQuality::LinearCast, Layers::MOVING, EActivation::Activate);
+		CHECK_APPROX_EQUAL(box.GetShape()->GetInnerRadius(), 0.5f * cBoxExtent);
+		box.SetLinearVelocity(cVelocity);
+
+		// The box should stop at the wall instead of tunneling through it
+		const float cWallHalfThickness = 0.1f;
+		c.CreateBox(RVec3::sZero(), Quat::sIdentity(), EMotionType::Static, EMotionQuality::Discrete, Layers::NON_MOVING, Vec3(cWallHalfThickness, 5, 1));
+		c.SimulateSingleStep();
+
+		CHECK_APPROX_EQUAL(box.GetPosition(), RVec3(-cWallHalfThickness - 0.5f * cBoxExtent, 0, 0), c.GetSystem()->GetPhysicsSettings().mPenetrationSlop);
 	}
 
 	// Two boxes colliding in the center, each has enough velocity to step over the other in 1 step, restitution = 1
