@@ -90,6 +90,11 @@ Result<Ref<Type>>	RestoreObjectReference(StreamIn &inStream, IDToObjectMap<Type>
 	// Read id
 	uint32 id = ~uint32(0);
 	inStream.Read(id);
+	if (inStream.IsEOF() || inStream.IsFailed())
+	{
+		result.SetError("Failed to read object id");
+		return result;
+	}
 
 	// Check null
 	if (id == ~uint32(0))

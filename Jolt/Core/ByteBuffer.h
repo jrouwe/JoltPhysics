@@ -51,6 +51,9 @@ public:
 	template <class Type>
 	void			AppendVector(const Array<Type> &inData)
 	{
+		if (inData.empty())
+			return;
+
 		size_t size = inData.size() * sizeof(Type);
 		uint8 *data = Allocate<uint8>(size);
 		memcpy(data, &inData[0], size);

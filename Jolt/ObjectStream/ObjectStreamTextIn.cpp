@@ -20,7 +20,7 @@ bool ObjectStreamTextIn::ReadDataType(EOSDataType &outType)
 	String token;
 	if (ReadWord(token))
 	{
-		transform(token.begin(), token.end(), token.begin(), [](char inValue) { return (char)tolower(inValue); });
+		transform(token.begin(), token.end(), token.begin(), [](char inValue) { return (char)tolower((unsigned char)inValue); });
 		if (token == "declare")
 			outType = EOSDataType::Declare;
 		else if (token == "object")
@@ -89,6 +89,7 @@ bool ObjectStreamTextIn::ReadIdentifier(Identifier &outIdentifier)
 	String token;
 	if (!ReadWord(token))
 		return false;
+	errno = 0; // strtoul only sets errno in case of an error
 	outIdentifier = (uint32)std::strtoul(token.c_str(), nullptr, 16);
 	if (errno == ERANGE)
 	{
@@ -190,7 +191,7 @@ bool ObjectStreamTextIn::ReadPrimitiveData(bool &outPrimitive)
 	String token;
 	if (!ReadWord(token))
 		return false;
-	transform(token.begin(), token.end(), token.begin(), [](char inValue) { return (char)tolower(inValue); });
+	transform(token.begin(), token.end(), token.begin(), [](char inValue) { return (char)tolower((unsigned char)inValue); });
 	outPrimitive = token == "true";
 	return outPrimitive || token == "false";
 }
@@ -207,7 +208,7 @@ bool ObjectStreamTextIn::ReadPrimitiveData(String &outPrimitive)
 		if (!ReadChar(c))
 			return false;
 
-		if (!isspace(c))
+		if (!isspace((unsigned char)c))
 			break;
 	}
 
@@ -394,7 +395,7 @@ bool ObjectStreamTextIn::ReadWord(String &outWord)
 		if (!ReadChar(c))
 			return false;
 
-		if (!isspace(c))
+		if (!isspace((unsigned char)c))
 			break;
 	}
 
@@ -406,7 +407,7 @@ bool ObjectStreamTextIn::ReadWord(String &outWord)
 		if (!ReadChar(c))
 			break;
 
-		if (isspace(c))
+		if (isspace((unsigned char)c))
 			break;
 	}
 

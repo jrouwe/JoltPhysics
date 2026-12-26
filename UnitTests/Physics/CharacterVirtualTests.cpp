@@ -1002,4 +1002,54 @@ TEST_SUITE("CharacterVirtualTests")
 		CHECK(character1.HasCollidedWith(floor_id));
 		CHECK(character1.HasCollidedWith(box_id));
 	}
+
+	// Test that ignoring a contact with one character doesn't make us ignore contacts with all characters
+	TEST_CASE("TestIgnoreSingleCharacter")
+	{
+		PhysicsTestContext c;
+		c.ZeroGravity();
+
+		// Create 3 characters in a row, the 1st one is within the predictive contact distance of the 2nd
+		Character character1(c);
+		character1.Create();
+
+		float separation = 2.0f * (character1.mRadiusStanding + character1.mCharacterSettings.mCharacterPadding);
+
+		Character character2(c);
+		character2.mInitialPosition = RVec3(separation + 0.05f, 0, 0);
+		character2.Create();
+
+		Character character3(c);
+		character3.mInitialPosition = RVec3(3, 0, 0);
+		character3.Create();
+
+		character1.mCharacterVsCharacter.Add(character2.mCharacter);
+		character1.mCharacterVsCharacter.Add(character3.mCharacter);
+
+		// Reject contacts with the 2nd character
+		class Listener : public CharacterContactListener
+		{
+		public:
+			virtual bool	OnCharacterContactValidate(const CharacterVirtual *inCharacter, const CharacterContact &inContact) override
+			{
+				return inContact.mCharacterIDB != mIgnoreID;
+			}
+
+			CharacterID		mIgnoreID;
+		};
+		Listener listener;
+		listener.mIgnoreID = character2.mCharacter->GetID();
+		character1.mCharacter->SetListener(&listener);
+
+		// Move character 1 so that it would move through both characters in 1 step
+		character1.mHorizontalSpeed = Vec3(600.0f, 0, 0);
+		character1.Step();
+
+		// We should have moved through character 2 but we should have stopped at character 3
+		CHECK(!character1.HasCollidedWith(character2.mCharacter));
+		CHECK(character1.HasCollidedWith(character3.mCharacter));
+		CHECK_APPROX_EQUAL(character1.GetPosition(), character3.mInitialPosition - Vec3(separation, 0, 0), 1.0e-3f);
+
+		character1.mCharacter->SetListener(nullptr);
+	}
 }

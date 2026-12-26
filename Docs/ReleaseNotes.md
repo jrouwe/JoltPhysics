@@ -52,6 +52,31 @@ For breaking API changes see [this document](https://github.com/jrouwe/JoltPhysi
 * `PathConstraintPath::SetIsLooping` was not serialized in an `ObjectStream`, so a looping path was no longer looping after loading it.
 * `Body::GetSoftBodyCreationSettings` did not set `SoftBodyCreationSettings::mMakeRotationIdentity` to false, so recreating a soft body that had a rotation baked that rotation into the vertices.
 * `MotorcycleController::SaveState` did not save the integrated lean angle. This caused the simulation to diverge after restoring state when `MotorcycleControllerSettings::mLeanSpringIntegrationCoefficient` was not 0.
+* `DistanceConstraint` used the positions of the bodies from before the last correction to calculate its position error. Errors were corrected one solver iteration (or simulation step) too late.
+* `SixDOFConstraint` calculated the wrong velocity correction when all translation axis were fixed at an offset from the constraint position (`mLimitMin` = `mLimitMax` != 0).
+* `SixDOFConstraint::SetTranslationLimits` and `SetRotationLimits` did not enable friction when changing an axis from fixed to not fixed.
+* `GearConstraint` and `RackAndPinionConstraint` crashed when one of the bodies was static and changed the velocity of kinematic bodies.
+* `HingeConstraint` position motors took the shortest path to the target angle, even when the limits blocked that path. In this case the motor would push against the limit forever.
+* `PathConstraintPathHermite::GetPointOnPath` returned a point that was not on the path for negative fractions.
+* `ConvexHullShape::CastRay` against a flat convex hull (2 faces) tested against a wrong edge, causing incorrect hits and misses.
+* `TriangleShape` with a convex radius and a negative scale returned bounds that were too small or invalid. `TriangleShape::GetTrianglesNext` did not flip the winding order when the shape was scaled inside out.
+* `PlaneShape` returned a supporting face that was too small when colliding with a convex shape that was scaled up, causing missing contact points.
+* `MutableCompoundShape` queries continued after the collector requested an early out. This caused extra hits and made `GetIntersectingSubShapes` write beyond the end of the supplied buffer.
+* `StaticCompoundShape::CollidePoint` didn't call the `ShapeFilter` for the compound itself.
+* An empty `MutableCompoundShape` required 32 sub shape ID bits, so adding it to another compound failed.
+* `Shape::ScaleShape` only returned an error when all components of the scale were zero instead of when any of them was.
+* `HeightFieldShape::GetHeights` returned the offset instead of `cNoCollisionValue` for a height field without any collision.
+* `CollideShapeVsShapePerLeaf` ignored `CollideShapeSettings::mMaxSeparationDistance` when finding overlapping leaves, didn't fill in `CollideShapeResult::mBodyID2` and continued after an early out.
+* `InternalEdgeRemovingCollector` continued to report hits after an early out and `NarrowPhaseQuery::CollideShapeWithInternalEdgeRemoval` missed bodies when used with `ClosestHitPerBodyCollisionCollector`.
+* `TransformedShape::GetSubShapeTransformedShape` returned the wrong sub shape when the transformed shape was itself a sub shape of another shape.
+* `TransformedShape::CollectTransformedShapes` did not set `ShapeFilter::mBodyID2`.
+* `PhysicsSystem::OptimizeBroadPhase` could free nodes that were in use by a broad phase query on another thread.
+* A broad phase query that started while `PhysicsSystem::Update` or `PhysicsSystem::OptimizeBroadPhase` was swapping the broad phase tree could lock the wrong mutex, so nodes that were being visited could be freed by another thread.
+* `Indexify` did not weld all vertices that were within the weld distance. This could lead to less efficient `MeshShape`s.
+* `GJKClosestPoint::CastShape` restarted with a wrong search direction after advancing along the ray.
+* `StaticCompoundShapeSettings::Create` lost the user data when the compound had a single sub shape that was not at the origin.
+* When a `CharacterContactListener` rejected a contact with another `CharacterVirtual`, the character could move through all other `CharacterVirtual` objects during that step.
+* `Hair` added density to the grid for vertices that don't exist when not all strands had the same number of vertices.
 
 ## v5.7.0
 

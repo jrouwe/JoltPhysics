@@ -143,12 +143,17 @@ bool ObjectStreamBinaryIn::ReadPrimitiveData(String &outPrimitive)
 		return true;
 	}
 
-	// Read the string
-	char *data = (char *)JPH_STACK_ALLOC(len + 1);
-	mStream.read(data, len);
-	if (mStream.fail()) return false;
-	data[len] = 0;
-	outPrimitive = data;
+	// Read the string in blocks, this avoids overflowing the stack for long strings and allocating a lot of memory for an invalid length
+	outPrimitive.clear();
+	char block[1024];
+	while (len > 0)
+	{
+		uint32 block_size = min(len, uint32(sizeof(block)));
+		mStream.read(block, block_size);
+		if (mStream.fail()) return false;
+		outPrimitive.append(block, block_size);
+		len -= block_size;
+	}
 
 	// Insert string in table
 	mStringTable.try_emplace(mNextStringID, outPrimitive);

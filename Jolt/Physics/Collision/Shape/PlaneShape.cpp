@@ -256,7 +256,7 @@ void PlaneShape::CollideSoftBodyVertices(Mat44Arg inCenterOfMassTransform, Vec3A
 }
 
 // This is a version of GetSupportingFace that returns a face that is large enough to cover the shape we're colliding with but not as large as the regular GetSupportedFace to avoid numerical precision issues
-inline static void sGetSupportingFace(const ConvexShape *inShape, Vec3Arg inShapeCOM, const Plane &inPlane, Mat44Arg inPlaneToWorld, ConvexShape::SupportingFace &outPlaneFace)
+inline static void sGetSupportingFace(const ConvexShape *inShape, Vec3Arg inShapeScale, Vec3Arg inShapeCOM, const Plane &inPlane, Mat44Arg inPlaneToWorld, ConvexShape::SupportingFace &outPlaneFace)
 {
 	// Project COM of shape onto plane
 	Plane world_plane = inPlane.GetTransformed(inPlaneToWorld);
@@ -268,7 +268,7 @@ inline static void sGetSupportingFace(const ConvexShape *inShape, Vec3Arg inShap
 	sPlaneGetOrthogonalBasis(normal, perp1, perp2);
 
 	// Base the size of the face on the bounding box of the shape, ensuring that it is large enough to cover the entire shape
-	float size = inShape->GetLocalBounds().GetSize().Length();
+	float size = inShape->GetLocalBounds().Scaled(inShapeScale).GetSize().Length();
 	perp1 *= size;
 	perp2 *= size;
 
@@ -362,7 +362,7 @@ void PlaneShape::sCastConvexVsPlane(const ShapeCast &inShapeCast, const ShapeCas
 
 		// Get supporting face of plane
 		if (!result.mShape1Face.empty())
-			sGetSupportingFace(convex_shape, shape_to_world.GetTranslation(), plane, inCenterOfMassTransform2, result.mShape2Face);
+			sGetSupportingFace(convex_shape, inShapeCast.mScale, shape_to_world.GetTranslation(), plane, inCenterOfMassTransform2, result.mShape2Face);
 	}
 
 	// Notify the collector
@@ -472,7 +472,7 @@ void PlaneShape::sCollideConvexVsPlane(const Shape *inShape1, const Shape *inSha
 
 			// Get supporting face of shape 2
 			if (!result.mShape1Face.empty())
-				sGetSupportingFace(shape1, inCenterOfMassTransform1.GetTranslation(), scaled_plane, inCenterOfMassTransform2, result.mShape2Face);
+				sGetSupportingFace(shape1, inScale1, inCenterOfMassTransform1.GetTranslation(), scaled_plane, inCenterOfMassTransform2, result.mShape2Face);
 		}
 
 		// Notify the collector

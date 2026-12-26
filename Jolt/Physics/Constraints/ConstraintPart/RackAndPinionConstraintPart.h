@@ -51,8 +51,10 @@ class RackAndPinionConstraintPart
 			//
 			// Euler velocity integration:
 			// v' = v + M^-1 P
-			ioBody1.GetMotionProperties()->AddAngularVelocityStep(inLambda * mInvI1_A);
-			ioBody2.GetMotionProperties()->SubLinearVelocityStep(inLambda * mRatio_InvM2_B);
+			if (ioBody1.IsDynamic())
+				ioBody1.GetMotionProperties()->AddAngularVelocityStep(inLambda * mInvI1_A);
+			if (ioBody2.IsDynamic())
+				ioBody2.GetMotionProperties()->SubLinearVelocityStep(inLambda * mRatio_InvM2_B);
 			return true;
 		}
 
@@ -72,10 +74,10 @@ public:
 		JPH_ASSERT(inWorldSpaceSliderAxis.IsNormalized(1.0e-4f));
 
 		// Calculate: I1^-1 a
-		mInvI1_A = inBody1.GetMotionProperties()->MultiplyWorldSpaceInverseInertiaByVector(inBody1.GetRotation(), inWorldSpaceHingeAxis);
+		mInvI1_A = inBody1.IsDynamic()? inBody1.GetMotionProperties()->MultiplyWorldSpaceInverseInertiaByVector(inBody1.GetRotation(), inWorldSpaceHingeAxis) : Vec3::sZero();
 
 		// Calculate: r/m2 b
-		float ratio_inv_m2 = inRatio * inBody2.GetMotionProperties()->GetInverseMass();
+		float ratio_inv_m2 = inBody2.IsDynamic()? inRatio * inBody2.GetMotionProperties()->GetInverseMass() : 0.0f;
 		mRatio_InvM2_B = ratio_inv_m2 * inWorldSpaceSliderAxis;
 
 		// K^-1 = 1 / (J M^-1 J^T) = 1 / (a^T I1^-1 a + 1/m2 * r^2 * b . b)

@@ -83,7 +83,7 @@ AABox TriangleShape::GetWorldSpaceBounds(Mat44Arg inCenterOfMassTransform, Vec3A
 	AABox bounds(v1, v1);
 	bounds.Encapsulate(v2);
 	bounds.Encapsulate(v3);
-	bounds.ExpandBy(inScale * mConvexRadius);
+	bounds.ExpandBy(inScale.Abs() * mConvexRadius);
 	return bounds;
 }
 
@@ -346,7 +346,15 @@ void TriangleShape::GetTrianglesStart(GetTrianglesContext &ioContext, const AABo
 
 	Mat44 m = Mat44::sRotationTranslation(inRotation, inPositionCOM) * Mat44::sScale(inScale);
 
-	new (&ioContext) TSGetTrianglesContext(m * mV1, m * mV2, m * mV3);
+	Vec3 v1 = m * mV1;
+	Vec3 v2 = m * mV2;
+	Vec3 v3 = m * mV3;
+
+	// Reverse winding order if scale is inside out
+	if (ScaleHelpers::IsInsideOut(inScale))
+		std::swap(v2, v3);
+
+	new (&ioContext) TSGetTrianglesContext(v1, v2, v3);
 }
 
 int TriangleShape::GetTrianglesNext(GetTrianglesContext &ioContext, int inMaxTrianglesRequested, Float3 *outTriangleVertices, const PhysicsMaterial **outMaterials) const

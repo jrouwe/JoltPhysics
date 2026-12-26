@@ -73,6 +73,11 @@ void CollideShapeVsShapePerLeaf(const Shape *inShape1, const Shape *inShape2, Ve
 	AABox bounds1 = inShape1->GetWorldSpaceBounds(inCenterOfMassTransform1, inScale1);
 	AABox bounds2 = inShape2->GetWorldSpaceBounds(inCenterOfMassTransform2, inScale2);
 
+	// Expand the bounds so that we also find shapes that are within the max separation distance
+	Vec3 max_separation_distance = Vec3::sReplicate(inCollideShapeSettings.mMaxSeparationDistance);
+	bounds1.ExpandBy(max_separation_distance);
+	bounds2.ExpandBy(max_separation_distance);
+
 	// Get leaf shapes that overlap with the bounds of the other shape
 	MyCollector leaf_shapes1, leaf_shapes2;
 	inShape1->CollectTransformedShapes(bounds2, inCenterOfMassTransform1.GetTranslation(), inCenterOfMassTransform1.GetQuaternion(), inScale1, inSubShapeIDCreator1, leaf_shapes1, inShapeFilter);
@@ -80,15 +85,25 @@ void CollideShapeVsShapePerLeaf(const Shape *inShape1, const Shape *inShape2, Ve
 
 	// Now test each leaf shape against each other leaf
 	for (const LeafShape &leaf1 : leaf_shapes1.mHits)
+	{
+		AABox leaf1_bounds = leaf1.mBounds;
+		leaf1_bounds.ExpandBy(max_separation_distance);
+
 		for (const LeafShape &leaf2 : leaf_shapes2.mHits)
-			if (leaf1.mBounds.Overlaps(leaf2.mBounds))
+			if (leaf1_bounds.Overlaps(leaf2.mBounds))
 			{
 				// Use the leaf collector to collect max 1 hit for this pair and pass it on to ioCollector
 				LeafCollector collector;
+				collector.SetContext(ioCollector.GetContext());
 				CollisionDispatch::sCollideShapeVsShape(leaf1.mShape, leaf2.mShape, leaf1.mScale, leaf2.mScale, leaf1.mCenterOfMassTransform, leaf2.mCenterOfMassTransform, leaf1.mSubShapeIDCreator, leaf2.mSubShapeIDCreator, inCollideShapeSettings, collector, inShapeFilter);
 				if (collector.HadHit())
+				{
 					ioCollector.AddHit(collector.mHit);
+					if (ioCollector.ShouldEarlyOut())
+						return;
+				}
 			}
+	}
 }
 
 JPH_NAMESPACE_END

@@ -193,4 +193,30 @@ TEST_SUITE("JobSystemTest")
 		// Let the worker thread go so that the job system can shut down
 		release_worker.store(true, std::memory_order_release);
 	}
+
+	TEST_CASE("TestJobSystemNoThreadsOutOfJobs")
+	{
+		// Create a job system without worker threads that can only have a single job
+		JobSystemThreadPool system(1, 1, 0);
+
+		// Allocate the only job
+		JobHandle handle1 = system.CreateJob("Job1", Color::sRed, [] { }, 1);
+
+		// The job system reports that it is out of jobs
+		ExpectTrace expect_trace("No jobs available", 1);
+
+		// Free the job from another thread when the job system has run out of jobs
+		thread t([&handle1, &expect_trace] {
+			while (expect_trace.GetNumReceived() == 0)
+				std::this_thread::sleep_for(std::chrono::milliseconds(1));
+			handle1 = JobHandle();
+		});
+
+		// This needs to wait until the first job is freed
+		JobHandle handle2 = system.CreateJob("Job2", Color::sRed, [] { }, 1);
+		CHECK(handle2.IsValid());
+
+		t.join();
+		CHECK(!handle1.IsValid());
+	}
 }

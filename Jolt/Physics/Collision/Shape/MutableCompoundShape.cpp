@@ -321,7 +321,7 @@ inline void MutableCompoundShape::WalkSubShapes(Visitor &ioVisitor) const
 
 					// If no better collision is available abort
 					if (ioVisitor.ShouldAbort())
-						break;
+						return;
 				}
 		}
 	}

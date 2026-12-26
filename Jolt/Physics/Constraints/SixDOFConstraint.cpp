@@ -222,6 +222,9 @@ void SixDOFConstraint::SetTranslationLimits(Vec3Arg inLimitMin, Vec3Arg inLimitM
 
 	UpdateTranslationLimits();
 	UpdateFixedFreeAxis();
+
+	// Friction is only applied to axis that are not fixed
+	CacheTranslationMotorActive();
 }
 
 void SixDOFConstraint::SetRotationLimits(Vec3Arg inLimitMin, Vec3Arg inLimitMax)
@@ -235,6 +238,9 @@ void SixDOFConstraint::SetRotationLimits(Vec3Arg inLimitMin, Vec3Arg inLimitMax)
 
 	UpdateRotationLimits();
 	UpdateFixedFreeAxis();
+
+	// Friction is only applied to axis that are not fixed
+	CacheRotationMotorActive();
 }
 
 void SixDOFConstraint::SetMaxFriction(EAxis inAxis, float inFriction)
@@ -364,8 +370,9 @@ void SixDOFConstraint::SetupVelocityConstraint(float inDeltaTime)
 
 	if (IsTranslationFullyConstrained())
 	{
-		// All translation locked: Setup point constraint
-		mPointConstraintPart.CalculateConstraintProperties(*mBody1, Mat44::sRotation(rotation1), mLocalSpacePosition1, *mBody2, Mat44::sRotation(rotation2), mLocalSpacePosition2);
+		// All translation locked: Setup point constraint (note that the translation can be locked at an offset)
+		Vec3 local_space_position1 = mLocalSpacePosition1 + mConstraintToBody1 * GetTranslationLimitsMin();
+		mPointConstraintPart.CalculateConstraintProperties(*mBody1, Mat44::sRotation(rotation1), local_space_position1, *mBody2, Mat44::sRotation(rotation2), mLocalSpacePosition2);
 	}
 	else if (IsTranslationConstrained() || mTranslationMotorActive)
 	{

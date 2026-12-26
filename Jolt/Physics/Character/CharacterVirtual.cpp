@@ -340,9 +340,14 @@ void CharacterVirtual::ContactCastCollector<IgnoreInitialOverlap>::AddHit(const 
 		&& (!IgnoreInitialOverlap || inResult.mFraction > 0.0f) // Ignore collisions at fraction = 0
 		&& inResult.mPenetrationAxis.Dot(mDisplacement) > 0.0f) // Ignore penetrations that we're moving away from
 	{
+		// Create key for this contact
+		CharacterContactKey key(inResult.mBodyID2, inResult.mSubShapeID2);
+		if (inResult.mBodyID2.IsInvalid() && mOtherCharacter != nullptr)
+			key.mCharacterIDB = mOtherCharacter->GetID();
+
 		// Test if this contact should be ignored
 		for (const CharacterContactKey &c : mIgnoredContacts)
-			if (c.mBodyB == inResult.mBodyID2 && c.mSubShapeIDB == inResult.mSubShapeID2)
+			if (c == key)
 				return;
 
 		CharacterContact contact;
@@ -1927,6 +1932,7 @@ void CharacterContact::SaveState(StateRecorder &inStream) const
 	inStream.Write(mHadCollision);
 	inStream.Write(mWasDiscarded);
 	inStream.Write(mCanPushCharacter);
+	inStream.Write(mIsBackFacingContact);
 	// Cannot store pointers to character B, user data and material
 }
 
@@ -1945,6 +1951,7 @@ void CharacterContact::RestoreState(StateRecorder &inStream)
 	inStream.Read(mHadCollision);
 	inStream.Read(mWasDiscarded);
 	inStream.Read(mCanPushCharacter);
+	inStream.Read(mIsBackFacingContact);
 	mCharacterB = nullptr; // Cannot restore character B
 	mUserData = 0; // Cannot restore user data
 	mMaterial = PhysicsMaterial::sDefault; // Cannot restore material

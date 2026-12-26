@@ -6,6 +6,7 @@
 
 #include <Jolt/Physics/Collision/Shape/Shape.h>
 #include <Jolt/Physics/Collision/Shape/ScaledShape.h>
+#include <Jolt/Physics/Collision/Shape/ScaleHelpers.h>
 #include <Jolt/Physics/Collision/Shape/StaticCompoundShape.h>
 #include <Jolt/Physics/Collision/TransformedShape.h>
 #include <Jolt/Physics/Collision/PhysicsMaterial.h>
@@ -234,7 +235,7 @@ Shape::ShapeResult Shape::ScaleShape(Vec3Arg inScale) const
 {
 	const Vec3 unit_scale = Vec3::sOne();
 
-	if (inScale.IsNearZero())
+	if (ScaleHelpers::IsZeroScale(inScale))
 	{
 		ShapeResult result;
 		result.SetError("Can't use zero scale!");

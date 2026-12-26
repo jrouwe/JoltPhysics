@@ -132,7 +132,22 @@ static void sIndexifyVerticesRecursively(const TriangleList &inTriangles, uint32
 
 	// Recurse
 	uint max_recursion = inMaxRecursion - 1;
-	sIndexifyVerticesRecursively(inTriangles, ioVertexIndices, num_vertices_left + num_vertices_on_both_sides, ioScratch, ioWeldedVertices, inVertexWeldDistance, max_recursion);
+	uint num_vertices_left_and_both = num_vertices_left + num_vertices_on_both_sides;
+	sIndexifyVerticesRecursively(inTriangles, ioVertexIndices, num_vertices_left_and_both, ioScratch, ioWeldedVertices, inVertexWeldDistance, max_recursion);
+
+	// The recursion has reordered the vertices, so we need to move the vertices that go on both sides to the end again
+	for (uint32 *v = ioVertexIndices, *v_both = ioVertexIndices + num_vertices_left_and_both; v < v_both; )
+	{
+		float distance_to_split_plane = sIndexifyGetFloat3(inTriangles, *v)[split_axis] - split_value;
+		if (distance_to_split_plane < -inVertexWeldDistance)
+			++v;
+		else
+		{
+			--v_both;
+			std::swap(*v, *v_both);
+		}
+	}
+
 	sIndexifyVerticesRecursively(inTriangles, ioVertexIndices + num_vertices_left, num_vertices_right + num_vertices_on_both_sides, ioScratch, ioWeldedVertices, inVertexWeldDistance, max_recursion);
 }
 

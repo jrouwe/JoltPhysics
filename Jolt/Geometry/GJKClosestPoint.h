@@ -814,7 +814,7 @@ public:
 				mP[0] = p;
 				mQ[0] = q;
 				mNumPoints = 1;
-				v = x - q;
+				v = x - (q - p);
 				v_len_sq = FLT_MAX;
 				continue;
 			}

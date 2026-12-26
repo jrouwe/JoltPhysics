@@ -53,6 +53,7 @@ ShapeSettings::ShapeResult StaticCompoundShapeSettings::Create(TempAllocator &in
 				settings.mRotation = s.mRotation;
 				settings.mInnerShape = s.mShape;
 				settings.mInnerShapePtr = s.mShapePtr;
+				settings.mUserData = mUserData;
 				Ref<Shape> shape = new RotatedTranslatedShape(settings, mCachedResult);
 			}
 		}
@@ -486,6 +487,10 @@ void StaticCompoundShape::CastRay(const RayCast &inRay, const RayCastSettings &i
 void StaticCompoundShape::CollidePoint(Vec3Arg inPoint, const SubShapeIDCreator &inSubShapeIDCreator, CollidePointCollector &ioCollector, const ShapeFilter &inShapeFilter) const
 {
 	JPH_PROFILE_FUNCTION();
+
+	// Test shape filter
+	if (!inShapeFilter.ShouldCollide(this, inSubShapeIDCreator.GetID()))
+		return;
 
 	struct Visitor : public CollidePointVisitor
 	{

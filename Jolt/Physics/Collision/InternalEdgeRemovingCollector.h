@@ -223,7 +223,13 @@ public:
 
 			// No voided features, accept the contact
 			if (!voided)
+			{
 				Chain(r);
+
+				// Stop if the chained collector doesn't want any more hits
+				if (ShouldEarlyOut())
+					break;
+			}
 
 			// Void the features of this face
 			VoidFeatures(r);
@@ -239,6 +245,9 @@ public:
 	{
 		Flush();
 		mChainedCollector.OnBodyEnd();
+
+		// The chained collector may have modified its early out fraction (e.g. ClosestHitPerBodyCollisionCollector), so we need to follow
+		ResetEarlyOutFraction(mChainedCollector.GetEarlyOutFraction());
 	}
 
 	/// Version of CollisionDispatch::sCollideShapeVsShape that removes internal edges
