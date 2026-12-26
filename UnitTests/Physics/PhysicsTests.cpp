@@ -20,6 +20,7 @@
 #include <Jolt/Physics/Body/BodyLockMulti.h>
 #include <Jolt/Physics/Constraints/PointConstraint.h>
 #include <Jolt/Physics/StateRecorderImpl.h>
+#include <Jolt/Core/StreamWrapper.h>
 
 JPH_SUPPRESS_WARNINGS_STD_BEGIN
 #include <cstring>
@@ -324,6 +325,16 @@ TEST_SUITE("PhysicsTests")
 		// Convert back to body settings
 		BodyCreationSettings body_settings2 = body->GetBodyCreationSettings();
 		CHECK(body_settings2.mUserData == 0x5678123443218765);
+
+		// Save / restore the settings
+		stringstream data;
+		StreamOutWrapper stream_out(data);
+		body_settings2.SaveBinaryState(stream_out);
+		StreamInWrapper stream_in(data);
+		BodyCreationSettings body_settings3;
+		body_settings3.RestoreBinaryState(stream_in);
+		CHECK(!stream_in.IsFailed());
+		CHECK(body_settings3.mUserData == 0x5678123443218765);
 	}
 
 	TEST_CASE("TestPhysicsConstraintUserData")
@@ -346,6 +357,15 @@ TEST_SUITE("PhysicsTests")
 		// Convert back to constraint settings
 		Ref<ConstraintSettings> constraint_settings2 = constraint->GetConstraintSettings();
 		CHECK(constraint_settings2->mUserData == 0x5678123443218765);
+
+		// Save / restore the settings
+		stringstream data;
+		StreamOutWrapper stream_out(data);
+		constraint_settings2->SaveBinaryState(stream_out);
+		StreamInWrapper stream_in(data);
+		ConstraintSettings::ConstraintResult result = ConstraintSettings::sRestoreFromBinaryState(stream_in);
+		CHECK(result.IsValid());
+		CHECK(result.Get()->mUserData == 0x5678123443218765);
 	}
 
 	TEST_CASE("TestPhysicsPosition")

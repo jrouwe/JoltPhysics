@@ -52,6 +52,7 @@ void BodyCreationSettings::SaveBinaryState(StreamOut &inStream) const
 	inStream.Write(mRotation);
 	inStream.Write(mLinearVelocity);
 	inStream.Write(mAngularVelocity);
+	inStream.Write(mUserData);
 	mCollisionGroup.SaveBinaryState(inStream);
 	inStream.Write(mObjectLayer);
 	inStream.Write(mMotionType);
@@ -84,6 +85,7 @@ void BodyCreationSettings::RestoreBinaryState(StreamIn &inStream)
 	inStream.Read(mRotation);
 	inStream.Read(mLinearVelocity);
 	inStream.Read(mAngularVelocity);
+	inStream.Read(mUserData);
 	mCollisionGroup.RestoreBinaryState(inStream);
 	inStream.Read(mObjectLayer);
 	inStream.Read(mMotionType);

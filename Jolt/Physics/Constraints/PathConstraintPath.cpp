@@ -5,6 +5,7 @@
 #include <Jolt/Jolt.h>
 
 #include <Jolt/Physics/Constraints/PathConstraintPath.h>
+#include <Jolt/ObjectStream/TypeDeclarations.h>
 #include <Jolt/Core/StreamUtils.h>
 #ifdef JPH_DEBUG_RENDERER
 	#include <Jolt/Renderer/DebugRenderer.h>
@@ -15,6 +16,8 @@ JPH_NAMESPACE_BEGIN
 JPH_IMPLEMENT_SERIALIZABLE_ABSTRACT(PathConstraintPath)
 {
 	JPH_ADD_BASE_CLASS(PathConstraintPath, SerializableObject)
+
+	JPH_ADD_ATTRIBUTE(PathConstraintPath, mIsLooping)
 }
 
 #ifdef JPH_DEBUG_RENDERER

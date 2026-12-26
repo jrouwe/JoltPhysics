@@ -42,7 +42,10 @@ void VehicleConstraintSettings::SaveBinaryState(StreamOut &inStream) const
 	uint32 num_wheels = (uint32)mWheels.size();
 	inStream.Write(num_wheels);
 	for (const WheelSettings *w : mWheels)
+	{
+		inStream.Write(w->GetRTTI()->GetHash());
 		w->SaveBinaryState(inStream);
+	}
 
 	inStream.Write(mController->GetRTTI()->GetHash());
 	mController->SaveBinaryState(inStream);
@@ -65,8 +68,14 @@ void VehicleConstraintSettings::RestoreBinaryState(StreamIn &inStream)
 	uint32 num_wheels = 0;
 	inStream.Read(num_wheels);
 	mWheels.resize(num_wheels);
-	for (WheelSettings *w : mWheels)
+	for (Ref<WheelSettings> &w : mWheels)
+	{
+		uint32 wheel_hash = 0;
+		inStream.Read(wheel_hash);
+		const RTTI *wheel_rtti = Factory::sInstance->Find(wheel_hash);
+		w = reinterpret_cast<WheelSettings *>(wheel_rtti->CreateObject());
 		w->RestoreBinaryState(inStream);
+	}
 
 	uint32 hash = 0;
 	inStream.Read(hash);
