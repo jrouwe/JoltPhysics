@@ -560,7 +560,7 @@ TEST_SUITE("WheeledVehicleTests")
 	{
 		PhysicsTestContext c;
 		BodyInterface &bi = c.GetBodyInterface();
-		c.CreateFloor();
+		Body &floor = c.CreateFloor();
 
 		// Create a dynamic platform on the floor
 		BodyID platform_id = c.CreateBox(RVec3(0, 0.5f, 0), Quat::sIdentity(), EMotionType::Dynamic, EMotionQuality::Discrete, Layers::MOVING, Vec3(5.0f, 0.5f, 5.0f)).GetID();
@@ -588,6 +588,8 @@ TEST_SUITE("WheeledVehicleTests")
 		// The vehicle should fall and land on the floor
 		c.Simulate(1.0f);
 		CHECK(constraint->GetVehicleBody()->GetPosition().GetY() < 1.5_r);
+		for (const Wheel *w : constraint->GetWheels())
+			CHECK(w->GetContactBodyID() == floor.GetID());
 		CHECK(!bi.IsActive(platform_id));
 
 		bi.DestroyBody(platform_id);
