@@ -2,6 +2,8 @@
 // SPDX-FileCopyrightText: 2021 Jorrit Rouwe
 // SPDX-License-Identifier: MIT
 
+#include <Jolt/Jolt.h>
+
 #include "UnitTestFramework.h"
 #include "PhysicsTestContext.h"
 #include <Jolt/Physics/Constraints/SixDOFConstraint.h>
@@ -10,6 +12,34 @@
 
 TEST_SUITE("SixDOFConstraintTests")
 {
+	TEST_CASE("TestSixDOFLimitsSpringSettings")
+	{
+		using EAxis = SixDOFConstraint::EAxis;
+
+		PhysicsTestContext context;
+		Body &body = context.CreateSphere(RVec3::sZero(), 0.5f, EMotionType::Dynamic, EMotionQuality::Discrete, Layers::MOVING);
+
+		SixDOFConstraintSettings settings;
+		for (EAxis axis : { EAxis::TranslationX, EAxis::TranslationY, EAxis::TranslationZ })
+			settings.SetLimitedAxis(axis, -1.0f, 1.0f);
+		settings.mLimitsSpringSettings[EAxis::TranslationX] = SpringSettings(ESpringMode::FrequencyAndDamping, 2.0f, 0.5f);
+		settings.mLimitsSpringSettings[EAxis::TranslationY] = SpringSettings(ESpringMode::StiffnessAndDamping, 100.0f, 10.0f);
+		SixDOFConstraint &constraint = context.CreateConstraint<SixDOFConstraint>(Body::sFixedToWorld, body, settings);
+		constraint.SetLimitsSpringSettings(EAxis::TranslationZ, SpringSettings(ESpringMode::MassNormalizedStiffnessAndDamping, 25.0f, 4.0f));
+
+		// Recreate the constraint with its current spring settings
+		Ref<ConstraintSettings> saved = constraint.GetConstraintSettings();
+		SixDOFConstraint copy(Body::sFixedToWorld, body, *static_cast<const SixDOFConstraintSettings *>(saved.GetPtr()));
+		for (EAxis axis : { EAxis::TranslationX, EAxis::TranslationY, EAxis::TranslationZ })
+		{
+			const SpringSettings &original = constraint.GetLimitsSpringSettings(axis);
+			const SpringSettings &restored = copy.GetLimitsSpringSettings(axis);
+			CHECK(restored.mMode == original.mMode);
+			CHECK(restored.mFrequency == original.mFrequency);
+			CHECK(restored.mDamping == original.mDamping);
+		}
+	}
+
 	// Test if the 6DOF constraint can be used to create a spring
 	TEST_CASE("TestSixDOFSpring")
 	{
