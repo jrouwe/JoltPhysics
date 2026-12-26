@@ -705,6 +705,11 @@ void CharacterVirtual::DetermineConstraints(TempContactList &inContacts, float i
 	{
 		Vec3 contact_velocity = c.mLinearVelocity;
 
+		// ValidateMovement sweeps against the current position of the platform. If we follow it
+		// past that position, the sweep also cuts short our movement parallel to the platform.
+		if (c.mMotionTypeB == EMotionType::Kinematic && !c.mBodyB.IsInvalid() && c.mBodyB == mGroundBodyID && !IsSlopeTooSteep(c.mSurfaceNormal))
+			contact_velocity -= min(0.0f, contact_velocity.Dot(c.mContactNormal)) * c.mContactNormal;
+
 		// Penetrating contact: Add a contact velocity that pushes the character out at the desired speed
 		if (c.mDistance < 0.0f)
 			contact_velocity -= c.mContactNormal * c.mDistance * mPenetrationRecoverySpeed / inDeltaTime;
