@@ -373,8 +373,14 @@ if (ENABLE_INSTALL)
 	"${CMAKE_CURRENT_BINARY_DIR}/JoltConfig.cmake"
 	INSTALL_DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/Jolt/)
 
+	write_basic_package_version_file(
+	"${CMAKE_CURRENT_BINARY_DIR}/JoltConfigVersion.cmake"
+  	COMPATIBILITY AnyNewerVersion
+	)
+
 	install(FILES
 	${CMAKE_CURRENT_BINARY_DIR}/JoltConfig.cmake
+	${CMAKE_CURRENT_BINARY_DIR}/JoltConfigVersion.cmake
 	DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/Jolt/)
 
 	# Export Jolt library
