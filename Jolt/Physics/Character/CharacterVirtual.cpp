@@ -1482,6 +1482,14 @@ void CharacterVirtual::Update(float inDeltaTime, Vec3Arg inGravity, const BroadP
 		float normal_dot_gravity = mGroundNormal.Dot(inGravity);
 		if (normal_dot_gravity < 0.0f)
 		{
+			// The ground contact may have disabled impulses in OnContactAdded or OnContactPersisted
+			if (mListener != nullptr)
+			{
+				ListenerContacts::const_iterator it = mListenerContacts.find(CharacterContactKey(mGroundBodyID, mGroundBodySubShapeID));
+				if (it != mListenerContacts.end() && !it->second.mSettings.mCanReceiveImpulses)
+					return;
+			}
+
 			Vec3 world_impulse = -(mMass * normal_dot_gravity / inGravity.Length() * inDeltaTime) * inGravity;
 			mSystem->GetBodyInterface().AddImpulse(mGroundBodyID, world_impulse, mGroundPosition);
 		}

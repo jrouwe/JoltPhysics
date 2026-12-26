@@ -2,6 +2,8 @@
 // SPDX-FileCopyrightText: 2022 Jorrit Rouwe
 // SPDX-License-Identifier: MIT
 
+#include <Jolt/Jolt.h>
+
 #include "UnitTestFramework.h"
 #include "PhysicsTestContext.h"
 #include "LoggingCharacterContactListener.h"
@@ -530,6 +532,50 @@ TEST_SUITE("CharacterVirtualTests")
 			}
 			CHECK(reached_goal);
 		}
+	}
+
+	TEST_CASE("TestCharacterGroundImpulse")
+	{
+		PhysicsTestContext c;
+
+		// Stand off center so that the character's weight would also rotate the box
+		Body &box = c.CreateBox(RVec3::sZero(), Quat::sIdentity(), EMotionType::Dynamic, EMotionQuality::Discrete, Layers::MOVING, Vec3::sReplicate(1.0f));
+		box.GetMotionProperties()->SetGravityFactor(0.0f);
+
+		struct Listener : public CharacterContactListener
+		{
+			virtual void	OnContactAdded(const CharacterVirtual *, const CharacterContact &, CharacterContactSettings &ioSettings) override
+			{
+				ioSettings.mCanReceiveImpulses = false;
+			}
+
+			virtual void	OnContactPersisted(const CharacterVirtual *, const CharacterContact &, CharacterContactSettings &ioSettings) override
+			{
+				ioSettings.mCanReceiveImpulses = mCanReceiveImpulses;
+			}
+
+			bool			mCanReceiveImpulses = false;
+		} listener;
+
+		Character character(c);
+		character.mInitialPosition = RVec3(0.5f, 1, 0);
+		character.Create();
+		character.mCharacter->SetListener(&listener);
+
+		// Neither the new nor the persisted contact should transfer the character's weight
+		for (int i = 0; i < 2; ++i)
+		{
+			character.Step();
+			CHECK(character.mCharacter->GetGroundBodyID() == box.GetID());
+			CHECK(box.GetLinearVelocity() == Vec3::sZero());
+			CHECK(box.GetAngularVelocity() == Vec3::sZero());
+		}
+
+		// Re-enable impulses for the same contact
+		listener.mCanReceiveImpulses = true;
+		character.Step();
+		CHECK(box.GetLinearVelocity().GetY() < 0.0f);
+		CHECK(box.GetAngularVelocity().GetZ() < 0.0f);
 	}
 
 	TEST_CASE("TestRotatingPlatform")
