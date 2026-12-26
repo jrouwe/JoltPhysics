@@ -771,6 +771,10 @@ bool CharacterVirtual::HandleContact(Vec3Arg inVelocity, Constraint &ioConstrain
 		return false; // Body has been removed, we should not collide with it anymore
 	const Body &body = lock.GetBody();
 
+	// Currently we don't support pushing soft bodies
+	if (body.GetBodyType() != EBodyType::RigidBody)
+		return true;
+
 	// Calculate the velocity that we want to apply at B so that it will start moving at the character's speed at the contact point
 	constexpr float cDamping = 0.9f;
 	constexpr float cPenetrationResolution = 0.4f;
@@ -791,6 +795,10 @@ bool CharacterVirtual::HandleContact(Vec3Arg inVelocity, Constraint &ioConstrain
 	// Calculate the inverse of the mass of body B as seen at the contact point in the direction of the contact normal
 	Vec3 jacobian = Vec3(contact.mPosition - center_of_mass).Cross(contact.mContactNormal);
 	float inv_effective_mass = inverse_inertia.Multiply3x3(jacobian).Dot(jacobian) + inverse_mass;
+
+	// We can't move an object with infinite mass
+	if (inv_effective_mass <= 0.0f)
+		return true;
 
 	// Impulse P = M dv
 	float impulse = delta_velocity / inv_effective_mass;
@@ -1491,7 +1499,14 @@ void CharacterVirtual::Update(float inDeltaTime, Vec3Arg inGravity, const BroadP
 			}
 
 			Vec3 world_impulse = -(mMass * normal_dot_gravity / inGravity.Length() * inDeltaTime) * inGravity;
-			mSystem->GetBodyInterface().AddImpulse(mGroundBodyID, world_impulse, mGroundPosition);
+
+			BodyLockWrite lock(mSystem->GetBodyLockInterface(), mGroundBodyID);
+			if (lock.SucceededAndIsInBroadPhase())
+			{
+				const Body &body = lock.GetBody();
+				if (body.GetBodyType() == EBodyType::RigidBody) // Currently we don't support pushing soft bodies
+					mSystem->GetBodyInterfaceNoLock().AddImpulse(mGroundBodyID, world_impulse, mGroundPosition);
+			}
 		}
 	}
 }

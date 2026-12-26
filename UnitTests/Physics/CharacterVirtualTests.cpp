@@ -586,6 +586,44 @@ TEST_SUITE("CharacterVirtualTests")
 		CHECK(listener.mNumContactPersisted == 2);
 	}
 
+	TEST_CASE("TestCharacterVsAllowedDOFs")
+	{
+		PhysicsTestContext c;
+
+		// Create a box that can only rotate around X
+		BodyCreationSettings bcs(new BoxShape(Vec3::sReplicate(1.0f)), RVec3::sZero(), Quat::sIdentity(), EMotionType::Dynamic, Layers::MOVING);
+		bcs.mAllowedDOFs = EAllowedDOFs::RotationX;
+		bcs.mGravityFactor = 0.0f;
+		Body &box = c.CreateBody(bcs, EActivation::DontActivate);
+
+		// Place the character on top of the box on the X axis so that it can't rotate
+		Character character(c);
+		character.mInitialPosition = RVec3(0.5f, 1, 0);
+		character.Create();
+
+		// Step twice (character updates after the sim) and check we didn't rotate
+		character.Step();
+		character.Step();
+		CHECK(character.mCharacter->GetGroundBodyID() == box.GetID());
+		CHECK(box.GetPosition() == RVec3::sZero());
+		CHECK_APPROX_EQUAL(box.GetRotation(), Quat::sIdentity());
+		CHECK(box.GetLinearVelocity() == Vec3::sZero());
+		CHECK_APPROX_EQUAL(box.GetAngularVelocity(), Vec3::sZero());
+
+		// Move it to the Z axis so that it can rotate
+		character.mCharacter->SetPosition(RVec3(0, 1, 0.5f));
+
+		// Step twice (character updates after the sim) and check that it did rotate
+		character.Step();
+		character.Step();
+		CHECK(box.GetPosition() == RVec3::sZero());
+		CHECK(box.GetRotation().GetX() > 1.0e-6f); // Well above the rounding errors that we allow above
+		CHECK(box.GetLinearVelocity() == Vec3::sZero());
+		CHECK(box.GetAngularVelocity().GetX() > 1.0e-4f);
+		CHECK(box.GetAngularVelocity().GetY() == 0.0f);
+		CHECK(box.GetAngularVelocity().GetZ() == 0.0f);
+	}
+
 	TEST_CASE("TestRotatingPlatform")
 	{
 		constexpr float cFloorHalfHeight = 1.0f;
