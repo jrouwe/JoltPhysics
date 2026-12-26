@@ -90,23 +90,24 @@ public:
 	{
 		JPH_ASSERT(inN1.IsNormalized(1.0e-4f) && inN2.IsNormalized(1.0e-4f));
 
+		mR1xN1 = inR1.Cross(inN1);
+		mRatioR2xN2 = inRatio * inR2.Cross(inN2);
+
 		float inv_effective_mass = 0.0f;
 
-		if (!inBody1.IsStatic())
+		if (inBody1.IsDynamic())
 		{
 			const MotionProperties *mp1 = inBody1.GetMotionProperties();
 
-			mR1xN1 = inR1.Cross(inN1);
 			mInvI1_R1xN1 = mp1->MultiplyWorldSpaceInverseInertiaByVector(inBody1.GetRotation(), mR1xN1);
 
-			inv_effective_mass += mp1->GetInverseMass() + mInvI1_R1xN1.Dot(mR1xN1);
+			inv_effective_mass = mp1->GetInverseMass() + mInvI1_R1xN1.Dot(mR1xN1);
 		}
 
-		if (!inBody2.IsStatic())
+		if (inBody2.IsDynamic())
 		{
 			const MotionProperties *mp2 = inBody2.GetMotionProperties();
 
-			mRatioR2xN2 = inRatio * inR2.Cross(inN2);
 			mInvI2_RatioR2xN2 = mp2->MultiplyWorldSpaceInverseInertiaByVector(inBody2.GetRotation(), mRatioR2xN2);
 
 			inv_effective_mass += Square(inRatio) * mp2->GetInverseMass() + mInvI2_RatioR2xN2.Dot(mRatioR2xN2);
