@@ -547,14 +547,18 @@ TEST_SUITE("CharacterVirtualTests")
 			virtual void	OnContactAdded(const CharacterVirtual *, const CharacterContact &, CharacterContactSettings &ioSettings) override
 			{
 				ioSettings.mCanReceiveImpulses = false;
+				++mNumContactAdded;
 			}
 
 			virtual void	OnContactPersisted(const CharacterVirtual *, const CharacterContact &, CharacterContactSettings &ioSettings) override
 			{
 				ioSettings.mCanReceiveImpulses = mCanReceiveImpulses;
+				++mNumContactPersisted;
 			}
 
 			bool			mCanReceiveImpulses = false;
+			int				mNumContactAdded = 0;
+			int				mNumContactPersisted = 0;
 		} listener;
 
 		Character character(c);
@@ -569,6 +573,8 @@ TEST_SUITE("CharacterVirtualTests")
 			CHECK(character.mCharacter->GetGroundBodyID() == box.GetID());
 			CHECK(box.GetLinearVelocity() == Vec3::sZero());
 			CHECK(box.GetAngularVelocity() == Vec3::sZero());
+			CHECK(listener.mNumContactAdded == 1);
+			CHECK(listener.mNumContactPersisted == (i == 0? 0 : 1));
 		}
 
 		// Re-enable impulses for the same contact
@@ -576,6 +582,8 @@ TEST_SUITE("CharacterVirtualTests")
 		character.Step();
 		CHECK(box.GetLinearVelocity().GetY() < 0.0f);
 		CHECK(box.GetAngularVelocity().GetZ() < 0.0f);
+		CHECK(listener.mNumContactAdded == 1);
+		CHECK(listener.mNumContactPersisted == 2);
 	}
 
 	TEST_CASE("TestRotatingPlatform")
