@@ -913,6 +913,7 @@ Ref<ConstraintSettings> SixDOFConstraint::GetConstraintSettings() const
 	settings->mSwingType = mSwingTwistConstraintPart.GetSwingType();
 	memcpy(settings->mLimitMin, mLimitMin, sizeof(mLimitMin));
 	memcpy(settings->mLimitMax, mLimitMax, sizeof(mLimitMax));
+	memcpy(settings->mLimitsSpringSettings, mLimitsSpringSettings, sizeof(mLimitsSpringSettings));
 	memcpy(settings->mMaxFriction, mMaxFriction, sizeof(mMaxFriction));
 	for (int i = 0; i < EAxis::Num; ++i)
 		settings->mMotorSettings[i] = mMotorSettings[i];
