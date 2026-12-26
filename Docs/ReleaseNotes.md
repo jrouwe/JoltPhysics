@@ -46,6 +46,7 @@ For breaking API changes see [this document](https://github.com/jrouwe/JoltPhysi
 * `EPAPenetrationDepth` could use uninitialized barycentric coordinates when the closest triangle was a sliver. This resulted in random contact points and made the simulation non-deterministic in rare cases.
 * `CharacterVirtual` still applied its weight to the ground body when the contact listener set `CharacterContactSettings::mCanReceiveImpulses` to false.
 * `PulleyConstraint` did not work correctly when one or more of the bodies were static or kinematic.
+* `VehicleConstraint` activated a dynamic body that had been removed from the `PhysicsSystem` (but not destroyed) when a wheel was touching it and the wheel collision test was not done every step (see `VehicleConstraint::SetNumStepsBetweenCollisionTestActive`). This caused a crash.
 
 ## v5.7.0
 
