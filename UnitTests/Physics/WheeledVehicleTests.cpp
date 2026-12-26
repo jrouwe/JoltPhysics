@@ -8,7 +8,11 @@
 #include <Jolt/Physics/Collision/Shape/OffsetCenterOfMassShape.h>
 #include <Jolt/Physics/Collision/Shape/RotatedTranslatedShape.h>
 #include <Jolt/Physics/Vehicle/WheeledVehicleController.h>
+#include <Jolt/Physics/Vehicle/MotorcycleController.h>
+#include <Jolt/Physics/Vehicle/TrackedVehicleController.h>
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
+#include <Jolt/Physics/StateRecorderImpl.h>
+#include <Jolt/Core/StreamWrapper.h>
 #include "Layers.h"
 
 TEST_SUITE("WheeledVehicleTests")
@@ -593,5 +597,152 @@ TEST_SUITE("WheeledVehicleTests")
 		CHECK(!bi.IsActive(platform_id));
 
 		bi.DestroyBody(platform_id);
+	}
+
+	// Save settings to a binary stream, restore them and check that the restored settings are the same
+	static Ref<VehicleConstraintSettings> sSaveRestoreSettings(const VehicleConstraintSettings &inSettings)
+	{
+		stringstream data;
+		StreamOutWrapper stream_out(data);
+		inSettings.SaveBinaryState(stream_out);
+
+		StreamInWrapper stream_in(data);
+		ConstraintSettings::ConstraintResult result = ConstraintSettings::sRestoreFromBinaryState(stream_in);
+		CHECK(result.IsValid());
+		Ref<VehicleConstraintSettings> restored = DynamicCast<VehicleConstraintSettings>(result.Get().GetPtr());
+		CHECK(restored != nullptr);
+
+		// Saving the restored settings should result in the same data
+		stringstream data2;
+		StreamOutWrapper stream_out2(data2);
+		restored->SaveBinaryState(stream_out2);
+		CHECK(data.str() == data2.str());
+
+		return restored;
+	}
+
+	// Test saving / restoring the settings of a wheeled vehicle
+	TEST_CASE("TestWheeledVehicleSettingsSaveRestore")
+	{
+		PhysicsTestContext c;
+		VehicleSettings vehicle_settings;
+		VehicleConstraint *constraint = AddVehicle(c, vehicle_settings);
+		Ref<ConstraintSettings> settings = constraint->GetConstraintSettings();
+		Ref<VehicleConstraintSettings> restored = sSaveRestoreSettings(*StaticCast<VehicleConstraintSettings>(settings));
+
+		CHECK(IsType(restored->mController, JPH_RTTI(WheeledVehicleControllerSettings)));
+		CHECK(restored->mAntiRollBars.size() == 2);
+		CHECK(restored->mWheels.size() == 4);
+		for (uint i = 0; i < 4; ++i)
+		{
+			CHECK(IsType(restored->mWheels[i], JPH_RTTI(WheelSettingsWV)));
+			const WheelSettingsWV *expected = static_cast<const WheelSettingsWV *>(constraint->GetWheel(i)->GetSettings());
+			const WheelSettingsWV *actual = StaticCast<WheelSettingsWV>(restored->mWheels[i]);
+			CHECK(actual->mPosition == expected->mPosition);
+			CHECK(actual->mRadius == expected->mRadius);
+			CHECK(actual->mMaxSteerAngle == expected->mMaxSteerAngle);
+			CHECK(actual->mMaxHandBrakeTorque == expected->mMaxHandBrakeTorque);
+		}
+	}
+
+	// Test saving / restoring the settings of a tracked vehicle
+	TEST_CASE("TestTrackedVehicleSettingsSaveRestore")
+	{
+		Ref<VehicleConstraintSettings> settings = new VehicleConstraintSettings;
+		TrackedVehicleControllerSettings *controller = new TrackedVehicleControllerSettings;
+		settings->mController = controller;
+		for (uint i = 0; i < 4; ++i)
+		{
+			WheelSettingsTV *w = new WheelSettingsTV;
+			w->mPosition = Vec3(i & 1? 1.0f : -1.0f, 0, i & 2? 1.0f : -1.0f);
+			w->mLongitudinalFriction = 1.0f + float(i);
+			w->mLateralFriction = 5.0f + float(i);
+			settings->mWheels.push_back(w);
+			controller->mTracks[i & 1].mWheels.push_back(i);
+		}
+
+		Ref<VehicleConstraintSettings> restored = sSaveRestoreSettings(*settings);
+
+		CHECK(IsType(restored->mController, JPH_RTTI(TrackedVehicleControllerSettings)));
+		const TrackedVehicleControllerSettings *restored_controller = StaticCast<TrackedVehicleControllerSettings>(restored->mController);
+		for (uint t = 0; t < 2; ++t)
+			CHECK(restored_controller->mTracks[t].mWheels == controller->mTracks[t].mWheels);
+		CHECK(restored->mWheels.size() == 4);
+		for (uint i = 0; i < 4; ++i)
+		{
+			CHECK(IsType(restored->mWheels[i], JPH_RTTI(WheelSettingsTV)));
+			const WheelSettingsTV *w = StaticCast<WheelSettingsTV>(restored->mWheels[i]);
+			CHECK(w->mPosition == settings->mWheels[i]->mPosition);
+			CHECK(w->mLongitudinalFriction == 1.0f + float(i));
+			CHECK(w->mLateralFriction == 5.0f + float(i));
+		}
+	}
+
+	// Test that a motorcycle that uses the integral term of the lean spring simulates identically after restoring its state
+	TEST_CASE("TestMotorcycleSaveRestoreState")
+	{
+		PhysicsTestContext c;
+		c.CreateFloor();
+
+		// Create body
+		RefConst<Shape> shape = OffsetCenterOfMassShapeSettings(Vec3(0, -0.3f, 0), new BoxShape(Vec3(0.2f, 0.3f, 0.4f))).Create().Get();
+		BodyCreationSettings body_settings(shape, RVec3(0, 1.0f, 0), Quat::sIdentity(), EMotionType::Dynamic, Layers::MOVING);
+		body_settings.mOverrideMassProperties = EOverrideMassProperties::CalculateInertia;
+		body_settings.mMassPropertiesOverride.mMass = 240.0f;
+		body_settings.mAllowSleeping = false;
+		Body *body = c.GetBodyInterface().CreateBody(body_settings);
+		c.GetBodyInterface().AddBody(body->GetID(), EActivation::Activate);
+
+		// Create motorcycle
+		VehicleConstraintSettings vehicle;
+		for (int i = 0; i < 2; ++i)
+		{
+			WheelSettingsWV *w = new WheelSettingsWV;
+			w->mPosition = Vec3(0, -0.27f, i == 0? 0.75f : -0.75f);
+			w->mMaxSteerAngle = i == 0? DegreesToRadians(30) : 0.0f;
+			w->mRadius = 0.31f;
+			w->mWidth = 0.05f;
+			vehicle.mWheels.push_back(w);
+		}
+		MotorcycleControllerSettings *controller_settings = new MotorcycleControllerSettings;
+		controller_settings->mLeanSpringIntegrationCoefficient = 1000.0f;
+		controller_settings->mDifferentials.resize(1);
+		controller_settings->mDifferentials[0].mLeftWheel = -1;
+		controller_settings->mDifferentials[0].mRightWheel = 1;
+		vehicle.mController = controller_settings;
+		VehicleConstraint *constraint = new VehicleConstraint(*body, vehicle);
+		constraint->SetVehicleCollisionTester(new VehicleCollisionTesterRay(Layers::MOVING));
+		c.GetSystem()->AddConstraint(constraint);
+		c.GetSystem()->AddStepListener(constraint);
+
+		// Drive while steering so that the lean angle error is integrated
+		static_cast<MotorcycleController *>(constraint->GetController())->SetDriverInput(1.0f, 0.5f, 0.0f, 0.0f);
+		c.Simulate(1.0f);
+		for (const Wheel *w : constraint->GetWheels())
+			CHECK(w->HasContact());
+
+		StateRecorderImpl state;
+		c.GetSystem()->SaveState(state);
+
+		// Simulate and record the trajectory
+		auto simulate_and_record = [&]() {
+			Array<RVec3> positions;
+			Array<Quat> rotations;
+			for (int i = 0; i < 30; ++i)
+			{
+				c.SimulateSingleStep();
+				positions.push_back(body->GetPosition());
+				rotations.push_back(body->GetRotation());
+			}
+			return std::make_pair(positions, rotations);
+		};
+		auto expected = simulate_and_record();
+
+		// Restore the state and simulate again, the result should be the same
+		state.Rewind();
+		CHECK(c.GetSystem()->RestoreState(state));
+		auto actual = simulate_and_record();
+		CHECK(expected.first == actual.first);
+		CHECK(expected.second == actual.second);
 	}
 }

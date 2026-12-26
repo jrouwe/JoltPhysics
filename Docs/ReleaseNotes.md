@@ -47,6 +47,11 @@ For breaking API changes see [this document](https://github.com/jrouwe/JoltPhysi
 * `CharacterVirtual` still applied its weight to the ground body when the contact listener set `CharacterContactSettings::mCanReceiveImpulses` to false.
 * `PulleyConstraint` did not work correctly when one or more of the bodies were static or kinematic.
 * `VehicleConstraint` activated a dynamic body that had been removed from the `PhysicsSystem` (but not destroyed) when a wheel was touching it and the wheel collision test was not done every step (see `VehicleConstraint::SetNumStepsBetweenCollisionTestActive`). This caused a crash.
+* `VehicleConstraintSettings::RestoreBinaryState` crashed because the wheels were not created before restoring them. The type of the wheels is now stored in the stream.
+* `BodyCreationSettings::mUserData` and `ConstraintSettings::mUserData` were not saved by `SaveBinaryState`.
+* `PathConstraintPath::SetIsLooping` was not serialized in an `ObjectStream`, so a looping path was no longer looping after loading it.
+* `Body::GetSoftBodyCreationSettings` did not set `SoftBodyCreationSettings::mMakeRotationIdentity` to false, so recreating a soft body that had a rotation baked that rotation into the vertices.
+* `MotorcycleController::SaveState` did not save the integrated lean angle. This caused the simulation to diverge after restoring state when `MotorcycleControllerSettings::mLeanSpringIntegrationCoefficient` was not 0.
 
 ## v5.7.0
 

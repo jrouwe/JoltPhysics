@@ -31,6 +31,7 @@ void ConstraintSettings::SaveBinaryState(StreamOut &inStream) const
 	inStream.Write(mConstraintPriority);
 	inStream.Write(mNumVelocityStepsOverride);
 	inStream.Write(mNumPositionStepsOverride);
+	inStream.Write(mUserData);
 }
 
 void ConstraintSettings::RestoreBinaryState(StreamIn &inStream)
@@ -41,6 +42,7 @@ void ConstraintSettings::RestoreBinaryState(StreamIn &inStream)
 	inStream.Read(mConstraintPriority);
 	inStream.Read(mNumVelocityStepsOverride);
 	inStream.Read(mNumPositionStepsOverride);
+	inStream.Read(mUserData);
 }
 
 ConstraintSettings::ConstraintResult ConstraintSettings::sRestoreFromBinaryState(StreamIn &inStream)

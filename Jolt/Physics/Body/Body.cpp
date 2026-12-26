@@ -457,6 +457,7 @@ SoftBodyCreationSettings Body::GetSoftBodyCreationSettings() const
 	result.mUpdatePosition = mp->GetUpdatePosition();
 	result.mVertexRadius = mp->GetVertexRadius();
 	result.mAllowSleeping = mp->GetAllowSleeping();
+	result.mMakeRotationIdentity = false; // The body rotation is returned in mRotation, so it should not be baked into the vertices
 	result.mFacesDoubleSided = mp->GetFacesDoubleSided();
 	result.mSettings = mp->GetSettings();
 
