@@ -309,12 +309,21 @@ public:
 				UVec4 unclamped = Vec4::sEquals(half_angle, clamped_half_angle);
 				if (!unclamped.TestAllTrue())
 				{
+					// Determine which limits we've hit
+					if (half_angle.GetY() < mSwingYHalfMinAngle)
+						outClampedAxis |= cClampedSwingYMin;
+					else if (half_angle.GetY() > mSwingYHalfMaxAngle)
+						outClampedAxis |= cClampedSwingYMax;
+					if (half_angle.GetZ() < mSwingZHalfMinAngle)
+						outClampedAxis |= cClampedSwingZMin;
+					else if (half_angle.GetZ() > mSwingZHalfMaxAngle)
+						outClampedAxis |= cClampedSwingZMax;
+
 					// We now calculate the quaternion again using the formula for q above,
 					// but we leave out the x component in order to not introduce twist
 					Vec4 s, c;
 					clamped_half_angle.SinCos(s, c);
 					ioSwing = Quat(0, s.GetY() * c.GetZ(), c.GetY() * s.GetZ(), c.GetY() * c.GetZ()).Normalized();
-					outClampedAxis |= cClampedSwingYMin | cClampedSwingYMax | cClampedSwingZMin | cClampedSwingZMax; // We're not using the flags on which side we got clamped here
 				}
 			}
 		}
@@ -388,9 +397,36 @@ public:
 				mSwingLimitYConstraintPart.Deactivate();
 			mSwingLimitZConstraintPart.CalculateConstraintProperties(inBody1, inBody2, mWorldSpaceSwingLimitZRotationAxis);
 		}
+		else if ((mRotationFlags & SwingYZFree) != SwingYZFree && mSwingType == ESwingType::Pyramid)
+		{
+			// The pyramid limits the rotation around Y and Z independently, so in a corner of the pyramid we need 2 constraints.
+			// Moving along a side of the pyramid keeps y / 2 = atan2(q.y, q.w) or z / 2 = atan2(q.z, q.w) constant (see ClampSwingTwist).
+			// The rotation axes that change these angles are the Y and Z axis after applying swing.
+			Quat twist_to_world = inConstraintToWorld * q_swing;
+			mWorldSpaceSwingLimitYRotationAxis = twist_to_world.RotateAxisY();
+			mWorldSpaceSwingLimitZRotationAxis = twist_to_world.RotateAxisZ();
+
+			if ((clamped_axis & (cClampedSwingYMin | cClampedSwingYMax)) != 0)
+			{
+				if ((clamped_axis & cClampedSwingYMin) != 0)
+					mWorldSpaceSwingLimitYRotationAxis = -mWorldSpaceSwingLimitYRotationAxis; // Flip axis if hitting min limit because the impulse limit is going to be between [-FLT_MAX, 0]
+				mSwingLimitYConstraintPart.CalculateConstraintProperties(inBody1, inBody2, mWorldSpaceSwingLimitYRotationAxis);
+			}
+			else
+				mSwingLimitYConstraintPart.Deactivate();
+
+			if ((clamped_axis & (cClampedSwingZMin | cClampedSwingZMax)) != 0)
+			{
+				if ((clamped_axis & cClampedSwingZMin) != 0)
+					mWorldSpaceSwingLimitZRotationAxis = -mWorldSpaceSwingLimitZRotationAxis; // Flip axis if hitting min limit because the impulse limit is going to be between [-FLT_MAX, 0]
+				mSwingLimitZConstraintPart.CalculateConstraintProperties(inBody1, inBody2, mWorldSpaceSwingLimitZRotationAxis);
+			}
+			else
+				mSwingLimitZConstraintPart.Deactivate();
+		}
 		else if ((mRotationFlags & SwingYZFree) != SwingYZFree)
 		{
-			// Swing has limits around Y and Z
+			// Swing is limited by a cone
 			if ((clamped_axis & (cClampedSwingYMin | cClampedSwingYMax | cClampedSwingZMin | cClampedSwingZMax)) != 0)
 			{
 				// Calculate axis of rotation from clamped swing to swing
