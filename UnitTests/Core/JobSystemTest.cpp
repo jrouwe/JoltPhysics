@@ -194,6 +194,7 @@ TEST_SUITE("JobSystemTest")
 		release_worker.store(true, std::memory_order_release);
 	}
 
+#if !defined(JPH_CPU_WASM) || defined(__EMSCRIPTEN_PTHREADS__) // This test needs to be able to create a thread
 	TEST_CASE("TestJobSystemNoThreadsOutOfJobs")
 	{
 		// Create a job system without worker threads that can only have a single job
@@ -219,4 +220,5 @@ TEST_SUITE("JobSystemTest")
 		t.join();
 		CHECK(!handle1.IsValid());
 	}
+#endif // !defined(JPH_CPU_WASM) || defined(__EMSCRIPTEN_PTHREADS__)
 }
