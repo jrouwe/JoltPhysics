@@ -1549,9 +1549,6 @@ void PhysicsSystem::JobSolveVelocityConstraints(PhysicsUpdateContext *ioContext,
 				mContactManager.WarmStartVelocityConstraints(contacts_begin, contacts_end, warm_start_impulse_ratio, steps_calculator);
 				steps_calculator.Finalize();
 
-				// Store the number of position steps for later
-				mIslandBuilder.SetNumPositionSteps(island_idx, steps_calculator.GetNumPositionSteps());
-
 				// Solve velocity constraints
 				for (uint velocity_step = 0; velocity_step < steps_calculator.GetNumVelocitySteps(); ++velocity_step)
 				{
@@ -1569,6 +1566,9 @@ void PhysicsSystem::JobSolveVelocityConstraints(PhysicsUpdateContext *ioContext,
 				if (num_on_contact_solved > 0)
 					mContactManager.ReportContactsSolved(contacts_begin, contacts_end, num_on_contact_solved);
 			}
+
+			// Store the number of position steps for later
+			mIslandBuilder.SetNumPositionSteps(island_idx, steps_calculator.GetNumPositionSteps());
 
 		#ifdef JPH_TRACK_SIMULATION_STATS
 			uint64 num_ticks = GetProcessorTickCount() - start_tick;
@@ -2680,10 +2680,12 @@ void PhysicsSystem::JobSolvePositionConstraints(PhysicsUpdateContext *ioContext,
 			mIslandBuilder.GetConstraintsInIsland(island_idx, constraints_begin, constraints_end);
 			mIslandBuilder.GetContactsInIsland(island_idx, contacts_begin, contacts_end);
 
-			// If this island is a large island, it will be picked up as a batch and we don't need to do anything here
+			// If this island is a large island, it will be picked up as a batch and we don't need to do anything here.
+			// If there are no position steps then there are no batches, so we still need to update the bounds and check sleeping below.
 			uint num_items = uint(constraints_end - constraints_begin) + uint(contacts_end - contacts_begin);
 			if (mPhysicsSettings.mUseLargeIslandSplitter
-				&& num_items >= LargeIslandSplitter::cLargeIslandTreshold)
+				&& num_items >= LargeIslandSplitter::cLargeIslandTreshold
+				&& mIslandBuilder.GetNumPositionSteps(island_idx) > 0)
 				continue;
 
 		#ifdef JPH_TRACK_SIMULATION_STATS
