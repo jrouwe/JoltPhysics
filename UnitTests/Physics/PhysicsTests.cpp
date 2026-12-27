@@ -2634,16 +2634,13 @@ TEST_SUITE("PhysicsTests")
 		CHECK_APPROX_EQUAL(body.GetRotation().GetZ(), expected.GetZ(), 1.0e-7f);
 	}
 
-	// Test that a large island is updated in the same way as a small island when there are no position steps
-	TEST_CASE("TestLargeIslandNoPositionSteps")
+	// Test that a large island is updated in the same way as a small island
+	TEST_CASE("TestSmallVsLargeIsland")
 	{
 		for (int num_bodies : { 10, 200 }) // Constraint count below and above LargeIslandSplitter::cLargeIslandTreshold
 		{
 			PhysicsTestContext c;
 			c.ZeroGravity();
-			PhysicsSettings settings = c.GetSystem()->GetPhysicsSettings();
-			settings.mNumPositionSteps = 0;
-			c.GetSystem()->SetPhysicsSettings(settings);
 
 			// Create a chain of spheres
 			const Vec3 cVelocity(0, 10.0f, 0);
