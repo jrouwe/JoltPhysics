@@ -141,7 +141,7 @@ BroadPhase::UpdateState BroadPhaseQuadTree::UpdatePrepare()
 		mNextLayerToUpdate = (mNextLayerToUpdate + 1) % mNumLayers;
 
 		// If it is dirty we update this one
-		if (tree.HasBodies() && tree.IsDirty() && tree.CanBeUpdated())
+		if (tree.IsDirty() && tree.CanBeUpdated())
 		{
 			update_state_impl->mTree = &tree;
 			tree.UpdatePrepare(mBodyManager->GetBodies(), mTracking, update_state_impl->mUpdateState, false);

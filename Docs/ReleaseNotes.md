@@ -78,6 +78,7 @@ For breaking API changes see [this document](https://github.com/jrouwe/JoltPhysi
 * `StaticCompoundShapeSettings::Create` lost the user data when the compound had a single sub shape that was not at the origin.
 * When a `CharacterContactListener` rejected a contact with another `CharacterVirtual`, the character could move through all other `CharacterVirtual` objects during that step.
 * `Hair` added density to the grid for vertices that don't exist when not all strands had the same number of vertices.
+* Repeatedly adding and removing a batch of bodies in a broad phase layer that was empty during every `PhysicsSystem::Update` leaked nodes until the 'Out of nodes' error triggered.
 
 ## v5.7.0
 
