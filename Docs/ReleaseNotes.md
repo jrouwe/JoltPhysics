@@ -12,6 +12,7 @@ For breaking API changes see [this document](https://github.com/jrouwe/JoltPhysi
 * Added support for PowerPC VSX, the SIMD extension for PowerPC. It is used automatically on 64-bit PowerPC Little Endian.
 * `GaussianElimination` now uses Gaussian elimination with partial pivoting and back substitution instead of Gauss-Jordan elimination with full pivoting.
 * Added `ContactListener::OnContactSolved` which reports the impulses that the velocity solver applied to a contact (per point normal impulses, friction impulses and angular friction impulse). It is opt-in per contact through `ContactSettings::mReportContactSolved` and is also called for contacts resolved by continuous collision detection.
+* Installing Jolt now also installs `JoltConfigVersion.cmake`, so that `find_package` can be used with a version, e.g. `find_package(Jolt 5.8)`. Any installed version with the same major version that is equal to or newer than the requested version is accepted. Use a range to be more strict, e.g. `find_package(Jolt 5.8...<5.9)`.
 
 ### Bug fixes
 
