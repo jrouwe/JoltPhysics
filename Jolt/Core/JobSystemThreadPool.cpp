@@ -39,7 +39,7 @@ void JobSystemThreadPool::StartThreads([[maybe_unused]] int inNumThreads)
 #if !defined(JPH_CPU_WASM) || defined(__EMSCRIPTEN_PTHREADS__) // If we're running without threads support we cannot create threads and we ignore the inNumThreads parameter
 	// Auto detect number of threads
 	if (inNumThreads < 0)
-		inNumThreads = thread::hardware_concurrency() - 1;
+		inNumThreads = max(int(thread::hardware_concurrency()) - 1, 0); // Note that hardware_concurrency can return 0 if the number of threads is unknown
 
 	// If no threads are requested we're done
 	if (inNumThreads == 0)
@@ -117,14 +117,17 @@ JobSystemThreadPool::Job *JobSystemThreadPool::AllocateJob(const char *inName, C
 
 		// Jobs that have finished executing (e.g. by a barrier) remain in the queue until a worker thread removes them.
 		// If the worker threads don't get scheduled, the queue could grow until we run out of jobs, so free the finished jobs at the front of the queue now.
-		bool freed_jobs = false;
-		while (Job *job = Dequeue(true))
+		if (!mThreads.empty()) // Without threads we don't use the queue
 		{
-			job->Release(); // The job has already executed, so we only need to release the reference that was taken in Enqueue
-			freed_jobs = true;
+			bool freed_jobs = false;
+			while (Job *job = Dequeue(true))
+			{
+				job->Release(); // The job has already executed, so we only need to release the reference that was taken in Enqueue
+				freed_jobs = true;
+			}
+			if (freed_jobs)
+				continue; // Try to allocate a job again, maybe we can now get one
 		}
-		if (freed_jobs)
-			continue; // Try to allocate a job again, maybe we can now get one
 
 		// Report the stall once, if this happens often, consider increasing inMaxJobs in the Init function
 		if (!reported)

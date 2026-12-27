@@ -226,12 +226,14 @@ bool OSReadData(IObjectStreamIn &ioStream, T (&inArray)[N])
 template <class T>
 bool OSReadData(IObjectStreamIn &ioStream, Ref<T> &inRef)
 {
+	inRef = nullptr; // Release the default value, ReadPointerData will overwrite the pointer without releasing it
 	return ioStream.ReadPointerData(JPH_RTTI(T), inRef.InternalGetPointer(), T::sInternalGetRefCountOffset());
 }
 
 template <class T>
 bool OSReadData(IObjectStreamIn &ioStream, RefConst<T> &inRef)
 {
+	inRef = nullptr; // Release the default value, ReadPointerData will overwrite the pointer without releasing it
 	return ioStream.ReadPointerData(JPH_RTTI(T), inRef.InternalGetPointer(), T::sInternalGetRefCountOffset());
 }
 

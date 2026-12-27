@@ -117,9 +117,9 @@ public:
 	inline					~Ref()											{ Release(); }
 
 	/// Assignment operators
-	inline Ref<T> &			operator = (T *inRHS)							{ if (mPtr != inRHS) { Release(); mPtr = inRHS; AddRef(); } return *this; }
-	inline Ref<T> &			operator = (const Ref<T> &inRHS)				{ if (mPtr != inRHS.mPtr) { Release(); mPtr = inRHS.mPtr; AddRef(); } return *this; }
-	inline Ref<T> &			operator = (Ref<T> &&inRHS) noexcept			{ if (mPtr != inRHS.mPtr) { Release(); mPtr = inRHS.mPtr; inRHS.mPtr = nullptr; } return *this; }
+	inline Ref<T> &			operator = (T *inRHS)							{ Assign(inRHS); return *this; }
+	inline Ref<T> &			operator = (const Ref<T> &inRHS)				{ Assign(inRHS.mPtr); return *this; }
+	inline Ref<T> &			operator = (Ref<T> &&inRHS) noexcept			{ if (mPtr != inRHS.mPtr) { T *old_ptr = mPtr; mPtr = inRHS.mPtr; inRHS.mPtr = nullptr; if (old_ptr != nullptr) old_ptr->Release(); } return *this; }
 
 	/// Casting operators
 	inline					operator T *() const							{ return mPtr; }
@@ -153,6 +153,19 @@ private:
 	inline void				AddRef()										{ if (mPtr != nullptr) mPtr->AddRef(); }
 	inline void				Release()										{ if (mPtr != nullptr) mPtr->Release(); }
 
+	/// Assign a new pointer. The old object is released last because releasing it can destroy the object that holds the only reference to inPtr (or the reference that we're assigning from).
+	inline void				Assign(T *inPtr)
+	{
+		if (mPtr != inPtr)
+		{
+			T *old_ptr = mPtr;
+			mPtr = inPtr;
+			AddRef();
+			if (old_ptr != nullptr)
+				old_ptr->Release();
+		}
+	}
+
 	T *						mPtr;											///< Pointer to object that we are reference counting
 };
 
@@ -175,11 +188,11 @@ public:
 	inline					~RefConst()										{ Release(); }
 
 	/// Assignment operators
-	inline RefConst<T> &	operator = (const T * inRHS)					{ if (mPtr != inRHS) { Release(); mPtr = inRHS; AddRef(); } return *this; }
-	inline RefConst<T> &	operator = (const RefConst<T> &inRHS)			{ if (mPtr != inRHS.mPtr) { Release(); mPtr = inRHS.mPtr; AddRef(); } return *this; }
-	inline RefConst<T> &	operator = (RefConst<T> &&inRHS) noexcept		{ if (mPtr != inRHS.mPtr) { Release(); mPtr = inRHS.mPtr; inRHS.mPtr = nullptr; } return *this; }
-	inline RefConst<T> &	operator = (const Ref<T> &inRHS)				{ if (mPtr != inRHS.mPtr) { Release(); mPtr = inRHS.mPtr; AddRef(); } return *this; }
-	inline RefConst<T> &	operator = (Ref<T> &&inRHS) noexcept			{ if (mPtr != inRHS.mPtr) { Release(); mPtr = inRHS.mPtr; inRHS.mPtr = nullptr; } return *this; }
+	inline RefConst<T> &	operator = (const T * inRHS)					{ Assign(inRHS); return *this; }
+	inline RefConst<T> &	operator = (const RefConst<T> &inRHS)			{ Assign(inRHS.mPtr); return *this; }
+	inline RefConst<T> &	operator = (RefConst<T> &&inRHS) noexcept		{ if (mPtr != inRHS.mPtr) { const T *old_ptr = mPtr; mPtr = inRHS.mPtr; inRHS.mPtr = nullptr; if (old_ptr != nullptr) old_ptr->Release(); } return *this; }
+	inline RefConst<T> &	operator = (const Ref<T> &inRHS)				{ Assign(inRHS.mPtr); return *this; }
+	inline RefConst<T> &	operator = (Ref<T> &&inRHS) noexcept			{ if (mPtr != inRHS.mPtr) { const T *old_ptr = mPtr; mPtr = inRHS.mPtr; inRHS.mPtr = nullptr; if (old_ptr != nullptr) old_ptr->Release(); } return *this; }
 
 	/// Casting operators
 	inline					operator const T * () const						{ return mPtr; }
@@ -212,6 +225,19 @@ private:
 	/// Use "variable = nullptr;" to release an object, do not call these functions
 	inline void				AddRef()										{ if (mPtr != nullptr) mPtr->AddRef(); }
 	inline void				Release()										{ if (mPtr != nullptr) mPtr->Release(); }
+
+	/// Assign a new pointer. The old object is released last because releasing it can destroy the object that holds the only reference to inPtr (or the reference that we're assigning from).
+	inline void				Assign(const T *inPtr)
+	{
+		if (mPtr != inPtr)
+		{
+			const T *old_ptr = mPtr;
+			mPtr = inPtr;
+			AddRef();
+			if (old_ptr != nullptr)
+				old_ptr->Release();
+		}
+	}
 
 	const T *				mPtr;											///< Pointer to object that we are reference counting
 };

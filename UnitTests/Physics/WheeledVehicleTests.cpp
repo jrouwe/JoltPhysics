@@ -745,4 +745,25 @@ TEST_SUITE("WheeledVehicleTests")
 		CHECK(expected.first == actual.first);
 		CHECK(expected.second == actual.second);
 	}
+	
+	// Test a vehicle that doesn't have any driven wheels (e.g. a trailer)
+	TEST_CASE("TestVehicleWithoutDifferentials")
+	{
+		PhysicsTestContext c;
+		Body &floor = c.CreateFloor();
+
+		VehicleSettings settings;
+		VehicleConstraint *constraint = AddVehicle(c, settings);
+		WheeledVehicleController *controller = static_cast<WheeledVehicleController *>(constraint->GetController());
+		controller->GetDifferentials().clear();
+
+		// There are no driven wheels
+		CHECK(controller->GetWheelSpeedAtClutch() == 0.0f);
+
+		// Apply throttle, vehicle should not move
+		controller->SetDriverInput(1.0f, 0.0f, 0.0f, 0.0f);
+		c.Simulate(2.0f);
+		CheckOnGround(constraint, settings, floor.GetID());
+		CHECK_APPROX_EQUAL(constraint->GetVehicleBody()->GetPosition().GetZ(), 0.0_r, 1.0e-2_r);
+	}
 }

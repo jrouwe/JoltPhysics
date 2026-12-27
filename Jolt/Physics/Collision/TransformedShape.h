@@ -172,7 +172,7 @@ public:
 	/// @return Direct child sub shape and its transform, note that the body ID and sub shape ID will be invalid
 	TransformedShape			GetSubShapeTransformedShape(const SubShapeID &inSubShapeID, SubShapeID &outRemainder) const
 	{
-		TransformedShape ts = mShape->GetSubShapeTransformedShape(inSubShapeID, Vec3::sZero(), mShapeRotation, GetShapeScale(), outRemainder);
+		TransformedShape ts = mShape->GetSubShapeTransformedShape(MakeSubShapeIDRelativeToShape(inSubShapeID), Vec3::sZero(), mShapeRotation, GetShapeScale(), outRemainder);
 		ts.mShapePositionCOM += mShapePositionCOM;
 		return ts;
 	}

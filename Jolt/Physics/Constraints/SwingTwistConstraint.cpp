@@ -165,8 +165,8 @@ void SwingTwistConstraint::SetSwingMotorState(EMotorState inState)
 		mSwingMotorState = inState;
 
 		// Ensure that warm starting next frame doesn't apply any impulses (motor parts are repurposed for different modes)
-		for (AngleConstraintPart &c : mMotorConstraintPart)
-			c.Deactivate();
+		for (int i = 1; i < 3; ++i)
+			mMotorConstraintPart[i].Deactivate();
 	}
 }
 
@@ -265,8 +265,8 @@ void SwingTwistConstraint::SetupVelocityConstraint(float inDeltaTime)
 			else
 			{
 				// Disable friction
-				for (AngleConstraintPart &c : mMotorConstraintPart)
-					c.Deactivate();
+				for (int i = 1; i < 3; ++i)
+					mMotorConstraintPart[i].Deactivate();
 			}
 			break;
 

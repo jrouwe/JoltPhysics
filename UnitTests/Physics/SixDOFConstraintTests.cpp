@@ -205,4 +205,63 @@ TEST_SUITE("SixDOFConstraintTests")
 			CHECK(restored.mDamping == original.mDamping);
 		}
 	}
+
+	// Test a constraint that fixes the translation at an offset from the constraint position
+	TEST_CASE("TestSixDOFFixedTranslationWithOffset")
+	{
+		PhysicsTestContext c;
+		c.ZeroGravity();
+
+		// Body 1 rotates around Z
+		Body &body1 = c.CreateBox(RVec3::sZero(), Quat::sIdentity(), EMotionType::Kinematic, EMotionQuality::Discrete, Layers::NON_MOVING, Vec3::sReplicate(0.1f));
+		body1.SetAngularVelocity(Vec3(0, 0, 1));
+
+		// Body 2 is fixed at an offset of (2, 0, 0) in the space of body 1
+		const Vec3 cOffset(2, 0, 0);
+		Body &body2 = c.CreateBox(RVec3(cOffset), Quat::sIdentity(), EMotionType::Dynamic, EMotionQuality::Discrete, Layers::MOVING, Vec3::sReplicate(0.1f));
+		body2.GetMotionProperties()->SetLinearDamping(0.0f);
+		SixDOFConstraintSettings settings;
+		settings.mSpace = EConstraintSpace::LocalToBodyCOM;
+		for (int i = 0; i < 3; ++i)
+			settings.mLimitMin[i] = settings.mLimitMax[i] = cOffset[i];
+		c.CreateConstraint<SixDOFConstraint>(body1, body2, settings);
+
+		// Body 2 should get the velocity of the point on body 1 that it is attached to
+		c.SimulateSingleStep();
+		CHECK_APPROX_EQUAL(body2.GetLinearVelocity(), Vec3(0, 0, 1).Cross(cOffset), 1.0e-4f);
+
+		// Body 2 should keep following body 1
+		c.Simulate(1.0f);
+		CHECK_APPROX_EQUAL(body2.GetPosition(), body1.GetPosition() + body1.GetRotation() * cOffset, 0.01f);
+	}
+
+	// Test that friction works on an axis that was fixed at the time that the constraint was created
+	TEST_CASE("TestSixDOFFrictionAfterFreeingAxis")
+	{
+		PhysicsTestContext c;
+		c.ZeroGravity();
+		Body &body = c.CreateBox(RVec3::sZero(), Quat::sIdentity(), EMotionType::Dynamic, EMotionQuality::Discrete, Layers::MOVING, Vec3::sReplicate(0.5f));
+		body.GetMotionProperties()->SetLinearDamping(0.0f);
+		body.GetMotionProperties()->SetAngularDamping(0.0f);
+
+		// Everything fixed, but with friction
+		SixDOFConstraintSettings settings;
+		for (int i = 0; i < SixDOFConstraintSettings::EAxis::Num; ++i)
+		{
+			settings.MakeFixedAxis(SixDOFConstraintSettings::EAxis(i));
+			settings.mMaxFriction[i] = 1.0e6f;
+		}
+		SixDOFConstraint &constraint = c.CreateConstraint<SixDOFConstraint>(Body::sFixedToWorld, body, settings);
+
+		// Free up translation X and rotation X
+		constraint.SetTranslationLimits(Vec3(-FLT_MAX, 0, 0), Vec3(FLT_MAX, 0, 0));
+		constraint.SetRotationLimits(Vec3(-JPH_PI, 0, 0), Vec3(JPH_PI, 0, 0));
+
+		// The friction is high enough to stop the body immediately
+		body.SetLinearVelocity(Vec3(1, 0, 0));
+		body.SetAngularVelocity(Vec3(1, 0, 0));
+		c.SimulateSingleStep();
+		CHECK_APPROX_EQUAL(body.GetLinearVelocity(), Vec3::sZero(), 1.0e-4f);
+		CHECK_APPROX_EQUAL(body.GetAngularVelocity(), Vec3::sZero(), 1.0e-4f);
+	}
 }

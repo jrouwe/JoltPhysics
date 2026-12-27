@@ -69,6 +69,24 @@ void BroadPhaseQuadTree::FrameSync()
 		mLayers[l].DiscardOldTree();
 }
 
+shared_lock<SharedMutex> BroadPhaseQuadTree::LockForQuery() const
+{
+	uint32 lock_idx = mQueryLockIdx;
+	shared_lock<SharedMutex> lock(mQueryLocks[lock_idx]);
+
+	// If the index changed between reading it and taking the lock then we could be holding the lock that protects the old trees while we're about to query the new trees.
+	// In this case nothing would prevent the new trees from being deleted in the next FrameSync(). Try again with the new lock.
+	// Note: Do not declare the lock inside the loop and return it from there, MSVC 2026 then skips its destructor on a retry when optimizing (due to NRVO), which leaks the lock.
+	for (uint32 new_lock_idx = mQueryLockIdx; new_lock_idx != lock_idx; new_lock_idx = mQueryLockIdx)
+	{
+		lock.unlock(); // Never hold both locks at the same time
+		lock_idx = new_lock_idx;
+		lock = shared_lock<SharedMutex>(mQueryLocks[lock_idx]);
+	}
+
+	return lock;
+}
+
 void BroadPhaseQuadTree::Optimize()
 {
 	JPH_PROFILE_FUNCTION();
@@ -88,6 +106,9 @@ void BroadPhaseQuadTree::Optimize()
 			tree.UpdateFinalize(mBodyManager->GetBodies(), mTracking, update_state);
 		}
 	}
+
+	// Make all queries from now on use the new lock, this ensures that FrameSync below waits for queries that are still using the old tree
+	mQueryLockIdx = mQueryLockIdx ^ 1;
 
 	UnlockModifications();
 
@@ -424,7 +445,7 @@ void BroadPhaseQuadTree::CastRay(const RRayCast &inRay, RayCastBodyCollector &io
 	JPH_ASSERT(mMaxBodies == mBodyManager->GetMaxBodies());
 
 	// Prevent this from running in parallel with node deletion in FrameSync(), see notes there
-	shared_lock lock(mQueryLocks[mQueryLockIdx]);
+	shared_lock lock = LockForQuery();
 
 	// Loop over all layers and test the ones that could hit
 	for (BroadPhaseLayer::Type l = 0; l < mNumLayers; ++l)
@@ -447,7 +468,7 @@ void BroadPhaseQuadTree::CollideAABox(const AABox &inBox, CollideShapeBodyCollec
 	JPH_ASSERT(mMaxBodies == mBodyManager->GetMaxBodies());
 
 	// Prevent this from running in parallel with node deletion in FrameSync(), see notes there
-	shared_lock lock(mQueryLocks[mQueryLockIdx]);
+	shared_lock lock = LockForQuery();
 
 	// Loop over all layers and test the ones that could hit
 	for (BroadPhaseLayer::Type l = 0; l < mNumLayers; ++l)
@@ -470,7 +491,7 @@ void BroadPhaseQuadTree::CollideSphere(RVec3Arg inCenter, float inRadius, Collid
 	JPH_ASSERT(mMaxBodies == mBodyManager->GetMaxBodies());
 
 	// Prevent this from running in parallel with node deletion in FrameSync(), see notes there
-	shared_lock lock(mQueryLocks[mQueryLockIdx]);
+	shared_lock lock = LockForQuery();
 
 	// Loop over all layers and test the ones that could hit
 	for (BroadPhaseLayer::Type l = 0; l < mNumLayers; ++l)
@@ -493,7 +514,7 @@ void BroadPhaseQuadTree::CollidePoint(RVec3Arg inPoint, CollideShapeBodyCollecto
 	JPH_ASSERT(mMaxBodies == mBodyManager->GetMaxBodies());
 
 	// Prevent this from running in parallel with node deletion in FrameSync(), see notes there
-	shared_lock lock(mQueryLocks[mQueryLockIdx]);
+	shared_lock lock = LockForQuery();
 
 	// Loop over all layers and test the ones that could hit
 	for (BroadPhaseLayer::Type l = 0; l < mNumLayers; ++l)
@@ -516,7 +537,7 @@ void BroadPhaseQuadTree::CollideOrientedBox(const OrientedBox &inBox, CollideSha
 	JPH_ASSERT(mMaxBodies == mBodyManager->GetMaxBodies());
 
 	// Prevent this from running in parallel with node deletion in FrameSync(), see notes there
-	shared_lock lock(mQueryLocks[mQueryLockIdx]);
+	shared_lock lock = LockForQuery();
 
 	// Loop over all layers and test the ones that could hit
 	for (BroadPhaseLayer::Type l = 0; l < mNumLayers; ++l)
@@ -555,7 +576,7 @@ void BroadPhaseQuadTree::CastAABoxNoLock(const AABoxCast &inBox, CastShapeBodyCo
 void BroadPhaseQuadTree::CastAABox(const AABoxCast &inBox, CastShapeBodyCollector &ioCollector, const BroadPhaseLayerFilter &inBroadPhaseLayerFilter, const ObjectLayerFilter &inObjectLayerFilter) const
 {
 	// Prevent this from running in parallel with node deletion in FrameSync(), see notes there
-	shared_lock lock(mQueryLocks[mQueryLockIdx]);
+	shared_lock lock = LockForQuery();
 
 	CastAABoxNoLock(inBox, ioCollector, inBroadPhaseLayerFilter, inObjectLayerFilter);
 }
@@ -602,7 +623,7 @@ void BroadPhaseQuadTree::FindCollidingPairs(BodyID *ioActiveBodies, int inNumAct
 AABox BroadPhaseQuadTree::GetBounds() const
 {
 	// Prevent this from running in parallel with node deletion in FrameSync(), see notes there
-	shared_lock lock(mQueryLocks[mQueryLockIdx]);
+	shared_lock lock = LockForQuery();
 
 	AABox bounds;
 	for (BroadPhaseLayer::Type l = 0; l < mNumLayers; ++l)

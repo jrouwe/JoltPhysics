@@ -901,7 +901,7 @@ void ConvexHullShape::DrawShrunkShape(DebugRenderer *inRenderer, RMat44Arg inCen
 	{
 		const Point &point = mPoints[p];
 		RVec3 position = transform * point.mPosition;
-		RVec3 shrunk_point = support != nullptr? transform * support->GetPoints()[p] : position;
+		RVec3 shrunk_point = support != nullptr? inCenterOfMassTransform * support->GetPoints()[p] : position; // Note that the scale has already been applied to the support points
 
 		// Draw difference between shrunk position and position
 		inRenderer->DrawLine(position, shrunk_point, Color::sGreen);
@@ -945,7 +945,7 @@ bool ConvexHullShape::CastRayHelper(const RayCast &inRay, float &outMinFraction,
 			const Face &f = mFaces.front();
 			const uint8 *first_vtx = mVertexIdx.data() + f.mFirstVertex;
 			const uint8 *end_vtx = first_vtx + f.mNumVertices;
-			Vec3 p1 = mPoints[*end_vtx].mPosition;
+			Vec3 p1 = mPoints[*(end_vtx - 1)].mPosition;
 			for (const uint8 *v = first_vtx; v < end_vtx; ++v)
 			{
 				Vec3 p2 = mPoints[*v].mPosition;

@@ -87,7 +87,8 @@ public:
 
 private:
 	// Internal helper function to calculate the values below
-	void						CalculateConstraintProperties(float inDeltaTime);
+	float						UpdatePositionsAndNormal(); // Returns the distance between the points
+	void						CalculateConstraintProperties(float inDeltaTime, float inDistance);
 
 	// CONFIGURATION PROPERTIES FOLLOW
 

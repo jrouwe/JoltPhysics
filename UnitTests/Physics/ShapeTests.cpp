@@ -29,6 +29,7 @@
 #include <Jolt/Physics/Collision/CollideSoftBodyVertexIterator.h>
 #include <Jolt/Physics/SoftBody/SoftBodyVertex.h>
 #include <Jolt/Core/StreamWrapper.h>
+#include <Jolt/Physics/Collision/ShapeCast.h>
 
 TEST_SUITE("ShapeTests")
 {
@@ -1512,5 +1513,129 @@ TEST_SUITE("ShapeTests")
 		float lower_bound = 4.0f / 3.0f * JPH_PI * (Cubed(1.0f) + Cubed(2.0f)) / 2.0f + JPH_PI / 3.0f * 3.0f * (Square(1.0f) + 1.0f * 2.0f + Square(2.0f));
 		CHECK(v1 > lower_bound);
 		CHECK(v1 < TaperedCapsuleShapeSettings(1.5f, 1.0f, 2.0f).Create().Get()->GetLocalBounds().GetVolume());
+	}
+
+	TEST_CASE("TestTriangleShapeNegativeScale")
+	{
+		const Vec3 cV1(-1, 0, -1), cV2(0, 0, 1), cV3(1, 0, -1);
+		const Vec3 cNormal = (cV2 - cV1).Cross(cV3 - cV1).Normalized();
+		const float cRadius = 0.1f;
+
+		// Bounds of an inside out triangle should include the convex radius
+		RefConst<Shape> rounded_triangle = new TriangleShape(cV1, cV2, cV3, cRadius);
+		for (Vec3 scale : { Vec3::sReplicate(2.0f), Vec3::sReplicate(-2.0f), Vec3(2, -2, 2), Vec3(-2, 2, 2) })
+		{
+			AABox bounds = rounded_triangle->GetWorldSpaceBounds(Mat44::sIdentity(), scale);
+			CHECK(bounds.IsValid());
+			CHECK_APPROX_EQUAL(bounds.GetSize(), Vec3(4.0f + 4.0f * cRadius, 4.0f * cRadius, 4.0f + 4.0f * cRadius));
+		}
+
+		// Winding order of the triangle should flip when the shape is scaled inside out
+		RefConst<Shape> triangle = new TriangleShape(cV1, cV2, cV3);
+		for (Vec3 scale : { Vec3(1, 1, 1), Vec3(-1, 1, 1), Vec3(1, -1, 1), Vec3(-1, -1, 1), Vec3(-1, -1, -1) })
+		{
+			Shape::GetTrianglesContext context;
+			triangle->GetTrianglesStart(context, AABox::sBiggest(), Vec3::sZero(), Quat::sIdentity(), scale);
+			Float3 vertices[3 * Shape::cGetTrianglesMinTrianglesRequested];
+			CHECK(triangle->GetTrianglesNext(context, Shape::cGetTrianglesMinTrianglesRequested, vertices) == 1);
+			Vec3 v1(vertices[0]), v2(vertices[1]), v3(vertices[2]);
+			CHECK_APPROX_EQUAL((v2 - v1).Cross(v3 - v1).Normalized(), (cNormal / scale).Normalized());
+		}
+	}
+
+	// Test that the face that a plane returns covers the entire shape that collides with it, also when that shape is scaled
+	TEST_CASE("TestPlaneSupportingFaceScaledShape")
+	{
+		RefConst<Shape> plane = new PlaneShape(Plane(Vec3::sAxisY(), 0.0f));
+		RefConst<Shape> box = new BoxShape(Vec3::sReplicate(0.5f));
+		const Vec3 cScale(20, 1, 20);
+		const float cMinSize = Vec3(10, 0, 10).Length();
+
+		auto check_face = [cMinSize](const CollideShapeResult::Face &inFace) {
+			CHECK(inFace.size() == 4);
+			if (inFace.size() == 4)
+			{
+				// Radius of the circle that fits in the face should be big enough
+				CHECK(0.5f * (inFace[1] - inFace[0]).Length() >= cMinSize);
+				CHECK(0.5f * (inFace[2] - inFace[1]).Length() >= cMinSize);
+			}
+		};
+
+		CollideShapeSettings collide_settings;
+		collide_settings.mCollectFacesMode = ECollectFacesMode::CollectFaces;
+		ClosestHitCollisionCollector<CollideShapeCollector> collide_collector;
+		CollisionDispatch::sCollideShapeVsShape(box, plane, cScale, Vec3::sOne(), Mat44::sTranslation(Vec3(0, 0.4f, 0)), Mat44::sIdentity(), SubShapeIDCreator(), SubShapeIDCreator(), collide_settings, collide_collector);
+		CHECK(collide_collector.HadHit());
+		check_face(collide_collector.mHit.mShape2Face);
+
+		ShapeCastSettings cast_settings;
+		cast_settings.mCollectFacesMode = ECollectFacesMode::CollectFaces;
+		ClosestHitCollisionCollector<CastShapeCollector> cast_collector;
+		ShapeCast shape_cast(box, cScale, Mat44::sTranslation(Vec3(0, 2, 0)), Vec3(0, -4, 0));
+		CollisionDispatch::sCastShapeVsShapeLocalSpace(shape_cast, cast_settings, plane, Vec3::sOne(), ShapeFilter(), Mat44::sIdentity(), SubShapeIDCreator(), SubShapeIDCreator(), cast_collector);
+		CHECK(cast_collector.HadHit());
+		check_face(cast_collector.mHit.mShape2Face);
+	}
+
+	TEST_CASE("TestEmptyMutableCompoundInCompound")
+	{
+		// An empty compound doesn't need any sub shape ID bits
+		Ref<MutableCompoundShape> empty = new MutableCompoundShape();
+		CHECK(empty->GetSubShapeIDBitsRecursive() == 0);
+
+		// It should be possible to use it in another compound
+		StaticCompoundShapeSettings settings;
+		settings.AddShape(Vec3::sZero(), Quat::sIdentity(), empty);
+		settings.AddShape(Vec3(1, 0, 0), Quat::sIdentity(), new SphereShape(1.0f));
+		Shape::ShapeResult result = settings.Create();
+		CHECK(result.IsValid());
+		if (result.IsValid())
+			CHECK(result.Get()->GetSubShapeIDBitsRecursive() == 1);
+	}
+
+	TEST_CASE("TestMeshShapeInvalidVertexIndex")
+	{
+		VertexList vertices { Float3(0, 0, 0), Float3(0, 0, 1), Float3(1, 0, 0) };
+		IndexedTriangleList triangles { IndexedTriangle(0, 1, 2, 0), IndexedTriangle(0, 1, 500000000, 0) };
+
+		// Test the constructor which sanitizes the triangles
+		{
+			MeshShapeSettings settings(vertices, triangles);
+			Shape::ShapeResult result = settings.Create();
+			CHECK(result.HasError());
+			if (result.HasError())
+				CHECK(result.GetError().find("beyond vertex list") != String::npos);
+		}
+
+		// Test filling in the settings without sanitizing
+		{
+			MeshShapeSettings settings;
+			settings.mTriangleVertices = vertices;
+			settings.mIndexedTriangles = triangles;
+			Shape::ShapeResult result = settings.Create();
+			CHECK(result.HasError());
+			if (result.HasError())
+				CHECK(result.GetError().find("beyond vertex list") != String::npos);
+		}
+	}
+
+	TEST_CASE("TestScaleShapeZeroComponent")
+	{
+		// Scaling by zero is not possible, also not when only a single component is zero
+		RefConst<Shape> shape = new BoxShape(Vec3(1, 2, 3));
+		for (Vec3 scale : { Vec3::sZero(), Vec3(0, 1, 1), Vec3(1, 0, 1), Vec3(1, 1, 0) })
+			CHECK(shape->ScaleShape(scale).HasError());
+		CHECK(shape->ScaleShape(Vec3(1, -1, 1)).IsValid());
+	}
+
+	TEST_CASE("TestStaticCompoundSingleSubShapeUserData")
+	{
+		// A static compound with a single transformed sub shape reduces to a RotatedTranslatedShape, this should keep the user data
+		StaticCompoundShapeSettings settings;
+		settings.mUserData = 0x1234567887654321;
+		settings.AddShape(Vec3(1, 2, 3), Quat::sIdentity(), new SphereShape(1.0f));
+		Ref<Shape> shape = settings.Create().Get();
+		CHECK(shape->GetSubType() == EShapeSubType::RotatedTranslated);
+		CHECK(shape->GetUserData() == 0x1234567887654321);
 	}
 }

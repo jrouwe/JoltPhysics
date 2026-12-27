@@ -328,6 +328,10 @@ protected:
 	/// Determine amount of bits needed to encode sub shape id
 	inline uint						GetSubShapeIDBits() const
 	{
+		// An empty compound (possible for MutableCompoundShape) doesn't need any bits
+		if (mSubShapes.empty())
+			return 0;
+
 		// Ensure we have enough bits to encode our shape [0, n - 1]
 		uint32 n = uint32(mSubShapes.size()) - 1;
 		return 32 - CountLeadingZeros(n);

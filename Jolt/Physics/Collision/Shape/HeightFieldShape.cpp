@@ -390,7 +390,7 @@ void HeightFieldShape::StoreMaterialIndices(const HeightFieldShapeSettings &inSe
 	uint in_count_min_1 = inSettings.mSampleCount - 1;
 	uint out_count_min_1 = mSampleCount - 1;
 
-	mNumBitsPerMaterialIndex = 32 - CountLeadingZeros(max((uint32)mMaterials.size(), inSettings.mMaterialsCapacity) - 1);
+	mNumBitsPerMaterialIndex = sGetNumBitsPerMaterialIndex(max((uint32)mMaterials.size(), inSettings.mMaterialsCapacity));
 	mMaterialIndices.resize(((Square(out_count_min_1) * mNumBitsPerMaterialIndex + 7) >> 3) + 1, 0); // Add 1 byte so we don't read out of bounds when reading an uint16
 
 	if (mMaterials.size() > 1)
@@ -484,6 +484,20 @@ HeightFieldShape::HeightFieldShape(const HeightFieldShapeSettings &inSettings, S
 	if (GetSubShapeIDBitsRecursive() > SubShapeID::MaxBits)
 	{
 		outResult.SetError("HeightFieldShape: Size exceeds the amount of available sub shape ID bits!");
+		return;
+	}
+
+	// Check that we can address all bits in the height samples with a uint32
+	if (uint64(mSampleCount) * mSampleCount * mBitsPerSample > ~uint32(0))
+	{
+		outResult.SetError("HeightFieldShape: Size of the height samples exceeds 32 bits, use a lower sample count or less bits per sample!");
+		return;
+	}
+
+	// Check that we can address all bits in the material indices with a uint32
+	if (uint64(mSampleCount) * mSampleCount * sGetNumBitsPerMaterialIndex(max((uint32)mMaterials.size(), inSettings.mMaterialsCapacity)) > ~uint32(0))
+	{
+		outResult.SetError("HeightFieldShape: Size of the material indices exceeds 32 bits, use a lower sample count or less materials!");
 		return;
 	}
 
@@ -694,7 +708,7 @@ HeightFieldShape::HeightFieldShape(const HeightFieldShapeSettings &inSettings, S
 
 	// Quantize height samples
 	memset(mHeightSamples, 0, mHeightSamplesSize);
-	int sample = 0;
+	uint sample = 0;
 	for (uint y = 0; y < mSampleCount; ++y)
 		for (uint x = 0; x < mSampleCount; ++x)
 		{
@@ -945,11 +959,10 @@ void HeightFieldShape::GetHeights(uint inX, uint inY, uint inSizeX, uint inSizeY
 	// Test if there are any samples
 	if (mHeightSamplesSize == 0)
 	{
-		// No samples, return the offset
-		float offset = mOffset.GetY();
+		// No samples means that there is no collision
 		for (uint y = 0; y < inSizeY; ++y, outHeights += inHeightsStride)
 			for (uint x = 0; x < inSizeX; ++x)
-				outHeights[x] = offset;
+				outHeights[x] = cNoCollisionValue;
 	}
 	else
 	{
@@ -1343,10 +1356,12 @@ bool HeightFieldShape::SetMaterials(uint inX, uint inY, uint inSizeX, uint inSiz
 
 	// Check if we need to resize the material indices array
 	uint count_min_1 = mSampleCount - 1;
-	uint32 new_bits_per_material_index = 32 - CountLeadingZeros((uint32)mMaterials.size() - 1);
+	uint32 new_bits_per_material_index = sGetNumBitsPerMaterialIndex((uint32)mMaterials.size());
 	JPH_ASSERT(mNumBitsPerMaterialIndex <= 8 && new_bits_per_material_index <= 8);
 	if (new_bits_per_material_index > mNumBitsPerMaterialIndex)
 	{
+		JPH_ASSERT(uint64(Square(count_min_1)) * new_bits_per_material_index <= ~uint32(0), "Size of the material indices exceeds 32 bits");
+
 		// Resize the material indices array
 		mMaterialIndices.resize(((Square(count_min_1) * new_bits_per_material_index + 7) >> 3) + 1, 0); // Add 1 byte so we don't read out of bounds when reading an uint16
 

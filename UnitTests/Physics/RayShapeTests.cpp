@@ -634,4 +634,32 @@ TEST_SUITE("RayShapeTests")
 		CHECK_APPROX_EQUAL(closest.mHit.mFraction, 0.3125f);
 	}
 #endif
+
+	// Test that the return value of CastRay only indicates if a hit was found by this call
+	TEST_CASE("TestNarrowPhaseCastRayExistingHit")
+	{
+		PhysicsTestContext c;
+		BodyID sphere_id = c.CreateSphere(RVec3::sZero(), 1.0f, EMotionType::Static, EMotionQuality::Discrete, Layers::NON_MOVING, EActivation::DontActivate).GetID();
+
+		// Sphere is hit at fraction 0.5
+		RRayCast ray { RVec3(0, 3, 0), Vec3(0, -4, 0) };
+		RayCastResult hit;
+		CHECK(c.GetSystem()->GetNarrowPhaseQuery().CastRay(ray, hit));
+		CHECK(hit.mBodyID == sphere_id);
+		CHECK_APPROX_EQUAL(hit.mFraction, 0.5f);
+
+		// Start with a hit that is further away
+		hit = RayCastResult();
+		hit.mFraction = 0.75f;
+		CHECK(c.GetSystem()->GetNarrowPhaseQuery().CastRay(ray, hit));
+		CHECK(hit.mBodyID == sphere_id);
+		CHECK_APPROX_EQUAL(hit.mFraction, 0.5f);
+
+		// Start with a hit that is closer
+		hit = RayCastResult();
+		hit.mFraction = 0.25f;
+		CHECK(!c.GetSystem()->GetNarrowPhaseQuery().CastRay(ray, hit));
+		CHECK(hit.mBodyID.IsInvalid());
+		CHECK(hit.mFraction == 0.25f);
+	}
 }

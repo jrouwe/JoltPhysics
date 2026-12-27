@@ -177,6 +177,7 @@ private:
 			if (*control & cBucketUsed)
 				new (mData + index) KeyValue(inRHS.mData[index]);
 		mSize = inRHS.mSize;
+		mLoadLeft = inRHS.mLoadLeft;
 	}
 
 	/// Grow the table to a new size

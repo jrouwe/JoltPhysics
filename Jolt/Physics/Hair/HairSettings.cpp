@@ -679,17 +679,19 @@ void HairSettings::InitCompute(ComputeSystem *inComputeSystem)
 
 	// Create buffers that contain information about the rest pose of the hair
 	// Rearrange vertices so that the first vertices of all strands are grouped together, then the second vertices, etc.
+	// Strands that have less than mMaxVerticesPerStrand vertices are padded with fixed vertices so that they don't take part in the simulation.
+	const uint32 compressed_identity = Quat::sIdentity().CompressUnitQuat();
 	uint num_vertices = uint(mMaxVerticesPerStrand * mSimStrands.size());
 	Array<Float3> vertices_position;
-	vertices_position.resize(num_vertices);
+	vertices_position.resize(num_vertices, Float3(0, 0, 0));
 	Array<uint32> vertices_bishop;
-	vertices_bishop.resize(num_vertices);
+	vertices_bishop.resize(num_vertices, compressed_identity);
 	Array<uint32> vertices_omega0;
-	vertices_omega0.resize(num_vertices);
+	vertices_omega0.resize(num_vertices, compressed_identity);
 	Array<uint32> vertices_fixed;
-	vertices_fixed.resize((num_vertices + 31) / 32, 0);
+	vertices_fixed.resize((num_vertices + 31) / 32, ~uint32(0));
 	Array<float> vertices_length;
-	vertices_length.resize(num_vertices);
+	vertices_length.resize(num_vertices, 0.0f);
 	Array<uint32> vertices_strand_fraction;
 	vertices_strand_fraction.resize((num_vertices + 3) / 4, 0);
 	for (size_t s = 0, ns = mSimStrands.size(); s < ns; ++s)
@@ -704,8 +706,8 @@ void HairSettings::InitCompute(ComputeSystem *inComputeSystem)
 			vertices_bishop[idx] = Vec4::sLoadFloat4(&in_v.mBishop).CompressUnitVector();
 			vertices_omega0[idx] = Vec4::sLoadFloat4(&in_v.mOmega0).CompressUnitVector();
 			vertices_length[idx] = in_v.mLength;
-			if (in_v.mInvMass <= 0.0f)
-				vertices_fixed[idx >> 5] |= uint32(1 << (idx & 31));
+			if (in_v.mInvMass > 0.0f)
+				vertices_fixed[idx >> 5] &= ~(uint32(1) << (idx & 31));
 			vertices_strand_fraction[idx >> 2] |= uint32(in_v.mStrandFraction * 255.0f) << ((idx & 3) << 3);
 		}
 	}
