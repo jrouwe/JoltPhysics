@@ -245,6 +245,12 @@ void SwingTwistConstraint::SetupVelocityConstraint(float inDeltaTime)
 			// <=> diff = q^* * target_orientation
 			Quat diff = q.Conjugated() * target_orientation;
 
+			// Project diff so that only the rotation that is driven by a position motor remains
+			if (!IsPositionMotor(mSwingMotorState))
+				diff = diff.GetTwist(Vec3::sAxisX()); // Keep only twist
+			else if (!IsPositionMotor(mTwistMotorState))
+				diff = diff * diff.GetTwist(Vec3::sAxisX()).Conjugated(); // Remove twist: q = swing * twist <=> swing = q * twist^*
+
 			// Approximate error angles
 			// The imaginary part of a quaternion is rotation_axis * sin(angle / 2)
 			// If angle is small, sin(x) = x so angle[i] ~ 2.0f * rotation_axis[i]
