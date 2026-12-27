@@ -342,8 +342,13 @@ void CharacterVirtual::ContactCastCollector<IgnoreInitialOverlap>::AddHit(const 
 	{
 		// Create key for this contact
 		CharacterContactKey key(inResult.mBodyID2, inResult.mSubShapeID2);
-		if (inResult.mBodyID2.IsInvalid() && mOtherCharacter != nullptr)
+		if (inResult.mBodyID2.IsInvalid())
+		{
+			// Assuming this is a hit against another character
+			JPH_ASSERT(mOtherCharacter != nullptr);
+
 			key.mCharacterIDB = mOtherCharacter->GetID();
+		}
 
 		// Test if this contact should be ignored
 		for (const CharacterContactKey &c : mIgnoredContacts)
@@ -354,9 +359,6 @@ void CharacterVirtual::ContactCastCollector<IgnoreInitialOverlap>::AddHit(const 
 
 		if (inResult.mBodyID2.IsInvalid())
 		{
-			// Assuming this is a hit against another character
-			JPH_ASSERT(mOtherCharacter != nullptr);
-
 			// Create contact with other character
 			sFillCharacterContactProperties(contact, mOtherCharacter, mBaseOffset, inResult);
 		}
