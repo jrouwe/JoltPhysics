@@ -299,6 +299,9 @@ private:
 
 	using ContactAllocator = ContactConstraintManager::ContactAllocator;
 
+	void						ResolveCCDContacts(PhysicsUpdateContext *ioContext, PhysicsUpdateContext::Step *ioStep, ContactAllocator *ioSensorAllocator);
+	void						ReportCCDSensorContacts(ContactAllocator &ioAllocator, const Body &inBody, Vec3Arg inMovement);
+
 	/// Process narrow phase for a single body pair
 	void						ProcessBodyPair(ContactAllocator &ioContactAllocator, const BodyPair &inBodyPair);
 

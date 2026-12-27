@@ -123,6 +123,10 @@ struct PhysicsSettings
 	bool		mCheckActiveEdges = true;
 
 	///@}
+
+	/// Report crossings of static sensors by dynamic LinearCast bodies to the contact listener.
+	/// This may require a second cast over the distance actually travelled. Sensors never stop the body.
+	bool		mEnableLinearCastStaticSensors = false;
 };
 
 JPH_NAMESPACE_END

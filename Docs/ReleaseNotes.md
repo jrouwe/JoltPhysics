@@ -6,6 +6,7 @@ For breaking API changes see [this document](https://github.com/jrouwe/JoltPhysi
 
 ### New functionality
 
+* Added `PhysicsSettings::mEnableLinearCastStaticSensors` to report static sensor crossings by fast dynamic LinearCast bodies through the contact listener.
 * The Samples application now runs in a web browser using WebGPU. See [Build/README.md](../Build/README.md) for build instructions.
 * Added a WebGPU implementation of `ComputeSystem` (`CreateComputeSystemWGPU`, enabled through the `JPH_USE_WGPU` CMake option when compiling with emscripten). Needs the Vulkan SDK to work. The application needs to be linked with `-sJSPI` or `-sASYNCIFY` because the `ComputeQueue` interface is blocking.
 * Added the `JPH_USE_WASM_THREADS` CMake option to compile the WASM build with multithreading support.

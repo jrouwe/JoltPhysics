@@ -18,6 +18,152 @@ TEST_SUITE("SensorTests")
 	using LogEntry = LoggingContactListener::LogEntry;
 	using EType = LoggingContactListener::EType;
 
+	static BodyID sCreateCheckpoint(PhysicsTestContext &ioContext, float inX)
+	{
+		BodyCreationSettings settings(new BoxShape(Vec3(0.05f, 1, 1)), RVec3(inX, 0, 0), Quat::sIdentity(), EMotionType::Static, Layers::SENSOR);
+		settings.mIsSensor = true;
+		return ioContext.GetBodyInterface().CreateAndAddBody(settings, EActivation::DontActivate);
+	}
+
+	static void sEnableSweptSensors(PhysicsTestContext &ioContext)
+	{
+		PhysicsSettings settings = ioContext.GetSystem()->GetPhysicsSettings();
+		settings.mEnableLinearCastStaticSensors = true;
+		ioContext.GetSystem()->SetPhysicsSettings(settings);
+	}
+
+	TEST_CASE("TestLinearCastStaticSensors")
+	{
+		PhysicsTestContext c;
+		c.ZeroGravity();
+		LoggingContactListener listener;
+		c.GetSystem()->SetContactListener(&listener);
+
+		BodyID first = sCreateCheckpoint(c, -2);
+		Body &ball = c.CreateSphere(RVec3(-5, 0, 0), 0.1f, EMotionType::Dynamic, EMotionQuality::LinearCast, Layers::MOVING);
+		BodyID second = sCreateCheckpoint(c, 2);
+		ball.SetLinearVelocity(Vec3(480, 0, 0));
+
+		SUBCASE("Default behavior")
+		{
+			c.SimulateSingleStep();
+			CHECK(listener.GetEntryCount() == 0);
+		}
+
+		SUBCASE("Cross both checkpoints in a single step")
+		{
+			sEnableSweptSensors(c);
+			c.SimulateSingleStep();
+			CHECK(listener.Contains(EType::Add, ball.GetID(), first));
+			CHECK(listener.Contains(EType::Add, ball.GetID(), second));
+			CHECK_APPROX_EQUAL(ball.GetPosition(), RVec3(3, 0, 0));
+			CHECK_APPROX_EQUAL(ball.GetLinearVelocity(), Vec3(480, 0, 0));
+
+			listener.Clear();
+			c.SimulateSingleStep();
+			CHECK(listener.Contains(EType::Remove, ball.GetID(), first));
+			CHECK(listener.Contains(EType::Remove, ball.GetID(), second));
+		}
+
+		SUBCASE("A wall blocks the second checkpoint")
+		{
+			sEnableSweptSensors(c);
+			Body &wall = c.CreateBox(RVec3::sZero(), Quat::sIdentity(), EMotionType::Static, EMotionQuality::Discrete, Layers::NON_MOVING, Vec3(0.1f, 1, 1));
+			c.SimulateSingleStep();
+			CHECK(listener.Contains(EType::Add, ball.GetID(), first));
+			CHECK(listener.Contains(EType::Add, ball.GetID(), wall.GetID()));
+			CHECK(!listener.Contains(EType::Validate, ball.GetID(), second));
+			CHECK(ball.GetPosition().GetX() < 0);
+		}
+	}
+
+	TEST_CASE("TestLinearCastStaticSensorPersistence")
+	{
+		PhysicsTestContext c;
+		c.ZeroGravity();
+		sEnableSweptSensors(c);
+		LoggingContactListener listener;
+		c.GetSystem()->SetContactListener(&listener);
+
+		BodyID start = sCreateCheckpoint(c, 0);
+		BodyID end = sCreateCheckpoint(c, 3);
+		Body &ball = c.CreateSphere(RVec3::sZero(), 0.1f, EMotionType::Dynamic, EMotionQuality::LinearCast, Layers::MOVING);
+		ball.SetLinearVelocity(Vec3(180, 0, 0));
+		c.SimulateSingleStep();
+		CHECK(listener.Contains(EType::Add, ball.GetID(), start));
+		CHECK(!listener.Contains(EType::Persist, ball.GetID(), start));
+		CHECK(listener.Contains(EType::Add, ball.GetID(), end));
+
+		listener.Clear();
+		ball.SetLinearVelocity(Vec3::sZero());
+		c.SimulateSingleStep();
+		CHECK(listener.Contains(EType::Remove, ball.GetID(), start));
+		CHECK(listener.Contains(EType::Persist, ball.GetID(), end));
+		CHECK(!listener.Contains(EType::Remove, ball.GetID(), end));
+	}
+
+	TEST_CASE("TestLinearCastStaticSensorClippedByOtherBody")
+	{
+		PhysicsTestContext c;
+		c.ZeroGravity();
+		sEnableSweptSensors(c);
+		LoggingContactListener listener;
+		c.GetSystem()->SetContactListener(&listener);
+
+		// Only the first body tests this pair. Its hit shortens the second body's sweep during resolution.
+		Body &first = c.CreateSphere(RVec3(-3, 0, 0), 0.2f, EMotionType::Dynamic, EMotionQuality::LinearCast, Layers::MOVING);
+		Body &second = c.CreateSphere(RVec3(3, 0, 0), 0.2f, EMotionType::Dynamic, EMotionQuality::LinearCast, Layers::MOVING);
+		BodyID left = sCreateCheckpoint(c, -1);
+		BodyID right = sCreateCheckpoint(c, 1);
+		first.SetLinearVelocity(Vec3(420, 0, 0));
+		second.SetLinearVelocity(Vec3(-420, 0, 0));
+		c.SimulateSingleStep();
+		CHECK(listener.Contains(EType::Add, first.GetID(), second.GetID()));
+		CHECK(listener.Contains(EType::Add, first.GetID(), left));
+		CHECK(listener.Contains(EType::Add, second.GetID(), right));
+		CHECK(!listener.Contains(EType::Validate, first.GetID(), right));
+		CHECK(!listener.Contains(EType::Validate, second.GetID(), left));
+	}
+
+	TEST_CASE("TestLinearCastStaticSensorFiltering")
+	{
+		PhysicsTestContext c;
+		c.ZeroGravity();
+		sEnableSweptSensors(c);
+		class Listener : public LoggingContactListener
+		{
+		public:
+			virtual ValidateResult OnContactValidate(const Body &inBody1, const Body &inBody2, RVec3Arg inBaseOffset, const CollideShapeResult &inResult) override
+			{
+				LoggingContactListener::OnContactValidate(inBody1, inBody2, inBaseOffset, inResult);
+				return inBody2.GetID() == mReject? ValidateResult::RejectAllContactsForThisBodyPair : ValidateResult::AcceptAllContactsForThisBodyPair;
+			}
+
+			virtual void OnContactAdded(const Body &inBody1, const Body &inBody2, const ContactManifold &inManifold, ContactSettings &ioSettings) override
+			{
+				CHECK(ioSettings.mIsSensor == (inBody1.IsSensor() || inBody2.IsSensor()));
+				ioSettings.mIsSensor = true;
+				LoggingContactListener::OnContactAdded(inBody1, inBody2, inManifold, ioSettings);
+			}
+
+			BodyID mReject;
+		} listener;
+		c.GetSystem()->SetContactListener(&listener);
+
+		// The listener turns the solid into a non-blocking contact, extending the sweep past it.
+		Body &wall = c.CreateBox(RVec3(-2, 0, 0), Quat::sIdentity(), EMotionType::Static, EMotionQuality::Discrete, Layers::NON_MOVING, Vec3(0.1f, 1, 1));
+		listener.mReject = sCreateCheckpoint(c, 0);
+		BodyID end = sCreateCheckpoint(c, 2);
+		Body &ball = c.CreateSphere(RVec3(-5, 0, 0), 0.1f, EMotionType::Dynamic, EMotionQuality::LinearCast, Layers::MOVING);
+		ball.SetLinearVelocity(Vec3(480, 0, 0));
+		c.SimulateSingleStep();
+		CHECK(listener.Contains(EType::Add, ball.GetID(), wall.GetID()));
+		CHECK(listener.Contains(EType::Validate, ball.GetID(), listener.mReject));
+		CHECK(!listener.Contains(EType::Add, ball.GetID(), listener.mReject));
+		CHECK(listener.Contains(EType::Add, ball.GetID(), end));
+		CHECK_APPROX_EQUAL(ball.GetPosition(), RVec3(3, 0, 0));
+	}
+
 	TEST_CASE("TestDynamicVsSensor")
 	{
 		PhysicsTestContext c;

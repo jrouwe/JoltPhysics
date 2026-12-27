@@ -407,6 +407,10 @@ When you make a sensor Kinematic or Dynamic and activate it, it will also detect
 
 To create a sensor, either set [BodyCreationSettings::mIsSensor](@ref BodyCreationSettings::mIsSensor) to true when constructing a body or set it after construction through [Body::SetIsSensor](@ref Body::SetIsSensor). A sensor can only use the discrete motion quality type at this moment.
 
+To detect a fast object crossing thin checkpoints between simulation steps, enable [PhysicsSettings::mEnableLinearCastStaticSensors](@ref PhysicsSettings::mEnableLinearCastStaticSensors) and give the dynamic object LinearCast motion quality. The checkpoints must be static sensors. The option is off by default. It applies only when the object moves far enough to perform a linear cast. Initial overlaps still use discrete collision detection.
+
+Each crossed sensor can generate a contact without stopping the object. A complete pass through a sensor generates OnContactAdded followed by OnContactRemoved on the next collision step if the pair no longer touches. The order of callbacks does not indicate the order of crossings. As with other CCD contacts, allow sufficient space in the contact cache.
+
 To make sensors detect collisions with static objects, set the [BodyCreationSettings::mCollideKinematicVsNonDynamic](@ref BodyCreationSettings::mCollideKinematicVsNonDynamic) to true or call [Body::SetCollideKinematicVsNonDynamic](@ref Body::SetCollideKinematicVsNonDynamic). Note that it can place a large burden on the collision detection system if you have a large sensor intersect with e.g. a large mesh terrain or a height field as you will get many contact callbacks and these contacts will take up a lot of space in the contact cache. Ensure that your sensor is in an object layer that collides with as few static bodies as possible.
 
 To temporarily disable a sensor, choose between:
@@ -1009,6 +1013,8 @@ A number of jobs will run in parallel and pick up bodies that have been schedule
 ## Resolve CCD Contacts {#resolve-ccd-contacts}
 
 This job will take the collision results from the previous job and update position and velocity of the involved bodies. If an object hits another object, its time will be 'stolen' (it will move less far than it should according to its velocity). If [ContactSettings::mReportContactSolved](@ref ContactSettings::mReportContactSolved) was set for the hit, [ContactListener::OnContactSolved](@ref ContactListener::OnContactSolved) is called with the impulse that was applied to resolve it.
+
+With static sensor detection enabled and a contact listener installed, the parallel casts mark bodies that may encounter sensors. A second cast in this job reports static sensor hits along the actual translation, including any shortening due to earlier CCD collisions. This uses one temporary flag per cast body and avoids buffering a list of potential contacts. Contact cache finalization waits for these callbacks.
 
 ## Finalize Contact Cache, Contact Removed Callbacks {#finalize-contact-cache}
 
