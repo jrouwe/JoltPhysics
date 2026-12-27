@@ -81,7 +81,10 @@ void DebugRendererPlayback::Parse(StreamIn &inStream)
 
 				uint32 batch_id;
 				inStream.Read(batch_id);
-				lod.mTriangleBatch = mBatches.find(batch_id)->second;
+				if (batch_id != 0)
+					lod.mTriangleBatch = mBatches.find(batch_id)->second;
+				else
+					lod.mTriangleBatch = mRenderer.CreateTriangleBatch(static_cast<const DebugRenderer::Triangle *>(nullptr), 0); // DebugRendererRecorder doesn't write empty batches to the stream
 
 				geometry->mLODs.push_back(lod);
 			}

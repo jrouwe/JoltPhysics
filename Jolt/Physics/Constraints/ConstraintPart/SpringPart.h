@@ -50,7 +50,7 @@ public:
 		mSoftness = 1.0f / (inDeltaTime * (inDamping + inDeltaTime * inStiffness));
 
 		// Calculate bias factor:
-		// beta = dt * k / (c + dt * k) = dt * k^2 * softness
+		// beta = dt * k / (c + dt * k) = dt^2 * k * softness
 		// b = beta / dt * C = dt * k * softness * C
 		mBias = inBias + inDeltaTime * inStiffness * mSoftness * inC;
 

@@ -60,7 +60,7 @@ public:
 	virtual AABox			GetLocalBounds() const override;
 
 	// See Shape::GetInnerRadius
-	virtual float			GetInnerRadius() const override											{ return min(mTopRadius, mBottomRadius); }
+	virtual float			GetInnerRadius() const override											{ return min(GetHalfHeight(), min(mTopRadius, mBottomRadius)); }
 
 	// See Shape::GetMassProperties
 	virtual MassProperties	GetMassProperties() const override;

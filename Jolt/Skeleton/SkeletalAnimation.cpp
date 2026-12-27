@@ -158,6 +158,13 @@ SkeletalAnimation::AnimationResult SkeletalAnimation::sRestoreFromBinaryState(St
 
 	// Read additional parameters
 	inStream.Read(animation->mIsLooping);
+
+	if (inStream.IsEOF() || inStream.IsFailed())
+	{
+		result.SetError("Failed to read animation from stream");
+		return result;
+	}
+
 	result.Set(animation);
 	return result;
 }

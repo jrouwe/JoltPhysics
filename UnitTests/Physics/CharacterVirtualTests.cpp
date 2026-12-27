@@ -2,6 +2,8 @@
 // SPDX-FileCopyrightText: 2022 Jorrit Rouwe
 // SPDX-License-Identifier: MIT
 
+#include <Jolt/Jolt.h>
+
 #include "UnitTestFramework.h"
 #include "PhysicsTestContext.h"
 #include "LoggingCharacterContactListener.h"
@@ -532,6 +534,96 @@ TEST_SUITE("CharacterVirtualTests")
 		}
 	}
 
+	TEST_CASE("TestCharacterGroundImpulse")
+	{
+		PhysicsTestContext c;
+
+		// Stand off center so that the character's weight would also rotate the box
+		Body &box = c.CreateBox(RVec3::sZero(), Quat::sIdentity(), EMotionType::Dynamic, EMotionQuality::Discrete, Layers::MOVING, Vec3::sReplicate(1.0f));
+		box.GetMotionProperties()->SetGravityFactor(0.0f);
+
+		struct Listener : public CharacterContactListener
+		{
+			virtual void	OnContactAdded(const CharacterVirtual *, const CharacterContact &, CharacterContactSettings &ioSettings) override
+			{
+				ioSettings.mCanReceiveImpulses = false;
+				++mNumContactAdded;
+			}
+
+			virtual void	OnContactPersisted(const CharacterVirtual *, const CharacterContact &, CharacterContactSettings &ioSettings) override
+			{
+				ioSettings.mCanReceiveImpulses = mCanReceiveImpulses;
+				++mNumContactPersisted;
+			}
+
+			bool			mCanReceiveImpulses = false;
+			int				mNumContactAdded = 0;
+			int				mNumContactPersisted = 0;
+		} listener;
+
+		Character character(c);
+		character.mInitialPosition = RVec3(0.5f, 1, 0);
+		character.Create();
+		character.mCharacter->SetListener(&listener);
+
+		// Neither the new nor the persisted contact should transfer the character's weight
+		for (int i = 0; i < 2; ++i)
+		{
+			character.Step();
+			CHECK(character.mCharacter->GetGroundBodyID() == box.GetID());
+			CHECK(box.GetLinearVelocity() == Vec3::sZero());
+			CHECK(box.GetAngularVelocity() == Vec3::sZero());
+			CHECK(listener.mNumContactAdded == 1);
+			CHECK(listener.mNumContactPersisted == (i == 0? 0 : 1));
+		}
+
+		// Re-enable impulses for the same contact
+		listener.mCanReceiveImpulses = true;
+		character.Step();
+		CHECK(box.GetLinearVelocity().GetY() < 0.0f);
+		CHECK(box.GetAngularVelocity().GetZ() < 0.0f);
+		CHECK(listener.mNumContactAdded == 1);
+		CHECK(listener.mNumContactPersisted == 2);
+	}
+
+	TEST_CASE("TestCharacterVsAllowedDOFs")
+	{
+		PhysicsTestContext c;
+
+		// Create a box that can only rotate around X
+		BodyCreationSettings bcs(new BoxShape(Vec3::sReplicate(1.0f)), RVec3::sZero(), Quat::sIdentity(), EMotionType::Dynamic, Layers::MOVING);
+		bcs.mAllowedDOFs = EAllowedDOFs::RotationX;
+		bcs.mGravityFactor = 0.0f;
+		Body &box = c.CreateBody(bcs, EActivation::DontActivate);
+
+		// Place the character on top of the box on the X axis so that it can't rotate
+		Character character(c);
+		character.mInitialPosition = RVec3(0.5f, 1, 0);
+		character.Create();
+
+		// Step twice (character updates after the sim) and check we didn't rotate
+		character.Step();
+		character.Step();
+		CHECK(character.mCharacter->GetGroundBodyID() == box.GetID());
+		CHECK(box.GetPosition() == RVec3::sZero());
+		CHECK_APPROX_EQUAL(box.GetRotation(), Quat::sIdentity());
+		CHECK(box.GetLinearVelocity() == Vec3::sZero());
+		CHECK_APPROX_EQUAL(box.GetAngularVelocity(), Vec3::sZero());
+
+		// Move it to the Z axis so that it can rotate
+		character.mCharacter->SetPosition(RVec3(0, 1, 0.5f));
+
+		// Step twice (character updates after the sim) and check that it did rotate
+		character.Step();
+		character.Step();
+		CHECK(box.GetPosition() == RVec3::sZero());
+		CHECK(box.GetRotation().GetX() > 1.0e-6f); // Well above the rounding errors that we allow above
+		CHECK(box.GetLinearVelocity() == Vec3::sZero());
+		CHECK(box.GetAngularVelocity().GetX() > 1.0e-4f);
+		CHECK(box.GetAngularVelocity().GetY() == 0.0f);
+		CHECK(box.GetAngularVelocity().GetZ() == 0.0f);
+	}
+
 	TEST_CASE("TestRotatingPlatform")
 	{
 		constexpr float cFloorHalfHeight = 1.0f;
@@ -947,5 +1039,55 @@ TEST_SUITE("CharacterVirtualTests")
 		CHECK(character1.GetNumContacts() == 2);
 		CHECK(character1.HasCollidedWith(floor_id));
 		CHECK(character1.HasCollidedWith(box_id));
+	}
+
+	// Test that ignoring a contact with one character doesn't make us ignore contacts with all characters
+	TEST_CASE("TestIgnoreSingleCharacter")
+	{
+		PhysicsTestContext c;
+		c.ZeroGravity();
+
+		// Create 3 characters in a row, the 1st one is within the predictive contact distance of the 2nd
+		Character character1(c);
+		character1.Create();
+
+		float separation = 2.0f * (character1.mRadiusStanding + character1.mCharacterSettings.mCharacterPadding);
+
+		Character character2(c);
+		character2.mInitialPosition = RVec3(separation + 0.05f, 0, 0);
+		character2.Create();
+
+		Character character3(c);
+		character3.mInitialPosition = RVec3(3, 0, 0);
+		character3.Create();
+
+		character1.mCharacterVsCharacter.Add(character2.mCharacter);
+		character1.mCharacterVsCharacter.Add(character3.mCharacter);
+
+		// Reject contacts with the 2nd character
+		class Listener : public CharacterContactListener
+		{
+		public:
+			virtual bool	OnCharacterContactValidate(const CharacterVirtual *inCharacter, const CharacterContact &inContact) override
+			{
+				return inContact.mCharacterIDB != mIgnoreID;
+			}
+
+			CharacterID		mIgnoreID;
+		};
+		Listener listener;
+		listener.mIgnoreID = character2.mCharacter->GetID();
+		character1.mCharacter->SetListener(&listener);
+
+		// Move character 1 so that it would move through both characters in 1 step
+		character1.mHorizontalSpeed = Vec3(600.0f, 0, 0);
+		character1.Step();
+
+		// We should have moved through character 2 but we should have stopped at character 3
+		CHECK(!character1.HasCollidedWith(character2.mCharacter));
+		CHECK(character1.HasCollidedWith(character3.mCharacter));
+		CHECK_APPROX_EQUAL(character1.GetPosition(), character3.mInitialPosition - Vec3(separation, 0, 0), 1.0e-3f);
+
+		character1.mCharacter->SetListener(nullptr);
 	}
 }

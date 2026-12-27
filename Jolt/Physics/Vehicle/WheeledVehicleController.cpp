@@ -228,6 +228,11 @@ float WheeledVehicleController::GetWheelSpeedAtClutch() const
 				num_driven_wheels++;
 			}
 	}
+
+	// If there are no driven wheels, there is no speed at the clutch
+	if (num_driven_wheels == 0)
+		return 0.0f;
+
 	return wheel_speed_at_clutch / float(num_driven_wheels) * VehicleEngine::cAngularVelocityToRPM * mTransmission.GetCurrentRatio();
 }
 
@@ -361,7 +366,7 @@ void WheeledVehicleController::PostCollide(float inDeltaTime, PhysicsSystem &inP
 	float sum_torque_factors = 0.0f;
 	for (DrivenDifferential &d : driven_differentials)
 		sum_torque_factors += d.mClutchToDifferentialTorqueRatio;
-	JPH_ASSERT(abs(sum_torque_factors - 1.0f) < 1.0e-6f);
+	JPH_ASSERT(driven_differentials.empty() || abs(sum_torque_factors - 1.0f) < 1.0e-6f);
 #endif // JPH_ENABLE_ASSERTS
 
 	// Define a struct that collects information about the wheels that connect to the engine

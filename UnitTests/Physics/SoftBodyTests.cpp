@@ -876,6 +876,32 @@ TEST_SUITE("SoftBodyTests")
 		CHECK(expected == actual);
 	}
 
+	// Test recreating a rotated soft body from the settings returned by Body::GetSoftBodyCreationSettings
+	TEST_CASE("TestGetSoftBodyCreationSettingsRotation")
+	{
+		PhysicsTestContext c;
+		BodyInterface &bi = c.GetBodyInterface();
+
+		// Create a rotated soft body that keeps its rotation in the body
+		Quat rotation = Quat::sRotation(Vec3(1, 2, 3).Normalized(), 0.25f * JPH_PI);
+		SoftBodyCreationSettings settings(SoftBodySharedSettings::sCreateCube(3, 0.5f), RVec3(1, 2, 3), rotation, Layers::MOVING);
+		settings.mMakeRotationIdentity = false;
+		const Body &body1 = *bi.CreateSoftBody(settings);
+		CHECK(body1.GetRotation() == rotation);
+
+		// Recreate it, the rotation should not be baked into the vertices
+		SoftBodyCreationSettings settings2 = body1.GetSoftBodyCreationSettings();
+		CHECK(!settings2.mMakeRotationIdentity);
+		const Body &body2 = *bi.CreateSoftBody(settings2);
+		CHECK(body2.GetPosition() == body1.GetPosition());
+		CHECK(body2.GetRotation() == rotation);
+		const Array<SoftBodyVertex> &vertices1 = static_cast<const SoftBodyMotionProperties *>(body1.GetMotionProperties())->GetVertices();
+		const Array<SoftBodyVertex> &vertices2 = static_cast<const SoftBodyMotionProperties *>(body2.GetMotionProperties())->GetVertices();
+		CHECK(vertices1.size() == vertices2.size());
+		for (uint v = 0; v < (uint)vertices1.size(); ++v)
+			CHECK(vertices1[v].mPosition == vertices2[v].mPosition);
+	}
+
 	// Test updating a soft body that is not part of the physics system
 	TEST_CASE("TestCustomUpdate")
 	{

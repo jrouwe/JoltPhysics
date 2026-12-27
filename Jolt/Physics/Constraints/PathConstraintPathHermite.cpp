@@ -169,8 +169,8 @@ void PathConstraintPathHermite::GetIndexAndT(float inFraction, int &outIndex, fl
 {
 	int num_points = int(mPoints.size());
 
-	// Start by truncating the fraction to get the index and storing the remainder in t
-	int index = int(trunc(inFraction));
+	// Start by rounding the fraction down to get the index and storing the remainder in t
+	int index = int(floor(inFraction));
 	float t = inFraction - float(index);
 
 	if (IsLooping())

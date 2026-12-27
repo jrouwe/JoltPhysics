@@ -203,6 +203,12 @@ PhysicsScene::PhysicsSceneResult PhysicsScene::sRestoreFromBinaryState(StreamIn 
 		b = sbcs_result.Get();
 	}
 
+	if (inStream.IsEOF() || inStream.IsFailed())
+	{
+		result.SetError("Failed to read physics scene from stream");
+		return result;
+	}
+
 	result.Set(scene);
 	return result;
 }

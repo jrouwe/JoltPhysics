@@ -303,6 +303,9 @@ private:
 	/// Get the maximum level (amount of grids) of the tree
 	static inline uint				sGetMaxLevel(uint inNumBlocks)				{ return 32 - CountLeadingZeros(inNumBlocks - 1); }
 
+	/// Get the number of bits needed to store a material index
+	static inline uint32			sGetNumBitsPerMaterialIndex(uint32 inNumMaterials) { return inNumMaterials > 1? 32 - CountLeadingZeros(inNumMaterials - 1) : 0; }
+
 	/// Get the range block offset and stride for GetBlockOffsetAndScale
 	static inline void				sGetRangeBlockOffsetAndStride(uint inNumBlocks, uint inMaxLevel, uint &outRangeBlockOffset, uint &outRangeBlockStride);
 

@@ -33,6 +33,8 @@ public:
 	using const_iterator = const T *;
 	using iterator = T *;
 
+	class crev_it;
+
 	/// An iterator that traverses the array in reverse order
 	class rev_it
 	{
@@ -63,9 +65,11 @@ public:
 
 		/// Access
 		T &					operator * () const				{ return *mValue; }
-		T &					operator -> () const			{ return *mValue; }
+		T *					operator -> () const			{ return mValue; }
 
 	private:
+		friend class crev_it;
+
 		T *					mValue;
 	};
 
@@ -93,15 +97,15 @@ public:
 		crev_it &			operator -- ()					{ ++mValue; return *this; }
 		crev_it				operator -- (int)				{ return crev_it(mValue++); }
 
-		crev_it				operator + (int inValue)		{ return crev_it(mValue - inValue); }
-		crev_it				operator - (int inValue)		{ return crev_it(mValue + inValue); }
+		crev_it				operator + (int inValue) const	{ return crev_it(mValue - inValue); }
+		crev_it				operator - (int inValue) const	{ return crev_it(mValue + inValue); }
 
 		crev_it &			operator += (int inValue)		{ mValue -= inValue; return *this; }
 		crev_it &			operator -= (int inValue)		{ mValue += inValue; return *this; }
 
 		/// Access
 		const T &			operator * () const				{ return *mValue; }
-		const T &			operator -> () const			{ return *mValue; }
+		const T *			operator -> () const			{ return mValue; }
 
 	private:
 		const T *			mValue;

@@ -60,7 +60,7 @@ public:
 	using Shape::GetWorldSpaceBounds;
 
 	// See Shape::GetInnerRadius
-	virtual float					GetInnerRadius() const override							{ return mScale.ReduceMin() * mInnerShape->GetInnerRadius(); }
+	virtual float					GetInnerRadius() const override							{ return mScale.Abs().ReduceMin() * mInnerShape->GetInnerRadius(); }
 
 	// See Shape::GetMassProperties
 	virtual MassProperties			GetMassProperties() const override;

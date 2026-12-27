@@ -71,12 +71,21 @@ public:
 		JPH_ASSERT(inWorldSpaceSliderAxis.IsNormalized(1.0e-4f));
 
 		// Calculate: I1^-1 a
-		mInvI1_A = inBody1.GetMotionProperties()->MultiplyWorldSpaceInverseInertiaByVector(inBody1.GetRotation(), inWorldSpaceHingeAxis);
+		mInvI1_A = inBody1.IsDynamic()? inBody1.GetMotionProperties()->MultiplyWorldSpaceInverseInertiaByVector(inBody1.GetRotation(), inWorldSpaceHingeAxis) : Vec3::sZero();
 
 		// Calculate: r/m2 b
-		const MotionProperties *mp2 = inBody2.GetMotionProperties();
-		float ratio_inv_m2 = inRatio * mp2->GetInverseMass();
-		mRatio_InvM2_B = mp2->LockTranslation(ratio_inv_m2 * inWorldSpaceSliderAxis);
+		float ratio_inv_m2;
+		if (inBody2.IsDynamic())
+		{
+			const MotionProperties *mp2 = inBody2.GetMotionProperties();
+			ratio_inv_m2 = inRatio * mp2->GetInverseMass();
+			mRatio_InvM2_B = mp2->LockTranslation(ratio_inv_m2 * inWorldSpaceSliderAxis);
+		}
+		else
+		{
+			ratio_inv_m2 = 0.0f;
+			mRatio_InvM2_B = Vec3::sZero();
+		}
 
 		// K^-1 = 1 / (J M^-1 J^T) = 1 / (a^T I1^-1 a + 1/m2 * r^2 * b . b)
 		float inv_effective_mass = inWorldSpaceHingeAxis.Dot(mInvI1_A) + ratio_inv_m2 * inRatio;

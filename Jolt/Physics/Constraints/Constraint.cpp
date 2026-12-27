@@ -29,6 +29,7 @@ void ConstraintSettings::SaveBinaryState(StreamOut &inStream) const
 	inStream.Write(mDrawConstraintSize);
 	inStream.Write(mConstraintPriority);
 	inStream.Write(mNumSolverSubStepsOverride);
+	inStream.Write(mUserData);
 }
 
 void ConstraintSettings::RestoreBinaryState(StreamIn &inStream)
@@ -38,6 +39,7 @@ void ConstraintSettings::RestoreBinaryState(StreamIn &inStream)
 	inStream.Read(mDrawConstraintSize);
 	inStream.Read(mConstraintPriority);
 	inStream.Read(mNumSolverSubStepsOverride);
+	inStream.Read(mUserData);
 }
 
 ConstraintSettings::ConstraintResult ConstraintSettings::sRestoreFromBinaryState(StreamIn &inStream)

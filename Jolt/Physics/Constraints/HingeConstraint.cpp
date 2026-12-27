@@ -202,6 +202,19 @@ void HingeConstraint::CalculateRotationLimitsConstraintProperties(float inDeltaT
 		mRotationLimitsConstraintPart.Deactivate();
 }
 
+float HingeConstraint::GetMotorAngleError() const
+{
+	// Without limits we can take the shortest path
+	if (!mHasLimits)
+		return CenterAngleAroundZero(mTheta - mTargetAngle);
+
+	// With limits the shortest path could be blocked, so we need to move through the allowed range.
+	// The hinge can be slightly outside of its limits, which means that mTheta can wrap around when a limit is close to +/- PI.
+	// Take the angle relative to the center of the limits so that it wraps in the middle of the disallowed range instead.
+	float center = 0.5f * (mLimitsMin + mLimitsMax);
+	return center + CenterAngleAroundZero(mTheta - center) - mTargetAngle;
+}
+
 void HingeConstraint::CalculateMotorConstraintProperties(float inDeltaTime)
 {
 	switch (mMotorState)
@@ -219,14 +232,14 @@ void HingeConstraint::CalculateMotorConstraintProperties(float inDeltaTime)
 
 	case EMotorState::Position:
 		if (mMotorSettings.mSpringSettings.HasStiffness())
-			mMotorConstraintPart.CalculateConstraintPropertiesWithSettingsForMotor(inDeltaTime, *mBody1, *mBody2, mA1, 0.0f, CenterAngleAroundZero(mTheta - mTargetAngle), mMotorSettings.mSpringSettings);
+			mMotorConstraintPart.CalculateConstraintPropertiesWithSettingsForMotor(inDeltaTime, *mBody1, *mBody2, mA1, 0.0f, GetMotorAngleError(), mMotorSettings.mSpringSettings);
 		else
 			mMotorConstraintPart.Deactivate();
 		break;
 
 	case EMotorState::PositionAndVelocity:
 		if (mMotorSettings.mSpringSettings.HasStiffnessOrDamping())
-			mMotorConstraintPart.CalculateConstraintPropertiesWithSettingsForMotor(inDeltaTime, *mBody1, *mBody2, mA1, -mTargetAngularVelocity, CenterAngleAroundZero(mTheta - mTargetAngle), mMotorSettings.mSpringSettings);
+			mMotorConstraintPart.CalculateConstraintPropertiesWithSettingsForMotor(inDeltaTime, *mBody1, *mBody2, mA1, -mTargetAngularVelocity, GetMotorAngleError(), mMotorSettings.mSpringSettings);
 		else
 			mMotorConstraintPart.Deactivate();
 		break;

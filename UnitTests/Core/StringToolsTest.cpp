@@ -90,4 +90,21 @@ TEST_SUITE("StringToolsTest")
 
 		CHECK(strcmp(NibbleToBinary(0xfffffff0), "0000") == 0);
 	}
+
+	TEST_CASE("TestVectorToStringEmptyElements")
+	{
+		String value;
+		VectorToString({ "", "a" }, value);
+		CHECK(value == ",a");
+		VectorToString({ "", "", "a", "" }, value);
+		CHECK(value == ",,a,");
+		VectorToString({ "" }, value);
+		CHECK(value.empty());
+	}
+
+	TEST_CASE("TestToLowerNonASCII")
+	{
+		// Characters outside of the ASCII range have a negative value if char is signed
+		CHECK(ToLower("ABC\xc3\x84\xff") == "abc\xc3\x84\xff");
+	}
 }

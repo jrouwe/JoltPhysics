@@ -967,9 +967,9 @@ void Hair::Draw(const DrawSettings &inSettings, DebugRenderer *inRenderer)
 		Vec3 offset = mSettings->mSimulationBounds.mMin;
 		Vec3 scale = mSettings->mSimulationBounds.GetSize() / Vec3(mSettings->mGridSize.ToFloat());
 		float marker_size = 0.5f * scale.ReduceMin();
-		for (uint32 z = 0; z < mSettings->mGridSize.GetX(); ++z)
+		for (uint32 z = 0; z < mSettings->mGridSize.GetZ(); ++z)
 			for (uint32 y = 0; y < mSettings->mGridSize.GetY(); ++y)
-				for (uint32 x = 0; x < mSettings->mGridSize.GetZ(); ++x)
+				for (uint32 x = 0; x < mSettings->mGridSize.GetX(); ++x)
 				{
 					float density = mSettings->GetNeutralDensity(x, y, z);
 					JPH_ASSERT(density >= 0.0f);
@@ -987,9 +987,9 @@ void Hair::Draw(const DrawSettings &inSettings, DebugRenderer *inRenderer)
 		Vec3 offset = mSettings->mSimulationBounds.mMin;
 		Vec3 scale = mSettings->mSimulationBounds.GetSize() / Vec3(mSettings->mGridSize.ToFloat());
 		float marker_size = 0.5f * scale.ReduceMin();
-		for (uint32 z = 0; z < mSettings->mGridSize.GetX(); ++z)
+		for (uint32 z = 0; z < mSettings->mGridSize.GetZ(); ++z)
 			for (uint32 y = 0; y < mSettings->mGridSize.GetY(); ++y)
-				for (uint32 x = 0; x < mSettings->mGridSize.GetZ(); ++x)
+				for (uint32 x = 0; x < mSettings->mGridSize.GetX(); ++x)
 				{
 					const Float4 &velocity_and_density = grid_velocity_and_density[x + y * mSettings->mGridSize.GetX() + z * mSettings->mGridSize.GetX() * mSettings->mGridSize.GetY()];
 					float density = velocity_and_density.w;

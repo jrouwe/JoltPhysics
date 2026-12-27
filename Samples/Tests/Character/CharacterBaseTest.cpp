@@ -20,6 +20,7 @@
 #include <Layers.h>
 #include <Utils/Log.h>
 #include <Utils/AssetStream.h>
+#include <Utils/SoftBodyCreator.h>
 #include <Renderer/DebugRendererImp.h>
 #include <Input/Keyboard.h>
 
@@ -94,6 +95,8 @@ static const RVec3 cCharacterPosition(-3.5f, 0, 3.0f);
 static const RVec3 cCharacterVirtualPosition(-5.0f, 0, 3.0f);
 static const RVec3 cCharacterVirtualWithInnerBodyPosition(-6.5f, 0, 3.0f);
 static const Vec3 cCharacterVelocity(0, 0, 2);
+static const RVec3 cSoftBodyClothPosition(30, 1, 15);
+static const RVec3 cSoftBodySpherePosition(30, 1, 25);
 
 CharacterBaseTest::~CharacterBaseTest()
 {
@@ -796,6 +799,21 @@ void CharacterBaseTest::Initialize()
 
 				StaticCompoundShapeSettings compound;
 				create_bodies(compound, triangles, 0.5f);
+			}
+
+			// Create soft body cloth that's fixated at the corners
+			{
+				SoftBodyCreationSettings cloth(SoftBodyCreator::CreateClothWithFixatedCorners(10, 10), cSoftBodyClothPosition, Quat::sRotation(Vec3::sAxisY(), 0.25f * JPH_PI), Layers::MOVING);
+				cloth.mUpdatePosition = false; // Don't update the position of the cloth as it is fixed to the world
+				cloth.mMakeRotationIdentity = false; // Keep the rotation on the body so that we also test colliding with a rotated soft body
+				mBodyInterface->CreateAndAddSoftBody(cloth, EActivation::Activate);
+			}
+
+			// Create soft body pressurized sphere
+			{
+				SoftBodyCreationSettings sphere(SoftBodyCreator::CreateSphere(), cSoftBodySpherePosition, Quat::sIdentity(), Layers::MOVING);
+				sphere.mPressure = 2000.0f;
+				mBodyInterface->CreateAndAddSoftBody(sphere, EActivation::Activate);
 			}
 		}
 	}

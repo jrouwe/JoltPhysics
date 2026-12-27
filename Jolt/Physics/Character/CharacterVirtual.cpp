@@ -340,18 +340,25 @@ void CharacterVirtual::ContactCastCollector<IgnoreInitialOverlap>::AddHit(const 
 		&& (!IgnoreInitialOverlap || inResult.mFraction > 0.0f) // Ignore collisions at fraction = 0
 		&& inResult.mPenetrationAxis.Dot(mDisplacement) > 0.0f) // Ignore penetrations that we're moving away from
 	{
+		// Create key for this contact
+		CharacterContactKey key(inResult.mBodyID2, inResult.mSubShapeID2);
+		if (inResult.mBodyID2.IsInvalid())
+		{
+			// Assuming this is a hit against another character
+			JPH_ASSERT(mOtherCharacter != nullptr);
+
+			key.mCharacterIDB = mOtherCharacter->GetID();
+		}
+
 		// Test if this contact should be ignored
 		for (const CharacterContactKey &c : mIgnoredContacts)
-			if (c.mBodyB == inResult.mBodyID2 && c.mSubShapeIDB == inResult.mSubShapeID2)
+			if (c == key)
 				return;
 
 		CharacterContact contact;
 
 		if (inResult.mBodyID2.IsInvalid())
 		{
-			// Assuming this is a hit against another character
-			JPH_ASSERT(mOtherCharacter != nullptr);
-
 			// Create contact with other character
 			sFillCharacterContactProperties(contact, mOtherCharacter, mBaseOffset, inResult);
 		}
@@ -771,6 +778,10 @@ bool CharacterVirtual::HandleContact(Vec3Arg inVelocity, Constraint &ioConstrain
 		return false; // Body has been removed, we should not collide with it anymore
 	const Body &body = lock.GetBody();
 
+	// Currently we don't support pushing soft bodies
+	if (body.GetBodyType() != EBodyType::RigidBody)
+		return true;
+
 	// Calculate the velocity that we want to apply at B so that it will start moving at the character's speed at the contact point
 	constexpr float cDamping = 0.9f;
 	constexpr float cPenetrationResolution = 0.4f;
@@ -791,6 +802,10 @@ bool CharacterVirtual::HandleContact(Vec3Arg inVelocity, Constraint &ioConstrain
 	// Calculate the inverse of the mass of body B as seen at the contact point in the direction of the contact normal
 	Vec3 jacobian = Vec3(contact.mPosition - center_of_mass).Cross(contact.mContactNormal);
 	float inv_effective_mass = inverse_inertia.Multiply3x3(jacobian).Dot(jacobian) + inverse_mass;
+
+	// We can't move an object with infinite mass
+	if (inv_effective_mass <= 0.0f)
+		return true;
 
 	// Impulse P = M dv
 	float impulse = delta_velocity / inv_effective_mass;
@@ -1482,8 +1497,23 @@ void CharacterVirtual::Update(float inDeltaTime, Vec3Arg inGravity, const BroadP
 		float normal_dot_gravity = mGroundNormal.Dot(inGravity);
 		if (normal_dot_gravity < 0.0f)
 		{
+			// The ground contact may have disabled impulses in OnContactAdded or OnContactPersisted
+			if (mListener != nullptr)
+			{
+				ListenerContacts::const_iterator it = mListenerContacts.find(CharacterContactKey(mGroundBodyID, mGroundBodySubShapeID));
+				if (it != mListenerContacts.end() && !it->second.mSettings.mCanReceiveImpulses)
+					return;
+			}
+
 			Vec3 world_impulse = -(mMass * normal_dot_gravity / inGravity.Length() * inDeltaTime) * inGravity;
-			mSystem->GetBodyInterface().AddImpulse(mGroundBodyID, world_impulse, mGroundPosition);
+
+			BodyLockWrite lock(mSystem->GetBodyLockInterface(), mGroundBodyID);
+			if (lock.SucceededAndIsInBroadPhase())
+			{
+				const Body &body = lock.GetBody();
+				if (body.GetBodyType() == EBodyType::RigidBody) // Currently we don't support pushing soft bodies
+					mSystem->GetBodyInterfaceNoLock().AddImpulse(mGroundBodyID, world_impulse, mGroundPosition);
+			}
 		}
 	}
 }
@@ -1919,6 +1949,7 @@ void CharacterContact::SaveState(StateRecorder &inStream) const
 	inStream.Write(mHadCollision);
 	inStream.Write(mWasDiscarded);
 	inStream.Write(mCanPushCharacter);
+	inStream.Write(mIsBackFacingContact);
 	// Cannot store pointers to character B, user data and material
 }
 
@@ -1937,6 +1968,7 @@ void CharacterContact::RestoreState(StateRecorder &inStream)
 	inStream.Read(mHadCollision);
 	inStream.Read(mWasDiscarded);
 	inStream.Read(mCanPushCharacter);
+	inStream.Read(mIsBackFacingContact);
 	mCharacterB = nullptr; // Cannot restore character B
 	mUserData = 0; // Cannot restore user data
 	mMaterial = PhysicsMaterial::sDefault; // Cannot restore material

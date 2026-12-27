@@ -273,4 +273,50 @@ TEST_SUITE("BroadPhaseTests")
 		CHECK(num_misses == 0);
 	}
 #endif // JPH_DOUBLE_PRECISION
+
+	// Test that adding / removing batches of bodies doesn't leak nodes when the broadphase is empty every time it is updated
+	TEST_CASE("TestAddRemoveBatchesEmptyTree")
+	{
+		constexpr int cNumBodies = 16;
+
+		BPLayerInterfaceImpl broad_phase_layer_interface;
+		BodyManager body_manager;
+		body_manager.Init(cNumBodies, 0, broad_phase_layer_interface);
+		BroadPhaseQuadTree broadphase;
+		broadphase.Init(&body_manager, broad_phase_layer_interface);
+
+		// Create bodies
+		BodyIDVector body_ids;
+		RefConst<Shape> shape = new BoxShape(Vec3::sOne());
+		for (int i = 0; i < cNumBodies; ++i)
+		{
+			Body &body = *body_manager.AllocateBody(BodyCreationSettings(shape, RVec3(4.0f * float(i), 0, 0), Quat::sIdentity(), EMotionType::Static, Layers::NON_MOVING));
+			body_manager.AddBody(&body);
+			body_ids.push_back(body.GetID());
+		}
+
+		// Note that we abort when we run out of nodes
+		for (int i = 0; i < 1000; ++i)
+		{
+			// Add and remove a batch
+			BroadPhase::AddState add_state = broadphase.AddBodiesPrepare(body_ids.data(), cNumBodies);
+			broadphase.AddBodiesFinalize(body_ids.data(), cNumBodies, add_state);
+			broadphase.RemoveBodies(body_ids.data(), cNumBodies);
+
+			// Update in the same way as PhysicsSystem::Update does
+			broadphase.FrameSync();
+			broadphase.LockModifications();
+			BroadPhase::UpdateState update_state = broadphase.UpdatePrepare();
+			broadphase.UpdateFinalize(update_state);
+			broadphase.UnlockModifications();
+		}
+
+		// Tree should still work
+		BroadPhase::AddState add_state = broadphase.AddBodiesPrepare(body_ids.data(), cNumBodies);
+		broadphase.AddBodiesFinalize(body_ids.data(), cNumBodies, add_state);
+		AllHitCollisionCollector<CollideShapeBodyCollector> collector;
+		broadphase.CollideAABox(AABox(Vec3::sReplicate(-1000.0f), Vec3::sReplicate(1000.0f)), collector, BroadPhaseLayerFilter(), ObjectLayerFilter());
+		CHECK(collector.mHits.size() == cNumBodies);
+		broadphase.RemoveBodies(body_ids.data(), cNumBodies);
+	}
 }

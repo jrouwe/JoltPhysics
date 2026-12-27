@@ -268,6 +268,7 @@ void MotorcycleController::SaveState(StateRecorder &inStream) const
 	WheeledVehicleController::SaveState(inStream);
 
 	inStream.Write(mTargetLean);
+	inStream.Write(mLeanSpringIntegratedDeltaAngle);
 }
 
 void MotorcycleController::RestoreState(StateRecorder &inStream)
@@ -275,6 +276,7 @@ void MotorcycleController::RestoreState(StateRecorder &inStream)
 	WheeledVehicleController::RestoreState(inStream);
 
 	inStream.Read(mTargetLean);
+	inStream.Read(mLeanSpringIntegratedDeltaAngle);
 }
 
 #ifdef JPH_DEBUG_RENDERER

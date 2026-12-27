@@ -396,6 +396,12 @@ RagdollSettings::RagdollResult RagdollSettings::sRestoreFromBinaryState(StreamIn
 		c.mConstraint = DynamicCast<TwoBodyConstraintSettings>(constraint_result.Get());
 	}
 
+	if (inStream.IsEOF() || inStream.IsFailed())
+	{
+		result.SetError("Failed to read ragdoll from stream");
+		return result;
+	}
+
 	// Create mapping tables
 	ragdoll->CalculateBodyIndexToConstraintIndex();
 	ragdoll->CalculateConstraintIndexToBodyIdxPair();

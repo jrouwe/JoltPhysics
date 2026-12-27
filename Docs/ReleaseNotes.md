@@ -34,14 +34,52 @@ For breaking API changes see [this document](https://github.com/jrouwe/JoltPhysi
 * `Vec3::ReinterpretAsInt`, `Vec4::ReinterpretAsInt` and `UVec4::ReinterpretAsFloat` violated the strict aliasing rule on platforms that don't use SSE or NEON (e.g. PowerPC, LoongArch and RISC-V). When compiled with GCC 16 and link time optimizations this caused the simulation to produce incorrect results (the `PhysicsDeterminismTests` failed and could hang on PowerPC 64-bit Little Endian).
 * `TaperedCapsuleShape::GetVolume` returned the volume of the bounding box of the shape. It now returns the exact volume.
 * Created workaround for GCC 16 bug that caused corrupted values for `Vec3::sUnitSphere` and `GetTrianglesContextVertexList::sCreateUnitSphereHelper`, see #2258.
+* `ScaledShape::GetInnerRadius` returned a negative radius for mirrored shapes. This could cause bodies with `EMotionQuality::LinearCast` to tunnel through other bodies.
 * `CapsuleShape`, `TaperedCapsuleShape` and `TaperedCylinderShape` lost their density and user data settings when the shapes reduced to a simpler shape (e.g. `CapsuleShape` to `SphereShape` because the height is zero).
 * Fixed a tangent ray reporting two hits on a sphere when collecting back faces.
 * `VehicleConstraint` used the shape origin instead of the center of mass to compute the suspension stiffness for springs using `FrequencyAndDamping` / `MassNormalizedStiffnessAndDamping`. Vehicles whose center of mass is offset along another axis than the up axis will behave differently.
 * `LinearCurve::GetValue` could return a value slightly outside of the range of the curve because of floating point round off. A tire friction curve with a minimum value of 0 could produce a slightly negative number resulting in a NaN friction (by default friction is combined with `Sqrt(friction1 * friction2)`).
 * `Ellipse::GetClosestPoint` never returned for a point very far away (e.g. a swing very far outside the limits in `SwingTwistConstraint` or `SixDOFConstraint`), which caused `PhysicsSystem::Update` to hang.
+* `SixDOFConstraint::GetConstraintSettings` discarded the spring settings for the translation limits, turning soft limits into hard limits when recreating the constraint.
 * The forces applied by an anti rollbar in a `VehicleConstraint` were wrong. The effect depended on the time step and was way too strong. The bug has been fixed, but vehicles with anti rollbars need to be retuned: Multiply the old `VehicleAntiRollBar::mStiffness` by `dt * (c + dt * k)` to keep the behavior the same, where `dt` is the time step and `k` and `c` are the stiffness and damping of the suspension spring. When you're configuring the suspension using frequency / damping, you can get these values by placing a breakpoint in `VehicleConstraint::SetupVelocityConstraint` and inspecting the `damping` and `stiffness` variables before they are divided by `cos_angle`. The default value of `VehicleAntiRollBar::mStiffness` has been increased from 1000 to 55000 so that the samples behave the same as before. This value is tuned for a 1500 kg car and can make light vehicles unstable, so scale it with the mass of your vehicle. Note that vehicles that were saved with the old default will still load a stiffness of 1000 and need to be updated.
 * In double precision mode, `NarrowPhaseQuery::CastRay`, `NarrowPhaseQuery::CastShape`, `BroadPhaseQuery::CastAABox`, `BroadPhaseQuery::CollideSphere` and `BroadPhaseQuery::CollideOrientedBox` could miss a body at large world coordinates due to rounding in the broad phase. Bodies using `EMotionQuality::LinearCast` could tunnel through other bodies for the same reason. `BroadPhaseQuery::CastRay` now takes a `const RRayCast &`. `BroadPhaseQuery::CollideSphere` and `BroadPhaseQuery::CollidePoint` now take an `RVec3Arg` position.
 * `EPAPenetrationDepth` could use uninitialized barycentric coordinates when the closest triangle was a sliver. This resulted in random contact points and made the simulation non-deterministic in rare cases.
+* `CharacterVirtual` still applied its weight to the ground body when the contact listener set `CharacterContactSettings::mCanReceiveImpulses` to false.
+* `CharacterVirtual` could crash or get a NaN velocity when it collided with a soft body or with a body that had some of its degrees of freedom disabled.
+* `PulleyConstraint` did not work correctly when one or more of the bodies were static or kinematic.
+* `VehicleConstraint` activated a dynamic body that had been removed from the `PhysicsSystem` (but not destroyed) when a wheel was touching it and the wheel collision test was not done every step (see `VehicleConstraint::SetNumStepsBetweenCollisionTestActive`). This caused a crash.
+* `VehicleConstraintSettings::RestoreBinaryState` crashed because the wheels were not created before restoring them. The type of the wheels is now stored in the stream.
+* `BodyCreationSettings::mUserData` and `ConstraintSettings::mUserData` were not saved by `SaveBinaryState`.
+* `PathConstraintPath::SetIsLooping` was not serialized in an `ObjectStream`, so a looping path was no longer looping after loading it.
+* `Body::GetSoftBodyCreationSettings` did not set `SoftBodyCreationSettings::mMakeRotationIdentity` to false, so recreating a soft body that had a rotation baked that rotation into the vertices.
+* `MotorcycleController::SaveState` did not save the integrated lean angle. This caused the simulation to diverge after restoring state when `MotorcycleControllerSettings::mLeanSpringIntegrationCoefficient` was not 0.
+* `DistanceConstraint` used the positions of the bodies from before the last correction to calculate its position error. Errors were corrected one solver iteration (or simulation step) too late.
+* `SixDOFConstraint` calculated the wrong velocity correction when all translation axis were fixed at an offset from the constraint position (`mLimitMin` = `mLimitMax` != 0).
+* `SixDOFConstraint::SetTranslationLimits` and `SetRotationLimits` did not enable friction when changing an axis from fixed to not fixed.
+* `GearConstraint` and `RackAndPinionConstraint` crashed when one of the bodies was static and changed the velocity of kinematic bodies.
+* `HingeConstraint` position motors took the shortest path to the target angle, even when the limits blocked that path. In this case the motor would push against the limit forever.
+* `PathConstraintPathHermite::GetPointOnPath` returned a point that was not on the path for negative fractions.
+* `ConvexHullShape::CastRay` against a flat convex hull (2 faces) tested against a wrong edge, causing incorrect hits and misses.
+* `TriangleShape` with a convex radius and a negative scale returned bounds that were too small or invalid. `TriangleShape::GetTrianglesNext` did not flip the winding order when the shape was scaled inside out.
+* `PlaneShape` returned a supporting face that was too small when colliding with a convex shape that was scaled up, causing missing contact points.
+* `MutableCompoundShape` queries continued after the collector requested an early out. This caused extra hits and made `GetIntersectingSubShapes` write beyond the end of the supplied buffer.
+* `StaticCompoundShape::CollidePoint` didn't call the `ShapeFilter` for the compound itself.
+* An empty `MutableCompoundShape` required 32 sub shape ID bits, so adding it to another compound failed.
+* `Shape::ScaleShape` only returned an error when all components of the scale were zero instead of when any of them was.
+* `HeightFieldShape::GetHeights` returned the offset instead of `cNoCollisionValue` for a height field without any collision.
+* `CollideShapeVsShapePerLeaf` ignored `CollideShapeSettings::mMaxSeparationDistance` when finding overlapping leaves, didn't fill in `CollideShapeResult::mBodyID2` and continued after an early out.
+* `InternalEdgeRemovingCollector` continued to report hits after an early out and `NarrowPhaseQuery::CollideShapeWithInternalEdgeRemoval` missed bodies when used with `ClosestHitPerBodyCollisionCollector`.
+* `TransformedShape::GetSubShapeTransformedShape` returned the wrong sub shape when the transformed shape was itself a sub shape of another shape.
+* `TransformedShape::CollectTransformedShapes` did not set `ShapeFilter::mBodyID2`.
+* `PhysicsSystem::OptimizeBroadPhase` could free nodes that were in use by a broad phase query on another thread.
+* A broad phase query that started while `PhysicsSystem::Update` or `PhysicsSystem::OptimizeBroadPhase` was swapping the broad phase tree could lock the wrong mutex, so nodes that were being visited could be freed by another thread.
+* `Indexify` did not weld all vertices that were within the weld distance. This could lead to less efficient `MeshShape`s.
+* `GJKClosestPoint::CastShape` restarted with a wrong search direction after advancing along the ray.
+* `StaticCompoundShapeSettings::Create` lost the user data when the compound had a single sub shape that was not at the origin.
+* When a `CharacterContactListener` rejected a contact with another `CharacterVirtual`, the character could move through all other `CharacterVirtual` objects during that step.
+* `Hair` added density to the grid for vertices that don't exist when not all strands had the same number of vertices.
+* Repeatedly adding and removing a batch of bodies in a broad phase layer that was empty during every `PhysicsSystem::Update` leaked nodes until the 'Out of nodes' error triggered.
+* `SwingTwistConstraint` position motors drove in the wrong direction when only the swing or only the twist motor was a position motor and the axis without motor was rotated away from the target orientation. It now ignores the rotation around that axis, like `SixDOFConstraint`.
 
 ## v5.7.0
 

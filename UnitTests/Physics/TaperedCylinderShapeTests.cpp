@@ -138,4 +138,13 @@ TEST_SUITE("TaperedCylinderShapeTests")
 		test_inside(Vec3(0, h, r - cEpsilon));
 		test_outside(Vec3(0, h, r + cEpsilon));
 	}
+
+	TEST_CASE("TestInnerRadius")
+	{
+		// Inner radius is limited by the height of the shape
+		CHECK(TaperedCylinderShapeSettings(0.1f, 1.0f, 2.0f).Create().Get()->GetInnerRadius() <= 0.10001f);
+
+		// Inner radius is limited by the smallest radius
+		CHECK(TaperedCylinderShapeSettings(10.0f, 1.0f, 2.0f).Create().Get()->GetInnerRadius() == 1.0f);
+	}
 }
