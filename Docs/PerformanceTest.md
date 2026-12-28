@@ -22,6 +22,7 @@ The performance test application contains a couple of simple scenes to test perf
 - -no_sleep: Disable sleeping.
 - -p: Outputs a profile snapshot every 100 iterations
 - -r: Outputs a performance_test_[tag].jor file that contains a recording to be played back with JoltViewer
+- -r=[filename]: Same as -r but writes the recording to [filename]. Every test writes to the same file, so use this together with -q and -t to run a single test.
 - -f: Outputs the time taken per frame to per_frame_[tag].csv
 - -h: Displays a help text
 - -rs: Record the simulation state in state_[tag].bin.

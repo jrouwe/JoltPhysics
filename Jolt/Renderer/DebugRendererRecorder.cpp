@@ -110,8 +110,8 @@ void DebugRendererRecorder::EndFrame()
 	mStream.Write((uint32)mCurrentFrame.mLines.size());
 	for (const LineBlob &line : mCurrentFrame.mLines)
 	{
-		mStream.Write(line.mFrom);
-		mStream.Write(line.mTo);
+		mStream.Write(DVec3(line.mFrom));
+		mStream.Write(DVec3(line.mTo));
 		mStream.Write(line.mColor);
 	}
 	mCurrentFrame.mLines.clear();
@@ -120,9 +120,9 @@ void DebugRendererRecorder::EndFrame()
 	mStream.Write((uint32)mCurrentFrame.mTriangles.size());
 	for (const TriangleBlob &triangle : mCurrentFrame.mTriangles)
 	{
-		mStream.Write(triangle.mV1);
-		mStream.Write(triangle.mV2);
-		mStream.Write(triangle.mV3);
+		mStream.Write(DVec3(triangle.mV1));
+		mStream.Write(DVec3(triangle.mV2));
+		mStream.Write(DVec3(triangle.mV3));
 		mStream.Write(triangle.mColor);
 		mStream.Write(triangle.mCastShadow);
 	}
@@ -132,7 +132,7 @@ void DebugRendererRecorder::EndFrame()
 	mStream.Write((uint32)mCurrentFrame.mTexts.size());
 	for (const TextBlob &text : mCurrentFrame.mTexts)
 	{
-		mStream.Write(text.mPosition);
+		mStream.Write(DVec3(text.mPosition));
 		mStream.Write(text.mString);
 		mStream.Write(text.mColor);
 		mStream.Write(text.mHeight);
@@ -143,7 +143,7 @@ void DebugRendererRecorder::EndFrame()
 	mStream.Write((uint32)mCurrentFrame.mGeometries.size());
 	for (const GeometryBlob &geom : mCurrentFrame.mGeometries)
 	{
-		mStream.Write(geom.mModelMatrix);
+		mStream.Write(DMat44(geom.mModelMatrix));
 		mStream.Write(geom.mModelColor);
 		mStream.Write(geom.mGeometryID);
 		mStream.Write(geom.mCullMode);

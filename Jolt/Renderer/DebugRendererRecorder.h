@@ -15,7 +15,8 @@
 
 JPH_NAMESPACE_BEGIN
 
-/// Implementation of DebugRenderer that records the API invocations to be played back later
+/// Implementation of DebugRenderer that records the API invocations to be played back later.
+/// Positions are always stored in double precision so that the format is the same for single and double precision builds.
 class JPH_DEBUG_RENDERER_EXPORT DebugRendererRecorder final : public DebugRenderer
 {
 public:
