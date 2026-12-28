@@ -685,10 +685,18 @@ static_assert(sizeof(uint64) == 8, "Invalid size of uint64");
 
 // Macro to enable floating point precise mode
 #if defined(JPH_COMPILER_CLANG)
+	// In clang, float_control(precise, on) also turns on floating point contraction (overriding -ffp-contract=off).
+	// This allows the compiler to generate FMA instructions, which are not compatible with cross platform determinism.
+	#ifdef JPH_CROSS_PLATFORM_DETERMINISTIC
+		#define JPH_PRECISE_MATH_CONTRACT _Pragma("clang fp contract(off)")
+	#else
+		#define JPH_PRECISE_MATH_CONTRACT
+	#endif
 	#define JPH_PRECISE_MATH_ON										\
 		_Pragma("clang diagnostic push")							\
 		_Pragma("clang diagnostic ignored \"-Wignored-pragmas\"")	\
 		_Pragma("float_control(precise, on, push)")					\
+		JPH_PRECISE_MATH_CONTRACT									\
 		_Pragma("clang diagnostic pop")
 	#define JPH_PRECISE_MATH_OFF									\
 		_Pragma("clang diagnostic push")							\
