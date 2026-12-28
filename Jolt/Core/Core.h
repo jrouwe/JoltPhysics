@@ -705,6 +705,17 @@ static_assert(sizeof(uint64) == 8, "Invalid size of uint64");
 	#define JPH_PRECISE_MATH_OFF
 #endif
 
+// Same as JPH_PRECISE_MATH_ON, but when floating point exceptions are enabled this also prevents the compiler from generating code that triggers spurious exceptions.
+// MSVC can e.g. combine 2 divisions into a single SIMD division that calculates 0 / 0 in the unused lanes (this is allowed because we compile with /fp:except-).
+// Use JPH_PRECISE_MATH_OFF to restore the previous state.
+#if defined(JPH_COMPILER_MSVC) && defined(JPH_FLOATING_POINT_EXCEPTIONS_ENABLED)
+	#define JPH_PRECISE_MATH_ON_WITH_EXCEPTIONS						\
+		JPH_PRECISE_MATH_ON											\
+		__pragma(float_control(except, on))
+#else
+	#define JPH_PRECISE_MATH_ON_WITH_EXCEPTIONS JPH_PRECISE_MATH_ON
+#endif
+
 // Check if Thread Sanitizer is enabled
 #ifdef __has_feature
 	#if __has_feature(thread_sanitizer)
