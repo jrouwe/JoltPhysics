@@ -297,7 +297,8 @@ TEST_SUITE("ArrayTest")
 		CHECK(arr == Array<NoAddressOf>({ NoAddressOf(1), NoAddressOf(2), NoAddressOf(3) }));
 
 		arr.insert(arr.begin(), value);
-		arr.insert(arr.end(), arr.begin(), arr.begin() + 1);
+		const Array<NoAddressOf> to_insert = { value };
+		arr.insert(arr.end(), to_insert.begin(), to_insert.end());
 		arr.erase(arr.begin() + 1);
 		CHECK(arr == Array<NoAddressOf>({ NoAddressOf(2), NoAddressOf(2), NoAddressOf(3), NoAddressOf(2) }));
 
