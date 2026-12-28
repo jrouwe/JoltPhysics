@@ -567,4 +567,18 @@ TEST_SUITE("Mat44Tests")
 		Mat44 v(Vec4(1, 2, 3, 4), Vec4(5, 6, 7, 8), Vec4(9, 10, 11, 12), Vec4(13, 14, 15, 16));
 		CHECK(ConvertToString(v) == "1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16");
 	}
+
+#ifdef JPH_CROSS_PLATFORM_DETERMINISTIC
+	TEST_CASE("TestMat44CrossProductZero")
+	{
+		// Check that there are no negative zeros in the matrix
+		Mat44 m = Mat44::sCrossProduct(Vec3::sZero());
+		for (uint c = 0; c < 3; ++c)
+			for (uint r = 0; r < 4; ++r)
+			{
+				CHECK(m(r, c) == 0.0f);
+				CHECK(!std::signbit(m(r, c)));
+			}
+	}
+#endif // JPH_CROSS_PLATFORM_DETERMINISTIC
 }

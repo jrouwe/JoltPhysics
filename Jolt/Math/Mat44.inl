@@ -196,11 +196,19 @@ Mat44 Mat44::sCrossProduct(Vec3Arg inV)
 	float y = inV.GetY();
 	float z = inV.GetZ();
 
+#ifdef JPH_CROSS_PLATFORM_DETERMINISTIC
+	return Mat44(
+		Vec4(0, z, 0.0f - y, 0), // Using 0 - value instead of -value to avoid -0 so that the result is the same as for the SSE4.1 version
+		Vec4(0.0f - z, 0, x, 0),
+		Vec4(y, 0.0f - x, 0, 0),
+		Vec4(0, 0, 0, 1));
+#else
 	return Mat44(
 		Vec4(0, z, -y, 0),
 		Vec4(-z, 0, x, 0),
 		Vec4(y, -x, 0, 0),
 		Vec4(0, 0, 0, 1));
+#endif // JPH_CROSS_PLATFORM_DETERMINISTIC
 #endif
 }
 

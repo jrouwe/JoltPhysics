@@ -1471,6 +1471,10 @@ Vec4 Vec4::sATan2(Vec4Arg inY, Vec4Arg inX)
 	UVec4 x_is_numerator = Vec4::sLess(x_abs, y_abs);
 	Vec4 numerator = Vec4::sSelect(y_abs, x_abs, x_is_numerator);
 	Vec4 denominator = Vec4::sSelect(x_abs, y_abs, x_is_numerator);
+
+	// If both x and y are zero, divide by one so that we get atan(0) = 0 instead of NaN
+	denominator = Vec4::sSelect(denominator, Vec4::sOne(), Vec4::sEquals(denominator, Vec4::sZero()));
+
 	Vec4 atan = (numerator / denominator).ATan();
 
 	// If we calculated x / y instead of y / x the result is PI / 2 - result (note that this is true because we know the result is positive because the input was positive)

@@ -88,8 +88,8 @@ JPH_SHADER_FUNCTION_END
 	float length0 = gInitialLengths[vtx_idx_to_load];
 	JPH_HairPosition v0 = gPositions[vtx_idx_to_load];
 
-	// LRA: Vertex everything is attached to
-	float3 x0 = gInitialPositions[vtx_idx_to_load];
+	// LRA: Vertex everything is attached to (use the current position as the root moves with the scalp)
+	float3 x0 = v0.mPosition;
 
 	// LRA: Tracks the distance from the first vertex
 	float max_dist = length0;
@@ -141,6 +141,10 @@ JPH_SHADER_FUNCTION_END
 		v0 = v1;
 		v1 = v2;
 	}
+
+	// If there are only 2 vertices, the loop above didn't process the only rod
+	if (strand_vtx_count == 2)
+		ApplyStretchShear(v0, v1, length0, inv_mass0, inv_mass1, material);
 
 	// Retire 2nd to last vertex
 	gPositions[vtx_idx_to_retire] = v0;
