@@ -262,7 +262,7 @@ public:
 	/// Store 3 floats to memory
 	JPH_INLINE void				StoreFloat3(Float3 *outV) const;
 
-	/// Convert each component from a float to an int
+	/// Convert each component from a float to an int. The components must be in the range [0, 2^31), the result for other values differs per platform.
 	JPH_INLINE UVec4			ToInt() const;
 
 	/// Reinterpret Vec3 as a UVec4 (doesn't change the bits)
