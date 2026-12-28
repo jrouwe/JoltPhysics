@@ -328,6 +328,10 @@ TEST_SUITE("ArrayTest")
 		CHECK(arr2[1].mValue == 1);
 		CHECK(arr2[2].mValue == 2);
 		CHECK(arr2[3].mValue == 2);
+
+		// Make sure operator & is used and doesn't cause a warning under clang
+		(void)&arr[0];
+		CHECK(arr[0].mValue == 0);
 	}
 
 	TEST_CASE("TestEmplaceBack")
