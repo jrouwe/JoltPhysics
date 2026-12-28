@@ -602,7 +602,6 @@ void Hair::Update(float inDeltaTime, Mat44Arg inJointToHair, const Mat44 *inJoin
 				inComputeQueue->SetConstantBuffer("gContext", mConstantsCB);
 				inComputeQueue->SetBuffer("gVerticesFixed", mSettings->mVerticesFixedCB);
 				inComputeQueue->SetBuffer("gStrandFractions", mSettings->mVerticesStrandFractionCB);
-				inComputeQueue->SetBuffer("gInitialPositions", mSettings->mVerticesPositionCB);
 				inComputeQueue->SetBuffer("gOmega0s", mSettings->mVerticesOmega0CB);
 				inComputeQueue->SetBuffer("gInitialLengths", mSettings->mVerticesLengthCB);
 				inComputeQueue->SetBuffer("gStrandVertexCounts", mSettings->mStrandVertexCountsCB);

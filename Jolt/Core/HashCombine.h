@@ -4,6 +4,8 @@
 
 #pragma once
 
+#include <Jolt/Math/Math.h>
+
 JPH_NAMESPACE_BEGIN
 
 /// Implements the FNV-1a hash algorithm
@@ -69,7 +71,9 @@ struct Hash<float>
 {
 	uint64		operator () (float inValue) const
 	{
-		float value = inValue == 0.0f? 0.0f : inValue; // Convert -0.0f to 0.0f
+		uint32 value = BitCast<uint32>(inValue);
+		if (value == 0x80000000u) // Convert -0.0f to 0.0f, not using a floating point compare because MSVC optimizes it away with /fp:fast
+			value = 0;
 		return HashBytes(&value, sizeof(value));
 	}
 };
@@ -80,7 +84,9 @@ struct Hash<double>
 {
 	uint64		operator () (double inValue) const
 	{
-		double value = inValue == 0.0? 0.0 : inValue; // Convert -0.0 to 0.0
+		uint64 value = BitCast<uint64>(inValue);
+		if (value == 0x8000000000000000ull) // Convert -0.0 to 0.0, not using a floating point compare because MSVC optimizes it away with /fp:fast
+			value = 0;
 		return HashBytes(&value, sizeof(value));
 	}
 };

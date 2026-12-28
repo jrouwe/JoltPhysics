@@ -355,9 +355,6 @@ TEST_SUITE("Vec3Tests")
 	#endif
 	}
 
-	JPH_SUPPRESS_WARNING_PUSH
-	JPH_MSVC_SUPPRESS_WARNING(4746) // volatile access of 'X' is subject to / volatile : <iso | ms> setting; consider using __iso_volatile_load / store intrinsic functions
-
 	TEST_CASE("TestVec3Sign")
 	{
 		CHECK(Vec3(1.2345f, -6.7891f, 0).GetSign() == Vec3(1, -1, 1));
@@ -371,8 +368,6 @@ TEST_SUITE("Vec3Tests")
 		CHECK(Vec3(denormal, -denormal, denormal).GetSign() == Vec3(1, -1, 1));
 		CHECK(Vec3(numeric_limits<float>::infinity(), -numeric_limits<float>::infinity(), numeric_limits<float>::infinity()).GetSign() == Vec3(1, -1, 1));
 	}
-
-	JPH_SUPPRESS_WARNING_POP
 
 	TEST_CASE("TestVec3FlipSign")
 	{

@@ -56,4 +56,13 @@ TEST_SUITE("HashCombineTest")
 		CHECK(HashString(str) == HashBytes(str, 6));
 		CHECK(Hash<const char *> { } (str) == Hash<std::string_view> { } (str));
 	}
+
+	TEST_CASE("TestHashNegativeZero")
+	{
+		// -0 and +0 are equal so they need to have the same hash
+		volatile uint32 neg_zero_u32 = 0x80000000u; // -0.0f, MSVC can replace the literal with 0.0f
+		CHECK(Hash<float> { } (BitCast<float>(neg_zero_u32)) == Hash<float> { } (0.0f));
+		volatile uint64 neg_zero_u64 = 0x8000000000000000ull; // -0.0, MSVC can replace the literal with 0.0
+		CHECK(Hash<double> { } (BitCast<double>(neg_zero_u64)) == Hash<double> { } (0.0));
+	}
 }
