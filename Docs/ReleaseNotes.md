@@ -83,6 +83,15 @@ For breaking API changes see [this document](https://github.com/jrouwe/JoltPhysi
 * Repeatedly adding and removing a batch of bodies in a broad phase layer that was empty during every `PhysicsSystem::Update` leaked nodes until the 'Out of nodes' error triggered.
 * `SwingTwistConstraint` position motors drove in the wrong direction when only the swing or only the twist motor was a position motor and the axis without motor was rotated away from the target orientation. It now ignores the rotation around that axis, like `SixDOFConstraint`.
 * When `PhysicsSettings::mNumPositionSteps` was 0, bodies in a large island (128 or more contacts and constraints) did not get their bounding box updated, their force and torque were not reset and they never went to sleep.
+* A soft body hitting a kinematic body would not properly see its velocity.
+* A soft body hitting a body with restricted angular DOFs would apply the wrong impulses on it.
+* A soft body that was a line segment would fail to calculate the inertia and assert.
+* Sensors did not take the vertex radius of soft bodies into account.
+* Soft body kinematic rods would apply damping to the velocity.
+* Soft body sleep test compared a squared velocity with a non squared velocity.
+* A soft body volume constraint would not resolve itself when it was moved inside out.
+* SoftBodyMotionProperties::SaveState forgot to save some of its skinning state.
+* SoftBodySharedSettings::CreateConstraints could accidentally add the same edge twice.
 
 ## v5.7.0
 

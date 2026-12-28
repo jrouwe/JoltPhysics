@@ -202,6 +202,8 @@ set(SAMPLES_SRC_FILES
 	${SAMPLES_ROOT}/Tests/SoftBody/SoftBodyVertexRadiusTest.h
 	${SAMPLES_ROOT}/Tests/SoftBody/SoftBodyVsFastMovingTest.cpp
 	${SAMPLES_ROOT}/Tests/SoftBody/SoftBodyVsFastMovingTest.h
+	${SAMPLES_ROOT}/Tests/SoftBody/SoftBodyVsKinematicTest.cpp
+	${SAMPLES_ROOT}/Tests/SoftBody/SoftBodyVsKinematicTest.h
 	${SAMPLES_ROOT}/Tests/Test.cpp
 	${SAMPLES_ROOT}/Tests/Test.h
 	${SAMPLES_ROOT}/Tests/Tools/LoadSnapshotTest.cpp

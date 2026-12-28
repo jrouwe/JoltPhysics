@@ -53,6 +53,11 @@ void SoftBodyMotionProperties::CalculateMassAndInertia()
 			return;
 		}
 
+	// If all vertices are on a line, there is no inertia around that line. Add a tiny bit of inertia to avoid a division by zero when inverting it.
+	float min_inertia = 1.0e-5f * mp.mInertia.GetDiagonal3().ReduceMax();
+	for (int i = 0; i < 3; ++i)
+		mp.mInertia(i, i) += min_inertia;
+
 	SetMassProperties(EAllowedDOFs::All, mp);
 }
 
@@ -212,7 +217,14 @@ void SoftBodyMotionProperties::DetermineCollidingShapes(const SoftBodyUpdateCont
 						{
 							const MotionProperties *mp = body.GetMotionProperties();
 							cs.mInvMass = settings.mInvMassScale2 * mp->GetInverseMass();
-							cs.mInvInertia = settings.mInvInertiaScale2 * mp->GetInverseInertiaForRotation(cs.mCenterOfMassTransform.GetRotation());
+
+							// Calculate the inverse inertia in world space first because the allowed degrees of freedom are specified in world space, then rotate it to the local space of the soft body
+							Mat44 world_to_local = mInverseTransform.GetRotation();
+							cs.mInvInertia = settings.mInvInertiaScale2 * world_to_local.Multiply3x3(body.GetInverseInertia()).Multiply3x3RightTransposed(world_to_local);
+						}
+						if (cs.mMotionType != EMotionType::Static)
+						{
+							const MotionProperties *mp = body.GetMotionProperties();
 							cs.mOriginalLinearVelocity = cs.mLinearVelocity = mInverseTransform.Multiply3x3(mp->GetLinearVelocity());
 							cs.mOriginalAngularVelocity = cs.mAngularVelocity = mInverseTransform.Multiply3x3(mp->GetAngularVelocity());
 						}
@@ -281,7 +293,7 @@ void SoftBodyMotionProperties::DetermineSensorCollisions(CollidingSensor &ioSens
 		StridedPtr<int>(&colliding_shape_idx, 0));
 	for (const LeafShape &shape : ioSensor.mShapes)
 		shape.mShape->CollideSoftBodyVertices(shape.mTransform, shape.mScale, vertex_iterator, uint(mVertices.size()), 0);
-	ioSensor.mHasContact = largest_penetration > 0.0f;
+	ioSensor.mHasContact = largest_penetration > -mVertexRadius;
 
 	// We need a contact callback if one of the sensors collided
 	if (ioSensor.mHasContact)
@@ -331,7 +343,7 @@ void SoftBodyMotionProperties::IntegratePositions(const SoftBodyUpdateContext &i
 
 	// Integrate
 	Vec3 sub_step_gravity = inContext.mGravity * dt;
-	Vec3 sub_step_impulse = GetAccumulatedForce() * dt / max(float(mVertices.size()), 1.0f);
+	Vec3 sub_step_impulse = inContext.mCenterOfMassTransform.Multiply3x3Transposed(GetAccumulatedForce()) * dt / max(float(mVertices.size()), 1.0f); // Force is in world space, vertices are in local space
 	for (Vertex &v : mVertices)
 	{
 		if (v.mInvMass > 0.0f)
@@ -351,15 +363,21 @@ void SoftBodyMotionProperties::IntegratePositions(const SoftBodyUpdateContext &i
 
 	// Integrate rod orientations
 	float half_dt = 0.5f * dt;
+	const RodStretchShear *rod = mSettings->mRodStretchShearConstraints.data();
 	for (RodState &r : mRodStates)
 	{
+		bool is_dynamic = rod->mInvMass > 0.0f;
+		++rod;
+
 		// Damping
-		r.mAngularVelocity *= linear_damping;
+		if (is_dynamic)
+			r.mAngularVelocity *= linear_damping;
 
 		// Integrate
 		Quat rotation = r.mRotation;
 		Quat delta_rotation = half_dt * Quat::sMultiplyImaginary(r.mAngularVelocity, rotation);
-		r.mPreviousRotationInternal = rotation; // Overwrites mAngularVelocity
+		if (is_dynamic)
+			r.mPreviousRotationInternal = rotation; // Overwrites mAngularVelocity
 		r.mRotation = (rotation + delta_rotation).Normalized();
 	}
 }
@@ -475,10 +493,11 @@ void SoftBodyMotionProperties::ApplyVolumeConstraints(const SoftBodyUpdateContex
 		Vec3 x4 = v4.mPosition;
 
 		// Calculate constraint equation
+		// Note that the volume is signed: The gradients below are those of the signed volume and this ensures that an inverted tetrahedron recovers
 		Vec3 x1x2 = x2 - x1;
 		Vec3 x1x3 = x3 - x1;
 		Vec3 x1x4 = x4 - x1;
-		float c = abs(x1x2.Cross(x1x3).Dot(x1x4)) - v->mSixRestVolume;
+		float c = x1x2.Cross(x1x3).Dot(x1x4) - v->mSixRestVolume;
 
 		// Calculate gradient of constraint equation
 		Vec3 d1c = (x4 - x2).Cross(x3 - x2);
@@ -533,8 +552,8 @@ void SoftBodyMotionProperties::ApplySkinConstraints(const SoftBodyUpdateContext 
 
 		if (max_distance > 0.0f)
 		{
-			// Move vertex if it violated the back stop
-			if (s->mBackStopDistance < max_distance)
+			// Move vertex if it violated the back stop (we don't know where the back stop is if there is no normal)
+			if (s->mBackStopDistance < max_distance && skin_state.mNormal != Vec3::sZero())
 			{
 				// Center of the back stop sphere
 				Vec3 center = skin_pos - skin_state.mNormal * (s->mBackStopDistance + s->mBackStopRadius);
@@ -800,8 +819,10 @@ void SoftBodyMotionProperties::ApplyCollisionConstraintsAndUpdateVelocities(cons
 						// Body is not movable, equations are simpler
 
 						// Calculate normal and tangential velocity (equation 30)
-						Vec3 v_normal = contact_normal * contact_normal.Dot(v.mVelocity);
-						Vec3 v_tangential = v.mVelocity - v_normal;
+						Vec3 v2 = cs.mMotionType == EMotionType::Kinematic? cs.GetPointVelocity(v.mPosition - cs.mCenterOfMassTransform.GetTranslation()) : Vec3::sZero();
+						Vec3 relative_velocity = v.mVelocity - v2;
+						Vec3 v_normal = contact_normal * contact_normal.Dot(relative_velocity);
+						Vec3 v_tangential = relative_velocity - v_normal;
 						float v_tangential_length = v_tangential.Length();
 
 						// Apply friction (modified equation 31)
@@ -810,7 +831,7 @@ void SoftBodyMotionProperties::ApplyCollisionConstraintsAndUpdateVelocities(cons
 
 						// Apply restitution (equation 35)
 						v.mVelocity -= v_normal;
-						float prev_v_normal = prev_v.Dot(contact_normal);
+						float prev_v_normal = (prev_v - v2).Dot(contact_normal);
 						if (prev_v_normal < restitution_threshold)
 							v.mVelocity -= cs.mRestitution * prev_v_normal * contact_normal;
 					}
@@ -818,10 +839,15 @@ void SoftBodyMotionProperties::ApplyCollisionConstraintsAndUpdateVelocities(cons
 			}
 		}
 
-	// Calculate the new angular velocity for all rods
+	// Calculate the new angular velocity for all dynamic rods
 	float two_div_dt = 2.0f / dt;
+	const RodStretchShear *rod = mSettings->mRodStretchShearConstraints.data();
 	for (RodState &r : mRodStates)
-		r.mAngularVelocity = two_div_dt * (r.mRotation * r.mPreviousRotationInternal.Conjugated()).GetXYZ(); // Overwrites mPreviousRotationInternal
+	{
+		if (rod->mInvMass > 0.0f)
+			r.mAngularVelocity = two_div_dt * (r.mRotation * r.mPreviousRotationInternal.Conjugated()).GetXYZ(); // Overwrites mPreviousRotationInternal
+		++rod;
+	}
 }
 
 void SoftBodyMotionProperties::UpdateSoftBodyState(SoftBodyUpdateContext &ioContext, const PhysicsSettings &inPhysicsSettings)
@@ -829,18 +855,22 @@ void SoftBodyMotionProperties::UpdateSoftBodyState(SoftBodyUpdateContext &ioCont
 	JPH_PROFILE_FUNCTION();
 
 	// Contact callback
-	if (mNeedContactCallback.load(memory_order_relaxed) && ioContext.mContactListener != nullptr)
+	if (mNeedContactCallback.load(memory_order_relaxed))
 	{
-		// Remove non-colliding sensors from the list
-		for (int i = int(mCollidingSensors.size()) - 1; i >= 0; --i)
-			if (!mCollidingSensors[i].mHasContact)
-			{
-				mCollidingSensors[i] = std::move(mCollidingSensors.back());
-				mCollidingSensors.pop_back();
-			}
+		if (ioContext.mContactListener != nullptr)
+		{
+			// Remove non-colliding sensors from the list
+			for (int i = int(mCollidingSensors.size()) - 1; i >= 0; --i)
+				if (!mCollidingSensors[i].mHasContact)
+				{
+					mCollidingSensors[i] = std::move(mCollidingSensors.back());
+					mCollidingSensors.pop_back();
+				}
 
-		ioContext.mContactListener->OnSoftBodyContactAdded(*ioContext.mBody, SoftBodyManifold(this));
+			ioContext.mContactListener->OnSoftBodyContactAdded(*ioContext.mBody, SoftBodyManifold(this));
+		}
 
+		// Always reset the flag, otherwise we would report an old contact when a listener is installed later
 		mNeedContactCallback.store(false, memory_order_relaxed);
 	}
 
@@ -889,7 +919,10 @@ void SoftBodyMotionProperties::UpdateSoftBodyState(SoftBodyUpdateContext &ioCont
 
 		// Update the skin state too since we will use this position as the previous position in the next update
 		for (SkinState &s : mSkinState)
+		{
+			s.mPreviousPosition -= delta;
 			s.mPosition -= delta;
+		}
 		mSkinStateTransform.SetTranslation(mSkinStateTransform.GetTranslation() + ioContext.mDeltaPosition);
 
 		// Offset bounds to match new position
@@ -902,7 +935,7 @@ void SoftBodyMotionProperties::UpdateSoftBodyState(SoftBodyUpdateContext &ioCont
 	// Test if we should go to sleep
 	if (GetAllowSleeping())
 	{
-		if (max_v_sq > inPhysicsSettings.mPointVelocitySleepThreshold)
+		if (max_v_sq > Square(inPhysicsSettings.mPointVelocitySleepThreshold))
 		{
 			ResetSleepTestTimer();
 			ioContext.mCanSleep = ECanSleep::CannotSleep;
@@ -1334,7 +1367,7 @@ void SoftBodyMotionProperties::DrawRodStates(DebugRenderer *inRenderer, RMat44Ar
 
 			RMat44 rod_center = inCenterOfMassTransform;
 			rod_center.SetTranslation(0.5_r * (x0 + x1));
-			inRenderer->DrawArrow(rod_center.GetTranslation(), rod_center.GetTranslation() + state.mAngularVelocity, inColor, 0.01f * rod.mLength);
+			inRenderer->DrawArrow(rod_center.GetTranslation(), rod_center * state.mAngularVelocity, inColor, 0.01f * rod.mLength);
 
 			RMat44 rod_frame = rod_center * RMat44::sRotation(state.mRotation);
 			inRenderer->DrawCoordinateSystem(rod_frame, 0.3f * rod.mLength);
@@ -1465,6 +1498,12 @@ void SoftBodyMotionProperties::SaveState(StateRecorder &inStream) const
 		inStream.Write(s.mPosition);
 		inStream.Write(s.mNormal);
 	}
+	
+	if (!mSkinState.empty())
+	{
+		inStream.Write(mSkinStateTransform);
+		inStream.Write(mSkinStatePreviousPositionValid);
+	}
 
 	inStream.Write(mLocalBounds.mMin);
 	inStream.Write(mLocalBounds.mMax);
@@ -1493,6 +1532,12 @@ void SoftBodyMotionProperties::RestoreState(StateRecorder &inStream)
 		inStream.Read(s.mPreviousPosition);
 		inStream.Read(s.mPosition);
 		inStream.Read(s.mNormal);
+	}
+	
+	if (!mSkinState.empty())
+	{
+		inStream.Read(mSkinStateTransform);
+		inStream.Read(mSkinStatePreviousPositionValid);
 	}
 
 	inStream.Read(mLocalBounds.mMin);
