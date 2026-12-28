@@ -221,4 +221,26 @@ TEST_SUITE("JobSystemTest")
 		CHECK(!handle1.IsValid());
 	}
 #endif // !defined(JPH_CPU_WASM) || defined(__EMSCRIPTEN_PTHREADS__)
+
+#if !defined(JPH_CPU_WASM) || defined(__EMSCRIPTEN_PTHREADS__) // This test needs to be able to create a thread
+	TEST_CASE("TestJobSystemKeepHandleWhileChangingNumThreads")
+	{
+		JobSystemThreadPool system(16, 1, 1);
+
+		// Run a single job and keep a handle to it
+		JobSystem::Barrier *barrier = system.CreateBarrier();
+		JobHandle handle = system.CreateJob("Job", Color::sRed, [] { });
+		barrier->AddJob(handle);
+		system.WaitForJobs(barrier);
+		system.DestroyBarrier(barrier);
+		CHECK(handle.IsDone());
+
+		// Changing the number of threads should not destroy the job that we still have a handle to
+		system.SetNumThreads(2);
+		CHECK(handle.IsDone());
+
+		// Now the job should be destroyed (the destructor of the job system checks that all jobs have been freed exactly once)
+		handle = JobHandle();
+	}
+#endif // !defined(JPH_CPU_WASM) || defined(__EMSCRIPTEN_PTHREADS__)
 }

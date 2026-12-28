@@ -98,9 +98,10 @@ void JobSystemThreadPool::StopThreads()
 	// Ensure that there are no lingering jobs in the queue
 	ExecuteJobs();
 
-	// Destruct the dummy job
+	// Release the reference that the queue has to the dummy job.
+	// Note that the dummy is the last executed job, so somebody can still have a JobHandle to it.
 	uint64 dummy = mTail.load(std::memory_order_relaxed);
-	mJobs.DestructObject(sGetIndex(dummy));
+	mJobs.Get(sGetIndex(dummy)).Release();
 }
 
 JobSystemThreadPool::Job *JobSystemThreadPool::AllocateJob(const char *inName, ColorArg inColor, const JobFunction &inJobFunction, uint32 inNumDependencies)
