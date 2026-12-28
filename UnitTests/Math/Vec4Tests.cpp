@@ -818,6 +818,23 @@ TEST_SUITE("Vec4Tests")
 		CHECK(ma < 3.0e-7);
 	}
 
+	TEST_CASE("TestVec4ATan2Zero")
+	{
+		// When both x and y are zero the result should be +/-0 when x is +0 and +/-PI when x is -0, the sign is that of y.
+		// Note that we do not compare with std::atan2 because its result is not the same on all platforms (on macOS it is not exactly equal to JPH_PI).
+		volatile uint32 neg_zero_u32 = 0x80000000u; // -0.0f, MSVC can replace the literal with 0.0f
+		float neg_zero = BitCast<float>(neg_zero_u32);
+		for (float y : { 0.0f, neg_zero })
+			for (float x : { 0.0f, neg_zero })
+			{
+				float result = Vec4::sATan2(Vec4::sReplicate(y), Vec4::sReplicate(x)).GetX();
+				float expected = std::copysign(std::signbit(x)? JPH_PI : 0.0f, y);
+				CHECK(result == expected);
+				CHECK(std::signbit(result) == std::signbit(expected));
+				CHECK(ATan2(y, x) == expected);
+			}
+	}
+
 	TEST_CASE("TestVec4ConvertToString")
 	{
 		Vec4 v(1, 2, 3, 4);
@@ -867,21 +884,5 @@ TEST_SUITE("Vec4Tests")
 	#else
 		CHECK(result == Vec4(-128.0f, 64.0f, 0.0f, 64.0f)); // The products are in the order of 10^9, so the subtraction causes a large loss of precision and we get a very different result. This is expected when fused multiply add instructions are not available.
 	#endif
-	}
-
-	TEST_CASE("TestVec4ATan2Zero")
-	{
-		// When both x and y are zero the result should be the same as std::atan2
-		volatile uint32 neg_zero_u32 = 0x80000000u; // -0.0f, MSVC can replace the literal with 0.0f
-		float neg_zero = BitCast<float>(neg_zero_u32);
-		for (float y : { 0.0f, neg_zero })
-			for (float x : { 0.0f, neg_zero })
-			{
-				float result = Vec4::sATan2(Vec4::sReplicate(y), Vec4::sReplicate(x)).GetX();
-				float expected = std::atan2(y, x);
-				CHECK(result == expected);
-				CHECK(std::signbit(result) == std::signbit(expected));
-				CHECK(ATan2(y, x) == expected);
-			}
 	}
 }
