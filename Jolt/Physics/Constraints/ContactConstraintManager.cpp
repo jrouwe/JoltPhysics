@@ -1805,7 +1805,7 @@ void ContactConstraintManager::sSolveVelocityConstraint(ContactConstraint &ioCon
 							relative_acceleration = inGravity * mp2->GetGravityFactor();
 						else
 						{
-							JPH_ASSERT(false, "Static vs static makes no sense");
+							JPH_ASSERT(false, "At least one of the bodies must be dynamic");
 							relative_acceleration = Vec3::sZero();
 						}
 
