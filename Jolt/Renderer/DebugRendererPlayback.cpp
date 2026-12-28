@@ -10,6 +10,22 @@
 
 JPH_NAMESPACE_BEGIN
 
+// Read a position, these are always stored in double precision
+static void sReadPosition(StreamIn &inStream, RVec3 &outPosition)
+{
+	DVec3 position = DVec3::sZero();
+	inStream.Read(position);
+	outPosition = RVec3(position);
+}
+
+// Read a transform, the translation is always stored in double precision
+static void sReadTransform(StreamIn &inStream, RMat44 &outTransform)
+{
+	DMat44 transform = DMat44::sIdentity();
+	inStream.Read(transform);
+	outTransform = RMat44(transform.GetColumn4(0), transform.GetColumn4(1), transform.GetColumn4(2), RVec3(transform.GetTranslation()));
+}
+
 void DebugRendererPlayback::Parse(StreamIn &inStream)
 {
 	using ECommand = DebugRendererRecorder::ECommand;
@@ -100,8 +116,8 @@ void DebugRendererPlayback::Parse(StreamIn &inStream)
 			frame.mLines.resize(num_lines);
 			for (DebugRendererRecorder::LineBlob &line : frame.mLines)
 			{
-				inStream.Read(line.mFrom);
-				inStream.Read(line.mTo);
+				sReadPosition(inStream, line.mFrom);
+				sReadPosition(inStream, line.mTo);
 				inStream.Read(line.mColor);
 			}
 
@@ -111,9 +127,9 @@ void DebugRendererPlayback::Parse(StreamIn &inStream)
 			frame.mTriangles.resize(num_triangles);
 			for (DebugRendererRecorder::TriangleBlob &triangle : frame.mTriangles)
 			{
-				inStream.Read(triangle.mV1);
-				inStream.Read(triangle.mV2);
-				inStream.Read(triangle.mV3);
+				sReadPosition(inStream, triangle.mV1);
+				sReadPosition(inStream, triangle.mV2);
+				sReadPosition(inStream, triangle.mV3);
 				inStream.Read(triangle.mColor);
 				inStream.Read(triangle.mCastShadow);
 			}
@@ -124,7 +140,7 @@ void DebugRendererPlayback::Parse(StreamIn &inStream)
 			frame.mTexts.resize(num_texts);
 			for (DebugRendererRecorder::TextBlob &text : frame.mTexts)
 			{
-				inStream.Read(text.mPosition);
+				sReadPosition(inStream, text.mPosition);
 				inStream.Read(text.mString);
 				inStream.Read(text.mColor);
 				inStream.Read(text.mHeight);
@@ -136,7 +152,7 @@ void DebugRendererPlayback::Parse(StreamIn &inStream)
 			frame.mGeometries.resize(num_geometries);
 			for (DebugRendererRecorder::GeometryBlob &geom : frame.mGeometries)
 			{
-				inStream.Read(geom.mModelMatrix);
+				sReadTransform(inStream, geom.mModelMatrix);
 				inStream.Read(geom.mModelColor);
 				inStream.Read(geom.mGeometryID);
 				inStream.Read(geom.mCullMode);

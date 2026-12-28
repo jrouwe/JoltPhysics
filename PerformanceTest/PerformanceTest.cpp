@@ -87,6 +87,7 @@ int main(int argc, char** argv)
 	bool enable_profiler = false;
 #ifdef JPH_DEBUG_RENDERER
 	bool enable_debug_renderer = false;
+	const char *debug_renderer_filename = nullptr;
 #endif // JPH_DEBUG_RENDERER
 	bool enable_per_frame_recording = false;
 	bool record_state = false;
@@ -168,6 +169,11 @@ int main(int argc, char** argv)
 		{
 			enable_debug_renderer = true;
 		}
+		else if (strncmp(arg, "-r=", 3) == 0)
+		{
+			enable_debug_renderer = true;
+			debug_renderer_filename = arg + 3;
+		}
 	#endif // JPH_DEBUG_RENDERER
 		else if (strcmp(arg, "-f") == 0)
 		{
@@ -205,6 +211,7 @@ int main(int argc, char** argv)
 				  "-t=max: Test with the number of threads available on the system\n"
 				  "-p: Write out profiles\n"
 				  "-r: Record debug renderer output for JoltViewer\n"
+				  "-r=<filename>: Same as -r but overrides the name of the recording (every test writes to this file so use together with -q and -t)\n"
 				  "-f: Record per frame timings\n"
 				  "-no_sleep: Disable sleeping\n"
 				  "-rs: Record state\n"
@@ -352,9 +359,23 @@ int main(int argc, char** argv)
 
 			#ifdef JPH_DEBUG_RENDERER
 				// Open renderer output
+				Array<char> renderer_buffer; // Needs to be destructed after renderer_file
 				ofstream renderer_file;
 				if (enable_debug_renderer)
-					renderer_file.open(("performance_test_" + tag + ".jor").c_str(), ofstream::out | ofstream::binary | ofstream::trunc);
+				{
+					// Use a big buffer, the recorder does many small writes which is slow on some file systems (e.g. a Windows drive in WSL)
+					renderer_buffer.resize(1024 * 1024);
+					renderer_file.rdbuf()->pubsetbuf(renderer_buffer.data(), streamsize(renderer_buffer.size()));
+
+					String renderer_filename = debug_renderer_filename != nullptr? String(debug_renderer_filename) : "performance_test_" + tag + ".jor";
+					renderer_file.open(renderer_filename.c_str(), ofstream::out | ofstream::binary | ofstream::trunc);
+					if (!renderer_file.is_open())
+					{
+						Trace("Failed to open recording: %s", renderer_filename.c_str());
+						scene->StopTest(physics_system);
+						return 1;
+					}
+				}
 				StreamOutWrapper renderer_stream(renderer_file);
 				DebugRendererRecorder renderer(renderer_stream);
 			#endif // JPH_DEBUG_RENDERER
