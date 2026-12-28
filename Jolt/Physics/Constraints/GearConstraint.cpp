@@ -125,7 +125,7 @@ bool GearConstraint::SolvePositionConstraint(float inDeltaTime, float inBaumgart
 		return false;
 	}
 
-	float error = CenterAngleAroundZero(fmod(gear1rot + mRatio * gear2rot, 2.0f * JPH_PI));
+	float error = CenterAngleAroundZero(gear1rot + mRatio * gear2rot);
 	if (error == 0.0f)
 		return false;
 
