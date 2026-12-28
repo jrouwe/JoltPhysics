@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "UnitTestFramework.h"
+#include "NoAddressOf.h"
 
 TEST_SUITE("ArrayTest")
 {
@@ -285,53 +286,29 @@ TEST_SUITE("ArrayTest")
 		CHECK(arr[0] == Array<int>({ 1, 2, 3 }));
 	}
 
-	TEST_CASE("TestOverloadedAddressOfOperator")
+	TEST_CASE("TestNoAddressOf")
 	{
-		// A class that, like Microsoft's ComPtr, resets itself when a non-const object has its address taken with operator &
-		class ResetOnAddressOf
-		{
-		public:
-			explicit				ResetOnAddressOf(int inValue) : mValue(inValue)		{ }
+		const NoAddressOf value(2);
 
-			ResetOnAddressOf *		operator & ()										{ mValue = 0; return this; }
-
-			int						mValue;
-		};
-
-		Array<ResetOnAddressOf> arr;
-		arr.reserve(4);
-
-		// Move
-		arr.push_back(ResetOnAddressOf(1));
-		CHECK(arr[0].mValue == 1);
-
-		// Copy
-		ResetOnAddressOf value(2);
+		Array<NoAddressOf> arr;
+		arr.push_back(NoAddressOf(1));
 		arr.push_back(value);
-		CHECK(value.mValue == 2);
-		CHECK(arr[1].mValue == 2);
+		arr.emplace_back(3);
+		CHECK(arr == Array<NoAddressOf>({ NoAddressOf(1), NoAddressOf(2), NoAddressOf(3) }));
 
-		// Insert
 		arr.insert(arr.begin(), value);
-		CHECK(arr[0].mValue == 2);
-		CHECK(arr[1].mValue == 1);
-		CHECK(arr[2].mValue == 2);
+		arr.insert(arr.end(), arr.begin(), arr.begin() + 1);
+		arr.erase(arr.begin() + 1);
+		CHECK(arr == Array<NoAddressOf>({ NoAddressOf(2), NoAddressOf(2), NoAddressOf(3), NoAddressOf(2) }));
 
-		// Resize
-		arr.resize(4, value);
-		CHECK(arr[3].mValue == 2);
-
-		// Assign
-		Array<ResetOnAddressOf> arr2(arr);
-		CHECK(arr2.size() == 4);
-		CHECK(arr2[0].mValue == 2);
-		CHECK(arr2[1].mValue == 1);
-		CHECK(arr2[2].mValue == 2);
-		CHECK(arr2[3].mValue == 2);
-
-		// Make sure operator & is used and doesn't cause a warning under clang
-		(void)&arr[0];
-		CHECK(arr[0].mValue == 0);
+		Array<NoAddressOf> arr2(arr);
+		CHECK(arr2 == arr);
+		arr2 = { NoAddressOf(4) };
+		CHECK(arr2 == Array<NoAddressOf>({ NoAddressOf(4) }));
+		arr2 = arr;
+		CHECK(arr2 == arr);
+		arr2 = Array<NoAddressOf>(3, value);
+		CHECK(arr2 == Array<NoAddressOf>({ NoAddressOf(2), NoAddressOf(2), NoAddressOf(2) }));
 	}
 
 	TEST_CASE("TestEmplaceBack")

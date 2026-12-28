@@ -7,10 +7,6 @@
 #include <Jolt/Core/STLAllocator.h>
 #include <Jolt/Core/HashCombine.h>
 
-JPH_SUPPRESS_WARNINGS_STD_BEGIN
-#include <memory>
-JPH_SUPPRESS_WARNINGS_STD_END
-
 JPH_NAMESPACE_BEGIN
 
 /// Simple replacement for std::vector

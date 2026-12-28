@@ -524,6 +524,7 @@ JPH_SUPPRESS_WARNINGS_STD_BEGIN
 #include <limits.h>
 #include <string.h>
 #include <new>
+#include <memory>
 #include <utility>
 #include <cmath>
 #include <sstream>

@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "UnitTestFramework.h"
+#include "NoAddressOf.h"
 #include <Jolt/Core/StaticArray.h>
 
 TEST_SUITE("StaticArrayTest")
@@ -59,5 +60,29 @@ TEST_SUITE("StaticArrayTest")
 		CHECK(array == StaticArray<int, 8> { 0, 2, 3, 4, 5 });
 		array.erase(array.begin() + 1, array.begin() + 3);
 		CHECK(array == StaticArray<int, 8> { 0, 4, 5 });
+	}
+
+	TEST_CASE("TestNoAddressOf")
+	{
+		using TestArray = StaticArray<NoAddressOf, 4>;
+
+		TestArray arr({ NoAddressOf(1) });
+		arr.push_back(NoAddressOf(2));
+		arr.emplace_back(3);
+		CHECK(arr == TestArray({ NoAddressOf(1), NoAddressOf(2), NoAddressOf(3) }));
+
+		TestArray arr2(arr);
+		CHECK(arr2 == arr);
+		arr2.erase(arr2.begin());
+		CHECK(arr2 == TestArray({ NoAddressOf(2), NoAddressOf(3) }));
+		arr2 = arr;
+		CHECK(arr2 == arr);
+		arr2.erase(arr2.begin(), arr2.begin() + 2);
+		CHECK(arr2 == TestArray({ NoAddressOf(3) }));
+
+		// Assign from an array with a different capacity
+		StaticArray<NoAddressOf, 2> arr3({ NoAddressOf(4), NoAddressOf(5) });
+		arr2 = arr3;
+		CHECK(arr2 == TestArray({ NoAddressOf(4), NoAddressOf(5) }));
 	}
 }

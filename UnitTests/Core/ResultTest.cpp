@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "UnitTestFramework.h"
+#include "NoAddressOf.h"
 #include <Jolt/Core/Result.h>
 
 TEST_SUITE("ResultTest")
@@ -29,5 +30,31 @@ TEST_SUITE("ResultTest")
 		error = std::move(error_ref);
 		CHECK(error.HasError());
 		CHECK(error.GetError() == "This is an error that is long enough to be allocated on the heap");
+	}
+
+	TEST_CASE("TestNoAddressOf")
+	{
+		const NoAddressOf value(1);
+
+		Result<NoAddressOf> result;
+		result.Set(value);
+		CHECK(result.Get().mValue == 1);
+		result.Set(NoAddressOf(2));
+		CHECK(result.Get().mValue == 2);
+
+		// Copy / move constructor
+		Result<NoAddressOf> result2(result);
+		CHECK(result2.Get().mValue == 2);
+		Result<NoAddressOf> result3(std::move(result2));
+		CHECK(result3.Get().mValue == 2);
+
+		// Copy / move assignment
+		Result<NoAddressOf> result4;
+		result4.SetError("Error");
+		result4 = result;
+		CHECK(result4.Get().mValue == 2);
+		result.Set(value);
+		result4 = std::move(result);
+		CHECK(result4.Get().mValue == 1);
 	}
 }
