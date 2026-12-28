@@ -1810,8 +1810,7 @@ void PhysicsSystem::JobFindCCDContacts(PhysicsUpdateContext::Step *ioStep)
 		class CCDNarrowPhaseCollector : public CastShapeCollector
 		{
 		public:
-										CCDNarrowPhaseCollector(const BodyState *inBodyStates, const BodyManager &inBodyManager, ContactConstraintManager &inContactConstraintManager, SoftBodyContactListener *inSoftBodyContactListener, CCDBody &inCCDBody, ShapeCastResult &inResult, PhysicsUpdateContext::Step *inStep) :
-				mBodyStates(inBodyStates),
+										CCDNarrowPhaseCollector(const BodyManager &inBodyManager, ContactConstraintManager &inContactConstraintManager, SoftBodyContactListener *inSoftBodyContactListener, CCDBody &inCCDBody, ShapeCastResult &inResult, PhysicsUpdateContext::Step *inStep) :
 				mBodyManager(inBodyManager),
 				mContactConstraintManager(inContactConstraintManager),
 				mSoftBodyContactListener(inSoftBodyContactListener),
@@ -1913,19 +1912,15 @@ void PhysicsSystem::JobFindCCDContacts(PhysicsUpdateContext::Step *ioStep)
 							mResult = inResult;
 
 							// Result was assuming body 2 is not moving, but it is, so we need to correct for it
-							const BodyState *state2 = body2.GetBodyStateInternal(mBodyStates);
-							if (state2 != nullptr)
+							Vec3 movement2 = fraction * sCalculateBodyMotion(body2, mStep);
+							if (!movement2.IsNearZero())
 							{
-								Vec3 movement2 = fraction * sCalculateBodyMotion(body2, mStep);
-								if (!movement2.IsNearZero())
-								{
-									mResult.mContactPointOn1 += movement2;
-									mResult.mContactPointOn2 += movement2;
-									for (Vec3 &v : mResult.mShape1Face)
-										v += movement2;
-									for (Vec3 &v : mResult.mShape2Face)
-										v += movement2;
-								}
+								mResult.mContactPointOn1 += movement2;
+								mResult.mContactPointOn2 += movement2;
+								for (Vec3 &v : mResult.mShape1Face)
+									v += movement2;
+								for (Vec3 &v : mResult.mShape2Face)
+									v += movement2;
 							}
 
 							// Update early out fraction
@@ -1939,7 +1934,6 @@ void PhysicsSystem::JobFindCCDContacts(PhysicsUpdateContext::Step *ioStep)
 			bool						mRejectAll = false;					///< Reject all further contacts between this body pair
 
 		private:
-			const BodyState *			mBodyStates;
 			const BodyManager &			mBodyManager;
 			ContactConstraintManager &	mContactConstraintManager;
 			SoftBodyContactListener *	mSoftBodyContactListener;
@@ -1950,7 +1944,7 @@ void PhysicsSystem::JobFindCCDContacts(PhysicsUpdateContext::Step *ioStep)
 
 		// Narrowphase collector
 		ShapeCastResult cast_shape_result;
-		CCDNarrowPhaseCollector np_collector(ioStep->mBodyStates, mBodyManager, mContactManager, mSoftBodyContactListener, ccd_body, cast_shape_result, ioStep);
+		CCDNarrowPhaseCollector np_collector(mBodyManager, mContactManager, mSoftBodyContactListener, ccd_body, cast_shape_result, ioStep);
 
 		// This collector wraps the narrowphase collector and collects the closest hit
 		class CCDBroadPhaseCollector : public CastShapeBodyCollector
@@ -1991,10 +1985,7 @@ void PhysicsSystem::JobFindCCDContacts(PhysicsUpdateContext::Step *ioStep)
 					return;
 
 				// Get relative movement of these two bodies
-				Vec3 direction = mShapeCast.mDirection;
-				const BodyState *state2 = body2.GetBodyStateInternal(mStep->mBodyStates);
-				if (state2 != nullptr)
-					direction -= state2->mDeltaPosition;
+				Vec3 direction = mShapeCast.mDirection - sCalculateBodyMotion(body2, mStep);
 
 				// Test if the remaining movement is less than our movement threshold
 				if (direction.LengthSq() < mCCDBody.mLinearCastThresholdSq)
