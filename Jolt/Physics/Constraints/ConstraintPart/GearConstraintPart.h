@@ -51,8 +51,10 @@ class GearConstraintPart
 			//
 			// Euler velocity integration:
 			// v' = v + M^-1 P
-			ioBody1.GetMotionProperties()->AddAngularVelocityStep(inLambda * mInvI1_A);
-			ioBody2.GetMotionProperties()->AddAngularVelocityStep(inLambda * mRatio_InvI2_B);
+			if (ioBody1.IsDynamic())
+				ioBody1.GetMotionProperties()->AddAngularVelocityStep(inLambda * mInvI1_A);
+			if (ioBody2.IsDynamic())
+				ioBody2.GetMotionProperties()->AddAngularVelocityStep(inLambda * mRatio_InvI2_B);
 			return true;
 		}
 
@@ -72,10 +74,10 @@ public:
 		JPH_ASSERT(inWorldSpaceHingeAxis2.IsNormalized(1.0e-4f));
 
 		// Calculate: I1^-1 a
-		mInvI1_A = inBody1.GetMotionProperties()->MultiplyWorldSpaceInverseInertiaByVector(inBody1.GetRotation(), inWorldSpaceHingeAxis1);
+		mInvI1_A = inBody1.IsDynamic()? inBody1.GetMotionProperties()->MultiplyWorldSpaceInverseInertiaByVector(inBody1.GetRotation(), inWorldSpaceHingeAxis1) : Vec3::sZero();
 
 		// Calculate: r * I2^-1 b
-		mRatio_InvI2_B = inRatio * inBody2.GetMotionProperties()->MultiplyWorldSpaceInverseInertiaByVector(inBody2.GetRotation(), inWorldSpaceHingeAxis2);
+		mRatio_InvI2_B = inBody2.IsDynamic()? inRatio * inBody2.GetMotionProperties()->MultiplyWorldSpaceInverseInertiaByVector(inBody2.GetRotation(), inWorldSpaceHingeAxis2) : Vec3::sZero();
 
 		// K^-1 = 1 / (J M^-1 J^T) = 1 / (a^T I1^-1 a + r^2 * b^T I2^-1 b)
 		float inv_effective_mass = inWorldSpaceHingeAxis1.Dot(mInvI1_A) + inWorldSpaceHingeAxis2.Dot(mRatio_InvI2_B) * inRatio;

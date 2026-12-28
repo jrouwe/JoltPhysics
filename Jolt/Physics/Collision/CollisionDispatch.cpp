@@ -56,9 +56,13 @@ void CollisionDispatch::sReversedCollideShape(const Shape *inShape1, const Shape
 		CollideShapeCollector &	mCollector;
 	};
 
+	// The movement direction is the movement of shape 1 relative to shape 2, so this needs to be reversed too
+	CollideShapeSettings settings = inCollideShapeSettings;
+	settings.mActiveEdgeMovementDirection = -settings.mActiveEdgeMovementDirection;
+
 	ReversedShapeFilter shape_filter(inShapeFilter);
 	ReversedCollector collector(ioCollector);
-	sCollideShapeVsShape(inShape2, inShape1, inScale2, inScale1, inCenterOfMassTransform2, inCenterOfMassTransform1, inSubShapeIDCreator2, inSubShapeIDCreator1, inCollideShapeSettings, collector, shape_filter);
+	sCollideShapeVsShape(inShape2, inShape1, inScale2, inScale1, inCenterOfMassTransform2, inCenterOfMassTransform1, inSubShapeIDCreator2, inSubShapeIDCreator1, settings, collector, shape_filter);
 }
 
 void CollisionDispatch::sReversedCastShape(const ShapeCast &inShapeCast, const ShapeCastSettings &inShapeCastSettings, const Shape *inShape, Vec3Arg inScale, const ShapeFilter &inShapeFilter, Mat44Arg inCenterOfMassTransform2, const SubShapeIDCreator &inSubShapeIDCreator1, const SubShapeIDCreator &inSubShapeIDCreator2, CastShapeCollector &ioCollector)
@@ -98,10 +102,14 @@ void CollisionDispatch::sReversedCastShape(const ShapeCast &inShapeCast, const S
 	// Calculate the world space direction vector of the shape cast
 	Vec3 world_direction = -inCenterOfMassTransform2.Multiply3x3(inShapeCast.mDirection);
 
+	// The movement direction is the movement of shape 1 relative to shape 2, so this needs to be reversed too
+	ShapeCastSettings settings = inShapeCastSettings;
+	settings.mActiveEdgeMovementDirection = -settings.mActiveEdgeMovementDirection;
+
 	// Forward the cast
 	ReversedShapeFilter shape_filter(inShapeFilter);
 	ReversedCollector collector(ioCollector, world_direction);
-	sCastShapeVsShapeLocalSpace(local_shape_cast, inShapeCastSettings, inShapeCast.mShape, inShapeCast.mScale, shape_filter, shape1_com, inSubShapeIDCreator2, inSubShapeIDCreator1, collector);
+	sCastShapeVsShapeLocalSpace(local_shape_cast, settings, inShapeCast.mShape, inShapeCast.mScale, shape_filter, shape1_com, inSubShapeIDCreator2, inSubShapeIDCreator1, collector);
 }
 
 JPH_NAMESPACE_END

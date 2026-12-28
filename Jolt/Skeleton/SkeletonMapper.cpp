@@ -206,7 +206,7 @@ void SkeletonMapper::Map(const Mat44 *inPose1ModelSpace, const Mat44 *inPose2Loc
 
 	// Update all locked joint translations
 	for (const Locked &l : mLockedTranslations)
-		outPose2ModelSpace[l.mJointIdx].SetTranslation(outPose2ModelSpace[l.mParentJointIdx] * l.mTranslation);
+		outPose2ModelSpace[l.mJointIdx].SetTranslation(l.mParentJointIdx >= 0? outPose2ModelSpace[l.mParentJointIdx] * l.mTranslation : l.mTranslation);
 }
 
 void SkeletonMapper::MapReverse(const Mat44 *inPose2ModelSpace, Mat44 *outPose1ModelSpace) const

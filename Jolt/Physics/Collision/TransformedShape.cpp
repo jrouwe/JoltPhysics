@@ -145,6 +145,7 @@ void TransformedShape::CollectTransformedShapes(const AABox &inBox, TransformedS
 
 		// Set the context on the collector
 		ioCollector.SetContext(this);
+		inShapeFilter.mBodyID2 = mBodyID;
 
 		// Wrap the collector so we can add the center of mass precision, we do this to avoid losing precision because CollectTransformedShapes uses single precision floats
 		MyCollector collector(ioCollector, mShapePositionCOM);

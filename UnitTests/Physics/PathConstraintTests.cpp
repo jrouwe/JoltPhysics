@@ -4,6 +4,7 @@
 
 #include "UnitTestFramework.h"
 #include "PhysicsTestContext.h"
+#include <Jolt/Physics/Constraints/PathConstraint.h>
 #include <Jolt/Physics/Constraints/PathConstraintPathHermite.h>
 #include <Jolt/Physics/Constraints/PathConstraintPath.h>
 #include <Jolt/Core/StreamWrapper.h>
@@ -85,6 +86,37 @@ TEST_SUITE("PathConstraintTests")
 				CHECK(restored->GetPathMaxFraction() == path->GetPathMaxFraction());
 			}
 		#endif // JPH_OBJECT_STREAM
+		}
+	}
+
+	// Test getting a point on the path for a fraction that is out of range
+	TEST_CASE("TestPathConstraintPathHermiteFractionOutOfRange")
+	{
+		for (bool looping : { false, true })
+		{
+			Ref<PathConstraintPathHermite> path = new PathConstraintPathHermite;
+			path->AddPoint(Vec3(1, 0, 0), Vec3(0, 0, 1), Vec3(0, 1, 0));
+			path->AddPoint(Vec3(0, 0, 1), Vec3(-1, 0, 0), Vec3(0, 1, 0));
+			path->AddPoint(Vec3(-1, 0, 0), Vec3(0, 0, -1), Vec3(0, 1, 0));
+			path->SetIsLooping(looping);
+			float max_fraction = path->GetPathMaxFraction();
+
+			for (float fraction = -2.0f * max_fraction; fraction <= 2.0f * max_fraction; fraction += 0.25f)
+			{
+				// Looping paths should wrap around, others should clamp
+				float expected_fraction = looping? fraction - max_fraction * floor(fraction / max_fraction) : Clamp(fraction, 0.0f, max_fraction);
+
+				Vec3 pos, tangent, normal, binormal;
+				path->GetPointOnPath(fraction, pos, tangent, normal, binormal);
+				Vec3 expected_pos, expected_tangent, expected_normal, expected_binormal;
+				path->GetPointOnPath(expected_fraction, expected_pos, expected_tangent, expected_normal, expected_binormal);
+
+				INFO("looping: ", looping, " fraction: ", fraction);
+				CHECK_APPROX_EQUAL(pos, expected_pos, 1.0e-5f);
+				CHECK_APPROX_EQUAL(tangent, expected_tangent, 1.0e-5f);
+				CHECK_APPROX_EQUAL(normal, expected_normal, 1.0e-5f);
+				CHECK_APPROX_EQUAL(binormal, expected_binormal, 1.0e-5f);
+			}
 		}
 	}
 }

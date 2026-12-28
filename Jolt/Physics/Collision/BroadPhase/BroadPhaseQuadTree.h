@@ -91,6 +91,9 @@ private:
 	static_assert(sizeof(UpdateStateImpl) <= sizeof(UpdateState));
 	static_assert(alignof(UpdateStateImpl) <= alignof(UpdateState));
 
+	/// Take a shared lock that prevents the current trees from being deleted while they are being queried
+	shared_lock<SharedMutex> LockForQuery() const;
+
 	/// Mutex that prevents object modification during UpdatePrepare/Finalize()
 	SharedMutex				mUpdateMutex;
 

@@ -111,7 +111,7 @@ void DistanceConstraint::NotifyShapeChanged(const BodyID &inBodyID, Vec3Arg inDe
 		mLocalSpacePosition2 -= inDeltaCOM;
 }
 
-void DistanceConstraint::CalculateConstraintProperties(float inDeltaTime)
+float DistanceConstraint::UpdatePositionsAndNormal()
 {
 	// Update world space positions (the bodies may have moved)
 	mWorldSpacePosition1 = mBody1->GetCenterOfMassTransform() * mLocalSpacePosition1;
@@ -123,6 +123,11 @@ void DistanceConstraint::CalculateConstraintProperties(float inDeltaTime)
 	if (delta_len > 0.0f)
 		mWorldSpaceNormal = delta / delta_len;
 
+	return delta_len;
+}
+
+void DistanceConstraint::CalculateConstraintProperties(float inDeltaTime, float inDistance)
+{
 	// Calculate points relative to body
 	// r1 + u = (p1 - x1) + (p2 - p1) = p2 - x1
 	Vec3 r1_plus_u = Vec3(mWorldSpacePosition2 - mBody1->GetCenterOfMassPosition());
@@ -130,23 +135,23 @@ void DistanceConstraint::CalculateConstraintProperties(float inDeltaTime)
 
 	if (mMinDistance == mMaxDistance)
 	{
-		mAxisConstraint.CalculateConstraintPropertiesWithSettingsForLimit(inDeltaTime, *mBody1, r1_plus_u, *mBody2, r2, mWorldSpaceNormal, 0.0f, delta_len - mMinDistance, mLimitsSpringSettings);
+		mAxisConstraint.CalculateConstraintPropertiesWithSettingsForLimit(inDeltaTime, *mBody1, r1_plus_u, *mBody2, r2, mWorldSpaceNormal, 0.0f, inDistance - mMinDistance, mLimitsSpringSettings);
 
 		// Single distance, allow constraint forces in both directions
 		mMinLambda = -FLT_MAX;
 		mMaxLambda = FLT_MAX;
 	}
-	else if (delta_len <= mMinDistance)
+	else if (inDistance <= mMinDistance)
 	{
-		mAxisConstraint.CalculateConstraintPropertiesWithSettingsForLimit(inDeltaTime, *mBody1, r1_plus_u, *mBody2, r2, mWorldSpaceNormal, 0.0f, delta_len - mMinDistance, mLimitsSpringSettings);
+		mAxisConstraint.CalculateConstraintPropertiesWithSettingsForLimit(inDeltaTime, *mBody1, r1_plus_u, *mBody2, r2, mWorldSpaceNormal, 0.0f, inDistance - mMinDistance, mLimitsSpringSettings);
 
 		// Allow constraint forces to make distance bigger only
 		mMinLambda = 0;
 		mMaxLambda = FLT_MAX;
 	}
-	else if (delta_len >= mMaxDistance)
+	else if (inDistance >= mMaxDistance)
 	{
-		mAxisConstraint.CalculateConstraintPropertiesWithSettingsForLimit(inDeltaTime, *mBody1, r1_plus_u, *mBody2, r2, mWorldSpaceNormal, 0.0f, delta_len - mMaxDistance, mLimitsSpringSettings);
+		mAxisConstraint.CalculateConstraintPropertiesWithSettingsForLimit(inDeltaTime, *mBody1, r1_plus_u, *mBody2, r2, mWorldSpaceNormal, 0.0f, inDistance - mMaxDistance, mLimitsSpringSettings);
 
 		// Allow constraint forces to make distance smaller only
 		mMinLambda = -FLT_MAX;
@@ -158,7 +163,7 @@ void DistanceConstraint::CalculateConstraintProperties(float inDeltaTime)
 
 void DistanceConstraint::SetupVelocityConstraint(float inDeltaTime)
 {
-	CalculateConstraintProperties(inDeltaTime);
+	CalculateConstraintProperties(inDeltaTime, UpdatePositionsAndNormal());
 }
 
 void DistanceConstraint::ResetWarmStart()
@@ -183,7 +188,8 @@ bool DistanceConstraint::SolvePositionConstraint(float inDeltaTime, float inBaum
 {
 	if (mLimitsSpringSettings.mFrequency <= 0.0f) // When the spring is active, we don't need to solve the position constraint
 	{
-		float distance = Vec3(mWorldSpacePosition2 - mWorldSpacePosition1).Dot(mWorldSpaceNormal);
+		// Update world space positions and normal (the bodies may have moved)
+		float distance = UpdatePositionsAndNormal();
 
 		// Calculate position error
 		float position_error = 0.0f;
@@ -195,7 +201,7 @@ bool DistanceConstraint::SolvePositionConstraint(float inDeltaTime, float inBaum
 		if (position_error != 0.0f)
 		{
 			// Update constraint properties (bodies may have moved)
-			CalculateConstraintProperties(inDeltaTime);
+			CalculateConstraintProperties(inDeltaTime, distance);
 
 			return mAxisConstraint.SolvePositionConstraint(*mBody1, *mBody2, mWorldSpaceNormal, position_error, inBaumgarte);
 		}

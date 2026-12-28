@@ -81,4 +81,81 @@ TEST_SUITE("HingeConstraintTests")
 			}
 		}
 	}
+
+	// Test that a position motor doesn't try to take the shortest path to its target when that path is blocked by the limits
+	TEST_CASE("TestHingeMotorWithLimits")
+	{
+		const float cLimit = DegreesToRadians(170.0f);
+		const float cAngle = DegreesToRadians(160.0f);
+
+		for (float sign : { -1.0f, 1.0f })
+		{
+			PhysicsTestContext c;
+			c.ZeroGravity();
+			Body &body = c.CreateBox(RVec3::sZero(), Quat::sIdentity(), EMotionType::Dynamic, EMotionQuality::Discrete, Layers::MOVING, Vec3::sReplicate(0.5f));
+
+			HingeConstraintSettings settings;
+			settings.mLimitsMin = -cLimit;
+			settings.mLimitsMax = cLimit;
+			settings.mMotorSettings = MotorSettings(2.0f, 1.0f);
+			HingeConstraint &constraint = c.CreateConstraint<HingeConstraint>(Body::sFixedToWorld, body, settings);
+
+			// Start close to one limit and target an angle close to the other limit
+			c.GetBodyInterface().SetRotation(body.GetID(), Quat::sRotation(settings.mHingeAxis1, -sign * cAngle), EActivation::Activate);
+			CHECK_APPROX_EQUAL(constraint.GetCurrentAngle(), -sign * cAngle, 1.0e-3f);
+			constraint.SetTargetAngle(sign * cAngle);
+			constraint.SetMotorState(EMotorState::Position);
+
+			c.Simulate(5.0f);
+			CHECK_APPROX_EQUAL(constraint.GetCurrentAngle(), sign * cAngle, 0.01f);
+		}
+	}
+
+	// Test that a position motor moves back into the allowed range when the hinge overshoots a limit and the angle wraps around at +/- PI
+	TEST_CASE("TestHingeMotorOvershootLimits")
+	{
+		struct Test
+		{
+			float	mLimitsMin;
+			float	mLimitsMax;
+			float	mLimitsFrequency;
+			float	mStartAngle;
+			float	mStartVelocity;
+			float	mTargetAngle;
+		};
+
+		const Test tests[] = {
+			{ 0.0f,		180.0f,	0.0f,	180.5f,	0.0f,	90.0f },	// Start outside the limits
+			{ 0.0f,		180.0f,	0.0f,	179.0f,	20.0f,	90.0f },	// Overshoot because of velocity
+			{ -90.0f,	180.0f,	0.0f,	180.5f,	0.0f,	0.0f },		// Shortest path to target is blocked
+			{ 0.0f,		175.0f,	5.0f,	170.0f,	20.0f,	90.0f },	// Overshoot of soft limits
+		};
+
+		for (const Test &t : tests)
+			for (float sign : { -1.0f, 1.0f })
+			{
+				INFO("limits: ", t.mLimitsMin, ", ", t.mLimitsMax, " start: ", t.mStartAngle, " sign: ", sign);
+
+				PhysicsTestContext c;
+				c.ZeroGravity();
+				Body &body = c.CreateBox(RVec3::sZero(), Quat::sIdentity(), EMotionType::Dynamic, EMotionQuality::Discrete, Layers::MOVING, Vec3::sReplicate(0.5f));
+
+				// Mirror the test when sign is negative
+				HingeConstraintSettings settings;
+				settings.mLimitsMin = DegreesToRadians(sign > 0.0f? t.mLimitsMin : -t.mLimitsMax);
+				settings.mLimitsMax = DegreesToRadians(sign > 0.0f? t.mLimitsMax : -t.mLimitsMin);
+				settings.mLimitsSpringSettings.mFrequency = t.mLimitsFrequency;
+				settings.mLimitsSpringSettings.mDamping = 1.0f;
+				settings.mMotorSettings = MotorSettings(2.0f, 1.0f);
+				HingeConstraint &constraint = c.CreateConstraint<HingeConstraint>(Body::sFixedToWorld, body, settings);
+
+				c.GetBodyInterface().SetRotation(body.GetID(), Quat::sRotation(settings.mHingeAxis1, sign * DegreesToRadians(t.mStartAngle)), EActivation::Activate);
+				body.SetAngularVelocity(sign * t.mStartVelocity * settings.mHingeAxis1);
+				constraint.SetTargetAngle(sign * DegreesToRadians(t.mTargetAngle));
+				constraint.SetMotorState(EMotorState::Position);
+
+				c.Simulate(5.0f);
+				CHECK_APPROX_EQUAL(constraint.GetCurrentAngle(), sign * DegreesToRadians(t.mTargetAngle), 0.01f);
+			}
+	}
 }

@@ -94,6 +94,12 @@ MeshShapeSettings::MeshShapeSettings(VertexList inVertices, IndexedTriangleList 
 
 void MeshShapeSettings::Sanitize()
 {
+	// If there are invalid vertex indices we can't sanitize, creating the shape will return an error
+	for (const IndexedTriangle &triangle : mIndexedTriangles)
+		for (uint32 idx : triangle.mIdx)
+			if (idx >= mTriangleVertices.size())
+				return;
+
 	// Remove degenerate and duplicate triangles
 	UnorderedSet<IndexedTriangle> triangles;
 	triangles.reserve(UnorderedSet<IndexedTriangle>::size_type(mIndexedTriangles.size()));
@@ -130,6 +136,15 @@ MeshShape::MeshShape(const MeshShapeSettings &inSettings, ShapeResult &outResult
 		return;
 	}
 
+	// Check vertex indices, needs to be done first because the checks below access the vertices
+	for (const IndexedTriangle &triangle : inSettings.mIndexedTriangles)
+		for (uint32 idx : triangle.mIdx)
+			if (idx >= inSettings.mTriangleVertices.size())
+			{
+				outResult.SetError(StringFormat("Vertex index %u is beyond vertex list (size: %u)", idx, (uint)inSettings.mTriangleVertices.size()));
+				return;
+			}
+
 	// Check triangles
 	TriangleCodec::ValidationContext validation_ctx(inSettings.mIndexedTriangles, inSettings.mTriangleVertices);
 	for (int t = (int)inSettings.mIndexedTriangles.size() - 1; t >= 0; --t)
@@ -140,16 +155,6 @@ MeshShape::MeshShape(const MeshShapeSettings &inSettings, ShapeResult &outResult
 		{
 			outResult.SetError(StringFormat("Triangle %d is degenerate!", t));
 			return;
-		}
-		else
-		{
-			// Check vertex indices
-			for (uint32 idx : triangle.mIdx)
-				if (idx >= inSettings.mTriangleVertices.size())
-				{
-					outResult.SetError(StringFormat("Vertex index %u is beyond vertex list (size: %u)", idx, (uint)inSettings.mTriangleVertices.size()));
-					return;
-				}
 		}
 	}
 

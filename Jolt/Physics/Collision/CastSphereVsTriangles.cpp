@@ -99,11 +99,18 @@ float CastSphereVsTriangles::RayCylinder(Vec3Arg inRayDirection, Vec3Arg inCylin
 	// The closest point to x on the segment A B is: w = (x . axis) * axis / (axis . axis)
 	// The distance between x and w should be radius: (x - w) . (x - w) = radius^2
 	// Solving this gives the following:
-	float a = axis_len_sq * inRayDirection.LengthSq() - Square(direction_dot_axis);
-	if (abs(a) < 1.0e-6f)
+	// a = (axis . axis) * (direction . direction) - (direction . axis)^2
+	// b = (axis . axis) * (start . direction) - (direction . axis) * (start . axis)
+	// c = (axis . axis) * (start . start - radius^2) - (start . axis)^2
+	// We use the Binet-Cauchy identity: (u x v) . (u x w) = (u . u) * (v . w) - (u . v) * (u . w) to write these as cross products,
+	// this greatly reduces cancellation when the ray is almost parallel to the axis because we first subtract and then square instead of square then subtract.
+	Vec3 axis_cross_direction = axis.Cross(inRayDirection);
+	Vec3 axis_cross_start = axis.Cross(start);
+	float a = axis_cross_direction.LengthSq();
+	if (a <= 1.0e-10f * axis_len_sq * inRayDirection.LengthSq()) // a = |axis|^2 * |direction|^2 * sin(angle)^2, so the tolerance needs to be relative. Use <= to also reject zero length edges / casts.
 		return FLT_MAX; // Segment runs parallel to cylinder axis, stop processing, we will either hit at fraction = 0 or we'll hit a vertex
-	float b = axis_len_sq * start.Dot(inRayDirection) - direction_dot_axis * start_dot_axis; // should be multiplied by 2, instead we'll divide a and c by 2 when we solve the quadratic equation
-	float c = axis_len_sq * (start.LengthSq() - Square(inRadius)) - Square(start_dot_axis);
+	float b = axis_cross_start.Dot(axis_cross_direction); // should be multiplied by 2, instead we'll divide a and c by 2 when we solve the quadratic equation
+	float c = axis_cross_start.LengthSq() - axis_len_sq * Square(inRadius);
 	float det = DifferenceOfProducts(b, b, a, c); // normally 4 * a * c but since both a and c need to be divided by 2 we lose the 4
 	if (det < 0.0f)
 		return FLT_MAX; // No solution to quadratic equation

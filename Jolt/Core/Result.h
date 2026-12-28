@@ -60,6 +60,10 @@ public:
 	/// Copy assignment
 	Result<Type> &		operator = (const Result<Type> &inRHS)
 	{
+		// Protect against self assignment
+		if (this == &inRHS)
+			return *this;
+
 		Clear();
 
 		mState = inRHS.mState;
@@ -84,6 +88,10 @@ public:
 	/// Move assignment
 	Result<Type> &		operator = (Result<Type> &&inRHS) noexcept
 	{
+		// Protect against self assignment
+		if (this == &inRHS)
+			return *this;
+
 		Clear();
 
 		mState = inRHS.mState;

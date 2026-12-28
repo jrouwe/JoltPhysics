@@ -793,4 +793,58 @@ TEST_SUITE("CastShapeTests")
 		CHECK(max_error < 2.0 * cDefaultCollisionTolerance); // We hit the sphere at an angle so the error along the cast can be a bit bigger than the tolerance
 	}
 #endif // JPH_DOUBLE_PRECISION
+
+	// Test casting a sphere over a very short distance against the edge of a triangle
+	TEST_CASE("TestCastSphereShortDistanceVsTriangleEdge")
+	{
+		const float cRadius = 0.1f;
+
+		for (float edge_length : { 0.1f, 1.0f })
+			for (float cast_length : { 1.0e-3f, 1.0e-2f, 1.0e-1f })
+			{
+				INFO("edge_length: ", edge_length, " cast_length: ", cast_length);
+
+				// Create a mesh with a single triangle
+				TriangleList triangles { Triangle(Float3(-0.5f * edge_length, 0, 0), Float3(0.5f * edge_length, 0, 0), Float3(0, 0, -edge_length)) };
+				RefConst<Shape> mesh = MeshShapeSettings(triangles).Create().Get();
+				RefConst<Shape> sphere = new SphereShape(cRadius);
+
+				// Cast the sphere in the plane of the triangle towards the center of the edge, we should hit the edge half way
+				ShapeCast shape_cast(sphere, Vec3::sOne(), Mat44::sTranslation(Vec3(0, 0, cRadius + 0.5f * cast_length)), Vec3(0, 0, -cast_length));
+				ShapeCastSettings settings;
+				settings.mBackFaceModeTriangles = EBackFaceMode::CollideWithBackFaces;
+				ClosestHitCollisionCollector<CastShapeCollector> collector;
+				CollisionDispatch::sCastShapeVsShapeLocalSpace(shape_cast, settings, mesh, Vec3::sOne(), ShapeFilter(), Mat44::sIdentity(), SubShapeIDCreator(), SubShapeIDCreator(), collector);
+				CHECK(collector.HadHit());
+				CHECK_APPROX_EQUAL(collector.mHit.mFraction, 0.5f, 0.01f);
+				CHECK_APPROX_EQUAL(collector.mHit.mPenetrationAxis.NormalizedOr(Vec3::sZero()), Vec3(0, 0, -1), 0.01f);
+			}
+	}
+
+	// Test casting a sphere almost parallel to the edge of a triangle
+	TEST_CASE("TestCastSphereAlmostParallelToTriangleEdge")
+	{
+		const float cRadius = 0.1f;
+
+		for (float edge_length : { 10.0f, 100.0f })
+			for (float slope : { 5.0e-4f, 9.0e-4f, 2.0e-3f })
+			{
+				INFO("edge_length: ", edge_length, " slope: ", slope);
+
+				// Create a mesh with a single triangle
+				TriangleList triangles { Triangle(Float3(0, 0, 0), Float3(edge_length, 0, 0), Float3(0.5f * edge_length, 0, -edge_length)) };
+				RefConst<Shape> mesh = MeshShapeSettings(triangles).Create().Get();
+				RefConst<Shape> sphere = new SphereShape(cRadius);
+
+				// Cast the sphere along the edge while slowly moving towards it, we should hit the edge half way
+				float distance = slope * edge_length;
+				ShapeCast shape_cast(sphere, Vec3::sOne(), Mat44::sTranslation(Vec3(0, 0, cRadius + 0.5f * distance)), Vec3(edge_length, 0, -distance));
+				ShapeCastSettings settings;
+				settings.mBackFaceModeTriangles = EBackFaceMode::CollideWithBackFaces;
+				ClosestHitCollisionCollector<CastShapeCollector> collector;
+				CollisionDispatch::sCastShapeVsShapeLocalSpace(shape_cast, settings, mesh, Vec3::sOne(), ShapeFilter(), Mat44::sIdentity(), SubShapeIDCreator(), SubShapeIDCreator(), collector);
+				CHECK(collector.HadHit());
+				CHECK_APPROX_EQUAL(collector.mHit.mFraction, 0.5f, 0.01f);
+			}
+	}
 }

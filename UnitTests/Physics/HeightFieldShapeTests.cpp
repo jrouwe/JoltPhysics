@@ -72,6 +72,16 @@ TEST_SUITE("HeightFieldShapeTests")
 			CHECK(settings.Create().HasError());
 		}
 
+		// Sample data doesn't fit in 32 bits
+		{
+			HeightFieldShapeSettings settings = make_settings();
+			settings.mBlockSize = 8;
+			settings.mSampleCount = 16384;
+			settings.mBitsPerSample = 16;
+			settings.mHeightSamples.clear(); // Samples are not actually read before error
+			CHECK(settings.Create().HasError());
+		}
+
 		// Too many materials
 		{
 			HeightFieldShapeSettings settings = make_settings();
@@ -1225,5 +1235,24 @@ TEST_SUITE("HeightFieldShapeTests")
 				}
 			}
 		}
+	}
+
+	TEST_CASE("TestGetHeightsNoCollision")
+	{
+		// Create a height field without any collision
+		const uint cSampleCount = 8;
+		HeightFieldShapeSettings settings;
+		settings.mOffset = Vec3(1, 2, 3);
+		settings.mSampleCount = cSampleCount;
+		settings.mHeightSamples.resize(Square(cSampleCount), HeightFieldShapeConstants::cNoCollisionValue);
+		RefConst<HeightFieldShape> shape = StaticCast<HeightFieldShape>(settings.Create().Get());
+		CHECK(shape->IsNoCollision(1, 1));
+
+		// GetHeights should be consistent with IsNoCollision
+		Array<float> heights;
+		heights.resize(Square(cSampleCount));
+		shape->GetHeights(0, 0, cSampleCount, cSampleCount, heights.data(), cSampleCount);
+		for (float h : heights)
+			CHECK(h == HeightFieldShapeConstants::cNoCollisionValue);
 	}
 }

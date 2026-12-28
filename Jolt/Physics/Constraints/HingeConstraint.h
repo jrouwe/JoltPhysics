@@ -152,6 +152,7 @@ private:
 	void						CalculateMotorConstraintProperties(float inDeltaTime);
 	inline float				GetSmallestAngleToLimit() const;
 	inline bool					IsMinLimitClosest() const;
+	inline float				GetMotorAngleError() const;
 
 	// CONFIGURATION PROPERTIES FOLLOW
 

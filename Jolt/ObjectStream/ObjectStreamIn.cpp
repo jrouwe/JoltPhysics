@@ -218,6 +218,9 @@ void *ObjectStreamIn::ReadObject(const RTTI *& outRTTI)
 					outRTTI = class_desc.mRTTI;
 					object = outRTTI->CreateObject();
 
+					// Remember which links existed before reading this object
+					size_t num_links = mUnresolvedLinks.size();
+
 					// Read object attributes
 					if (ReadClassData(class_desc, object))
 					{
@@ -226,7 +229,8 @@ void *ObjectStreamIn::ReadObject(const RTTI *& outRTTI)
 					}
 					else
 					{
-						// Fatal error while reading attributes, release object
+						// Fatal error while reading attributes, release object and the links that point into the object
+						mUnresolvedLinks.erase(mUnresolvedLinks.begin() + num_links, mUnresolvedLinks.end());
 						outRTTI->DestructObject(object);
 						object = nullptr;
 					}
@@ -410,7 +414,7 @@ bool ObjectStreamIn::ReadPointerData(const RTTI *inRTTI, void **inPointer, int i
 		if (identifier == sNullIdentifier)
 		{
 			// Set nullptr pointer
-			inPointer = nullptr;
+			*inPointer = nullptr;
 		}
 		else
 		{
@@ -432,26 +436,18 @@ bool ObjectStreamIn::SkipAttributeData(int inArrayDepth, EOSDataType inDataType,
 {
 	bool continue_reading = true;
 
-	// Get number of items to read
-	uint32 count = 1;
-	for (; inArrayDepth > 0; --inArrayDepth)
+	if (inArrayDepth > 0)
 	{
-		uint32 temporary;
-		if (ReadCount(temporary))
-		{
-			// Multiply for multi dimensional arrays
-			count *= temporary;
-		}
-		else
-		{
-			// Fatal error while reading array size
-			continue_reading = false;
-			break;
-		}
-	}
+		// Get number of items to read
+		uint32 count;
+		if (!ReadCount(count))
+			return false;
 
-	// Read data for all items
-	if (continue_reading)
+		// Skip all items, note that for multi dimensional arrays every item starts with its own item count
+		for (; count > 0 && continue_reading; --count)
+			continue_reading = SkipAttributeData(inArrayDepth - 1, inDataType, inClassName);
+	}
+	else
 	{
 		if (inDataType == EOSDataType::Instance)
 		{
@@ -459,8 +455,7 @@ bool ObjectStreamIn::SkipAttributeData(int inArrayDepth, EOSDataType inDataType,
 			ClassDescriptionMap::iterator i = mClassDescriptionMap.find(inClassName);
 			if (i != mClassDescriptionMap.end())
 			{
-				for (; count > 0 && continue_reading; --count)
-					continue_reading = ReadClassData(i->second, nullptr);
+				continue_reading = ReadClassData(i->second, nullptr);
 			}
 			else
 			{
@@ -470,159 +465,156 @@ bool ObjectStreamIn::SkipAttributeData(int inArrayDepth, EOSDataType inDataType,
 		}
 		else
 		{
-			for (; count > 0 && continue_reading; --count)
+			switch (inDataType)
 			{
-				switch (inDataType)
+			case EOSDataType::Pointer:
 				{
-				case EOSDataType::Pointer:
-					{
-						Identifier temporary;
-						continue_reading = ReadIdentifier(temporary);
-						break;
-					}
-
-				case EOSDataType::T_uint8:
-					{
-						uint8 temporary;
-						continue_reading = ReadPrimitiveData(temporary);
-						break;
-					}
-
-				case EOSDataType::T_uint16:
-					{
-						uint16 temporary;
-						continue_reading = ReadPrimitiveData(temporary);
-						break;
-					}
-
-				case EOSDataType::T_int:
-					{
-						int temporary;
-						continue_reading = ReadPrimitiveData(temporary);
-						break;
-					}
-
-				case EOSDataType::T_uint32:
-					{
-						uint32 temporary;
-						continue_reading = ReadPrimitiveData(temporary);
-						break;
-					}
-
-				case EOSDataType::T_uint64:
-					{
-						uint64 temporary;
-						continue_reading = ReadPrimitiveData(temporary);
-						break;
-					}
-
-				case EOSDataType::T_float:
-					{
-						float temporary;
-						continue_reading = ReadPrimitiveData(temporary);
-						break;
-					}
-
-				case EOSDataType::T_double:
-					{
-						double temporary;
-						continue_reading = ReadPrimitiveData(temporary);
-						break;
-					}
-
-				case EOSDataType::T_bool:
-					{
-						bool temporary;
-						continue_reading = ReadPrimitiveData(temporary);
-						break;
-					}
-
-				case EOSDataType::T_String:
-					{
-						String temporary;
-						continue_reading = ReadPrimitiveData(temporary);
-						break;
-					}
-
-				case EOSDataType::T_Float3:
-					{
-						Float3 temporary;
-						continue_reading = ReadPrimitiveData(temporary);
-						break;
-					}
-
-				case EOSDataType::T_Float4:
-					{
-						Float4 temporary;
-						continue_reading = ReadPrimitiveData(temporary);
-						break;
-					}
-
-				case EOSDataType::T_Double3:
-					{
-						Double3 temporary;
-						continue_reading = ReadPrimitiveData(temporary);
-						break;
-					}
-
-				case EOSDataType::T_Vec3:
-					{
-						Vec3 temporary;
-						continue_reading = ReadPrimitiveData(temporary);
-						break;
-					}
-
-				case EOSDataType::T_DVec3:
-					{
-						DVec3 temporary;
-						continue_reading = ReadPrimitiveData(temporary);
-						break;
-					}
-
-				case EOSDataType::T_Vec4:
-					{
-						Vec4 temporary;
-						continue_reading = ReadPrimitiveData(temporary);
-						break;
-					}
-
-				case EOSDataType::T_UVec4:
-					{
-						UVec4 temporary;
-						continue_reading = ReadPrimitiveData(temporary);
-						break;
-					}
-
-				case EOSDataType::T_Quat:
-					{
-						Quat temporary;
-						continue_reading = ReadPrimitiveData(temporary);
-						break;
-					}
-
-				case EOSDataType::T_Mat44:
-					{
-						Mat44 temporary;
-						continue_reading = ReadPrimitiveData(temporary);
-						break;
-					}
-
-				case EOSDataType::T_DMat44:
-					{
-						DMat44 temporary;
-						continue_reading = ReadPrimitiveData(temporary);
-						break;
-					}
-
-				case EOSDataType::Array:
-				case EOSDataType::Object:
-				case EOSDataType::Declare:
-				case EOSDataType::Instance:
-				case EOSDataType::Invalid:
-				default:
-					continue_reading = false;
+					Identifier temporary;
+					continue_reading = ReadIdentifier(temporary);
 					break;
 				}
+
+			case EOSDataType::T_uint8:
+				{
+					uint8 temporary;
+					continue_reading = ReadPrimitiveData(temporary);
+					break;
+				}
+
+			case EOSDataType::T_uint16:
+				{
+					uint16 temporary;
+					continue_reading = ReadPrimitiveData(temporary);
+					break;
+				}
+
+			case EOSDataType::T_int:
+				{
+					int temporary;
+					continue_reading = ReadPrimitiveData(temporary);
+					break;
+				}
+
+			case EOSDataType::T_uint32:
+				{
+					uint32 temporary;
+					continue_reading = ReadPrimitiveData(temporary);
+					break;
+				}
+
+			case EOSDataType::T_uint64:
+				{
+					uint64 temporary;
+					continue_reading = ReadPrimitiveData(temporary);
+					break;
+				}
+
+			case EOSDataType::T_float:
+				{
+					float temporary;
+					continue_reading = ReadPrimitiveData(temporary);
+					break;
+				}
+
+			case EOSDataType::T_double:
+				{
+					double temporary;
+					continue_reading = ReadPrimitiveData(temporary);
+					break;
+				}
+
+			case EOSDataType::T_bool:
+				{
+					bool temporary;
+					continue_reading = ReadPrimitiveData(temporary);
+					break;
+				}
+
+			case EOSDataType::T_String:
+				{
+					String temporary;
+					continue_reading = ReadPrimitiveData(temporary);
+					break;
+				}
+
+			case EOSDataType::T_Float3:
+				{
+					Float3 temporary;
+					continue_reading = ReadPrimitiveData(temporary);
+					break;
+				}
+
+			case EOSDataType::T_Float4:
+				{
+					Float4 temporary;
+					continue_reading = ReadPrimitiveData(temporary);
+					break;
+				}
+
+			case EOSDataType::T_Double3:
+				{
+					Double3 temporary;
+					continue_reading = ReadPrimitiveData(temporary);
+					break;
+				}
+
+			case EOSDataType::T_Vec3:
+				{
+					Vec3 temporary;
+					continue_reading = ReadPrimitiveData(temporary);
+					break;
+				}
+
+			case EOSDataType::T_DVec3:
+				{
+					DVec3 temporary;
+					continue_reading = ReadPrimitiveData(temporary);
+					break;
+				}
+
+			case EOSDataType::T_Vec4:
+				{
+					Vec4 temporary;
+					continue_reading = ReadPrimitiveData(temporary);
+					break;
+				}
+
+			case EOSDataType::T_UVec4:
+				{
+					UVec4 temporary;
+					continue_reading = ReadPrimitiveData(temporary);
+					break;
+				}
+
+			case EOSDataType::T_Quat:
+				{
+					Quat temporary;
+					continue_reading = ReadPrimitiveData(temporary);
+					break;
+				}
+
+			case EOSDataType::T_Mat44:
+				{
+					Mat44 temporary;
+					continue_reading = ReadPrimitiveData(temporary);
+					break;
+				}
+
+			case EOSDataType::T_DMat44:
+				{
+					DMat44 temporary;
+					continue_reading = ReadPrimitiveData(temporary);
+					break;
+				}
+
+			case EOSDataType::Array:
+			case EOSDataType::Object:
+			case EOSDataType::Declare:
+			case EOSDataType::Instance:
+			case EOSDataType::Invalid:
+			default:
+				continue_reading = false;
+				break;
 			}
 		}
 	}

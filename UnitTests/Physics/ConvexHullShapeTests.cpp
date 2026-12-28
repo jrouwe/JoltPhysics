@@ -373,4 +373,52 @@ TEST_SUITE("ConvexHullShapeTests")
 				CHECK(v1[v] == v2[v]);
 		}
 	}
+
+	// Test casting rays against flat convex hulls
+	TEST_CASE("TestFlatHullCastRay")
+	{
+		for (uint num_vertices = 3; num_vertices <= 8; ++num_vertices)
+			for (uint first_vertex = 0; first_vertex < num_vertices; ++first_vertex)
+			{
+				// Create a regular polygon in the XZ plane, use a different starting vertex every time to get different vertex orders
+				Array<Vec3> points;
+				for (uint i = 0; i < num_vertices; ++i)
+				{
+					float angle = 2.0f * JPH_PI * float((i + first_vertex) % num_vertices) / float(num_vertices);
+					points.push_back(Vec3(Cos(angle), 0, Sin(angle)));
+				}
+				ShapeSettings::ShapeResult result = ConvexHullShapeSettings(points, 0.0f).Create();
+				CHECK(result.IsValid());
+				RefConst<ConvexHullShape> hull = StaticCast<ConvexHullShape>(result.Get());
+				CHECK(hull->GetNumFaces() == 2);
+
+				uint num_wrong = 0;
+				for (float x = -1.55f; x < 1.6f; x += 0.1f)
+					for (float z = -1.55f; z < 1.6f; z += 0.1f)
+					{
+						// Calculate distance to the edges of the polygon (positive is outside)
+						Vec3 position(x, 0, z);
+						float distance = -FLT_MAX;
+						for (uint i = 0; i < num_vertices; ++i)
+						{
+							float angle = 2.0f * JPH_PI * (float(i) + 0.5f) / float(num_vertices);
+							distance = max(distance, position.Dot(Vec3(Cos(angle), 0, Sin(angle))) - Cos(JPH_PI / float(num_vertices)));
+						}
+						if (abs(distance) < 1.0e-3f)
+							continue; // Too close to call
+
+						// Cast ray from both sides
+						for (float y : { -1.0f, 1.0f })
+						{
+							RayCast ray { position - hull->GetCenterOfMass() + Vec3(0, y, 0), Vec3(0, -2.0f * y, 0) };
+							RayCastResult hit;
+							bool had_hit = hull->CastRay(ray, SubShapeIDCreator(), hit);
+							if (had_hit != (distance < 0.0f) || (had_hit && abs(hit.mFraction - 0.5f) > 1.0e-4f))
+								++num_wrong;
+						}
+					}
+				INFO("num_vertices: ", num_vertices, " first_vertex: ", first_vertex);
+				CHECK(num_wrong == 0);
+			}
+	}
 }

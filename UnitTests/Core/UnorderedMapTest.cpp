@@ -126,4 +126,38 @@ TEST_SUITE("UnorderedMapTest")
 
 		CHECK(map.find(10001) == map.end());
 	}
+
+	TEST_CASE("TestUnorderedMapInsertAfterCopy")
+	{
+		// 14 elements is the maximum amount that fits in a table with 16 buckets
+		UnorderedMap<int, int> map;
+		for (int i = 0; i < 14; ++i)
+			CHECK(map.try_emplace(i, ~i).second);
+		CHECK(map.bucket_count() == 16);
+
+		// Copy the map through both the copy constructor and the assignment operator
+		UnorderedMap<int, int> copies[] { map, { } };
+		copies[1] = map;
+
+		for (UnorderedMap<int, int> &copy : copies)
+		{
+			CHECK(copy.size() == 14);
+			CHECK(copy.bucket_count() == 16);
+
+			// Inserting in the copy should make it grow, if it doesn't then the table can fill up completely which results in infinite loops in find / insert
+			CHECK(copy.try_emplace(14, ~14).second);
+			CHECK(copy.bucket_count() == 32);
+			if (copy.bucket_count() != 32)
+				return;
+
+			for (int i = 15; i < 100; ++i)
+				CHECK(copy.try_emplace(i, ~i).second);
+			CHECK(copy.size() == 100);
+			for (int i = 0; i < 100; ++i)
+				CHECK(copy.find(i)->second == ~i);
+			CHECK(copy.find(100) == copy.end());
+		}
+
+		CHECK(map.size() == 14);
+	}
 }

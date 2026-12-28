@@ -717,4 +717,31 @@ TEST_SUITE("ArrayTest")
 		CHECK(*(arr.rbegin() + 3) == 3);
 		CHECK(*(arr.rend() - 3) == 3);
 	}
+
+	TEST_CASE("TestReverseIteratorAccess")
+	{
+		struct Element
+		{
+			int		mValue;
+		};
+
+		Array<Element> arr;
+		for (int i = 0; i < 5; ++i)
+			arr.push_back({ i });
+
+		// Access members through the iterator
+		Array<Element>::reverse_iterator it = arr.rbegin();
+		CHECK(it->mValue == 4);
+		it->mValue = 10;
+		CHECK(arr[4].mValue == 10);
+
+		// Convert reverse iterator to const reverse iterator
+		const Array<Element>::const_reverse_iterator cit(it);
+		CHECK(cit->mValue == 10);
+		CHECK((cit + 1)->mValue == 3);
+		CHECK(((cit + 2) - 1)->mValue == 3);
+		Array<Element>::const_reverse_iterator cit2 = arr.crend();
+		cit2 = it;
+		CHECK(cit2 == cit);
+	}
 }

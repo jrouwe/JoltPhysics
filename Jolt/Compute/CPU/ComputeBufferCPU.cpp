@@ -14,14 +14,14 @@ ComputeBufferCPU::ComputeBufferCPU(EType inType, uint64 inSize, uint inStride, c
 	ComputeBuffer(inType, inSize, inStride)
 {
 	size_t buffer_size = size_t(mSize) * mStride;
-	mData = Allocate(buffer_size);
+	mData = AlignedAllocate(buffer_size, JPH_VECTOR_ALIGNMENT); // Shaders can access SIMD types in this buffer
 	if (inData != nullptr)
 		memcpy(mData, inData, buffer_size);
 }
 
 ComputeBufferCPU::~ComputeBufferCPU()
 {
-	Free(mData);
+	AlignedFree(mData);
 }
 
 ComputeBufferResult ComputeBufferCPU::CreateReadBackBuffer() const

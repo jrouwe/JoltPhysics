@@ -62,6 +62,9 @@ bool NarrowPhaseQuery::CastRay(const RRayCast &inRay, RayCastResult &ioHit, cons
 
 							// Update early out fraction based on narrow phase collector
 							UpdateEarlyOutFraction(mHit.mFraction);
+
+							// Remember that we found a hit (ioHit may have been initialized with an existing hit, so we can't use the fraction)
+							mHadHit = true;
 						}
 					}
 				}
@@ -72,12 +75,13 @@ bool NarrowPhaseQuery::CastRay(const RRayCast &inRay, RayCastResult &ioHit, cons
 		RayCastResult &				mHit;
 		const BodyLockInterface &	mBodyLockInterface;
 		const BodyFilter &			mBodyFilter;
+		bool						mHadHit = false;
 	};
 
 	// Do broadphase test
 	MyCollector collector(inRay, ioHit, *mBodyLockInterface, inBodyFilter);
 	mBroadPhaseQuery->CastRay(inRay, collector, inBroadPhaseLayerFilter, inObjectLayerFilter);
-	return ioHit.mFraction <= 1.0f;
+	return collector.mHadHit;
 }
 
 void NarrowPhaseQuery::CastRay(const RRayCast &inRay, const RayCastSettings &inRayCastSettings, CastRayCollector &ioCollector, const BroadPhaseLayerFilter &inBroadPhaseLayerFilter, const ObjectLayerFilter &inObjectLayerFilter, const BodyFilter &inBodyFilter, const ShapeFilter &inShapeFilter) const
