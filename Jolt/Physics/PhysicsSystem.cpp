@@ -1735,7 +1735,7 @@ void PhysicsSystem::JobPostIntegrateVelocity(PhysicsUpdateContext *ioContext, Ph
 		{
 			JobHandle job = ioContext->mJobSystem->CreateJob("FindCCDContacts", cColorFindCCDContacts, [ioContext, ioStep]()
 			{
-				ioContext->mPhysicsSystem->JobFindCCDContacts(ioContext, ioStep);
+				ioContext->mPhysicsSystem->JobFindCCDContacts(ioStep);
 
 				ioStep->mResolveCCDContacts.RemoveDependency();
 				ioStep->mContactRemovedCallbacks.RemoveDependency();
@@ -1788,7 +1788,7 @@ inline static Vec3 sCalculateBodyMotion(const Body &inBody, PhysicsUpdateContext
 	return Vec3::sZero();
 }
 
-void PhysicsSystem::JobFindCCDContacts(const PhysicsUpdateContext *ioContext, PhysicsUpdateContext::Step *ioStep)
+void PhysicsSystem::JobFindCCDContacts(PhysicsUpdateContext::Step *ioStep)
 {
 #ifdef JPH_ENABLE_ASSERTS
 	// We only read positions, but the validate callback may read body positions and velocities
