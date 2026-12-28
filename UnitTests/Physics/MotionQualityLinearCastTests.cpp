@@ -9,6 +9,7 @@
 #include "LoggingBodyActivationListener.h"
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
 #include <Jolt/Physics/Collision/Shape/ScaledShape.h>
+#include <Jolt/Physics/Collision/Shape/SphereShape.h>
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
 
 TEST_SUITE("MotionQualityLinearCastTests")
@@ -546,4 +547,87 @@ TEST_SUITE("MotionQualityLinearCastTests")
 		CHECK(num_misses == 0);
 	}
 #endif // JPH_DOUBLE_PRECISION
+
+	// Test a fast body hitting a body with motion quality linear cast that is moving too slow to require a cast
+	TEST_CASE("TestLinearCastVsLinearCastBelowThreshold")
+	{
+		const float cRadius = 0.5f;
+
+		for (float slow_step : { 0.35f, -0.35f })
+		{
+			PhysicsTestContext c(1.0f / cFrequency, 1);
+			c.ZeroGravity();
+
+			Body &fast = c.CreateSphere(RVec3::sZero(), cRadius, EMotionType::Dynamic, EMotionQuality::LinearCast, Layers::MOVING);
+			fast.SetLinearVelocity(cVelocity);
+
+			Body &slow = c.CreateSphere(RVec3(2, 0, 0), cRadius, EMotionType::Dynamic, EMotionQuality::LinearCast, Layers::MOVING);
+			slow.SetLinearVelocity(Vec3(slow_step * cFrequency, 0, 0));
+
+			// The slow sphere should not use CCD
+			CHECK(slow_step < c.GetSystem()->GetPhysicsSettings().mLinearCastThreshold * StaticCast<SphereShape>(slow.GetShape())->GetInnerRadius());
+
+			c.SimulateSingleStep();
+
+			// The fast body should have hit the slow body
+			CHECK(fast.GetLinearVelocity().GetX() < 0.6f * cVelocity.GetX());
+
+			// The slow body moves before the cast is done so reached its end position
+			CHECK_APPROX_EQUAL(slow.GetPosition(), RVec3(2 + Real(slow_step), 0, 0), 1.0e-5f);
+
+			// The fast body should have stopped at the surface of the slow body
+			float distance = float(slow.GetPosition().GetX() - fast.GetPosition().GetX());
+			CHECK_APPROX_EQUAL(distance, 2.0f * cRadius - c.GetSystem()->GetPhysicsSettings().mPenetrationSlop, 1.0e-3f);
+		}
+	}
+
+	// Test that the lever arms are calculated at the time of impact when two linear cast bodies collide
+	TEST_CASE("TestLinearCastVsLinearCastNoAngularVelocity")
+	{
+		const float cRadius = 0.5f;
+
+		PhysicsTestContext c(1.0f / cFrequency, 1);
+		c.ZeroGravity();
+
+		// Two spheres that move perpendicular to each other and collide halfway the step at sphere1 = (-1, 0, 0) and sphere2 = (0, 0, 0)
+		Body &sphere1 = c.CreateSphere(RVec3(-2, 0, 0), cRadius, EMotionType::Dynamic, EMotionQuality::LinearCast, Layers::MOVING);
+		sphere1.SetLinearVelocity(Vec3(2.0f * cFrequency, 0, 0));
+		sphere1.SetFriction(0.0f);
+		Body &sphere2 = c.CreateSphere(RVec3(0, 0, -1), cRadius, EMotionType::Dynamic, EMotionQuality::LinearCast, Layers::MOVING);
+		sphere2.SetLinearVelocity(Vec3(0, 0, 2.0f * cFrequency));
+		sphere2.SetFriction(0.0f);
+
+		// Contact listener that validates that a contact impulse through the center of the spheres doesn't result in an angular impulse
+		class Listener : public ContactListener
+		{
+		public:
+			virtual void	OnContactAdded(const Body &inBody1, const Body &inBody2, const ContactManifold &inManifold, ContactSettings &ioSettings) override
+			{
+				ioSettings.mReportContactSolved = true;
+			}
+
+			virtual void	OnContactSolved(const Body &inBody1, const Body &inBody2, const SolvedContactManifold &inManifold) override
+			{
+				++mNumSolved;
+				CHECK(inManifold.mLinearImpulse.Length() > 1.0f);
+				CHECK_APPROX_EQUAL(inManifold.mAngularImpulse1, Vec3::sZero(), 1.0e-4f);
+				CHECK_APPROX_EQUAL(inManifold.mAngularImpulse2, Vec3::sZero(), 1.0e-4f);
+			}
+
+			atomic<int>		mNumSolved = 0;
+		};
+		Listener listener;
+		c.GetSystem()->SetContactListener(&listener);
+
+		c.SimulateSingleStep();
+
+		// The impulse is along the X axis, both bodies should share their X velocity now
+		CHECK(listener.mNumSolved == 1);
+		CHECK_APPROX_EQUAL(sphere1.GetLinearVelocity(), Vec3(cFrequency, 0, 0), 1.0e-2f);
+		CHECK_APPROX_EQUAL(sphere2.GetLinearVelocity(), Vec3(cFrequency, 0, 2.0f * cFrequency), 1.0e-2f);
+
+		// There is no friction so the spheres should not start to rotate
+		CHECK_APPROX_EQUAL(sphere1.GetAngularVelocity(), Vec3::sZero(), 1.0e-4f);
+		CHECK_APPROX_EQUAL(sphere2.GetAngularVelocity(), Vec3::sZero(), 1.0e-4f);
+	}
 }

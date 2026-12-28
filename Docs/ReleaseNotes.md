@@ -92,6 +92,7 @@ For breaking API changes see [this document](https://github.com/jrouwe/JoltPhysi
 * A soft body volume constraint would not resolve itself when it was moved inside out.
 * SoftBodyMotionProperties::SaveState forgot to save some of its skinning state.
 * SoftBodySharedSettings::CreateConstraints could accidentally add the same edge twice.
+* When two fast moving bodies with `EMotionQuality::LinearCast` collided, the impulse was applied to the second body as if it was still at the start of the time step, which gave it the wrong angular velocity.
 
 ## v5.7.0
 

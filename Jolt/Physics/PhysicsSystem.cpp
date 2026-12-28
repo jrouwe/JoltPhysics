@@ -1710,7 +1710,7 @@ void PhysicsSystem::JobPostSolve(PhysicsUpdateContext *ioContext, PhysicsUpdateC
 		{
 			JobHandle job = ioContext->mJobSystem->CreateJob("FindCCDContacts", cColorFindCCDContacts, [ioContext, ioStep]()
 			{
-				ioContext->mPhysicsSystem->JobFindCCDContacts(ioContext, ioStep);
+				ioContext->mPhysicsSystem->JobFindCCDContacts(ioStep);
 
 				ioStep->mResolveCCDContacts.RemoveDependency();
 				ioStep->mContactRemovedCallbacks.RemoveDependency();
@@ -1751,7 +1751,19 @@ inline static PhysicsUpdateContext::Step::CCDBody *sGetCCDBody(const Body &inBod
 	return ccd_body;
 }
 
-void PhysicsSystem::JobFindCCDContacts(const PhysicsUpdateContext *ioContext, PhysicsUpdateContext::Step *ioStep)
+// Helper function to calculate the motion that a body still needs to make during this CCD step
+inline static Vec3 sCalculateBodyMotion(const Body &inBody, PhysicsUpdateContext::Step *inStep)
+{
+	// Get the delta position from the CCD body
+	const PhysicsUpdateContext::Step::CCDBody *ccd_body = sGetCCDBody(inBody, inStep);
+	if (ccd_body != nullptr)
+		return ccd_body->mDeltaPosition;
+
+	// Body has already moved, is not a CCD body or moves too slow to do CCD
+	return Vec3::sZero();
+}
+
+void PhysicsSystem::JobFindCCDContacts(PhysicsUpdateContext::Step *ioStep)
 {
 #ifdef JPH_ENABLE_ASSERTS
 	// We only read positions, but the validate callback may read body positions and velocities
@@ -1798,13 +1810,14 @@ void PhysicsSystem::JobFindCCDContacts(const PhysicsUpdateContext *ioContext, Ph
 		class CCDNarrowPhaseCollector : public CastShapeCollector
 		{
 		public:
-										CCDNarrowPhaseCollector(const BodyState *inBodyStates, const BodyManager &inBodyManager, ContactConstraintManager &inContactConstraintManager, SoftBodyContactListener *inSoftBodyContactListener, CCDBody &inCCDBody, ShapeCastResult &inResult) :
+										CCDNarrowPhaseCollector(const BodyState *inBodyStates, const BodyManager &inBodyManager, ContactConstraintManager &inContactConstraintManager, SoftBodyContactListener *inSoftBodyContactListener, CCDBody &inCCDBody, ShapeCastResult &inResult, PhysicsUpdateContext::Step *inStep) :
 				mBodyStates(inBodyStates),
 				mBodyManager(inBodyManager),
 				mContactConstraintManager(inContactConstraintManager),
 				mSoftBodyContactListener(inSoftBodyContactListener),
 				mCCDBody(inCCDBody),
-				mResult(inResult)
+				mResult(inResult),
+				mStep(inStep)
 			{
 			}
 
@@ -1903,7 +1916,7 @@ void PhysicsSystem::JobFindCCDContacts(const PhysicsUpdateContext *ioContext, Ph
 							const BodyState *state2 = body2.GetBodyStateInternal(mBodyStates);
 							if (state2 != nullptr)
 							{
-								Vec3 movement2 = fraction * state2->mDeltaPosition;
+								Vec3 movement2 = fraction * sCalculateBodyMotion(body2, mStep);
 								if (!movement2.IsNearZero())
 								{
 									mResult.mContactPointOn1 += movement2;
@@ -1932,17 +1945,18 @@ void PhysicsSystem::JobFindCCDContacts(const PhysicsUpdateContext *ioContext, Ph
 			SoftBodyContactListener *	mSoftBodyContactListener;
 			CCDBody &					mCCDBody;
 			ShapeCastResult &			mResult;
+			PhysicsUpdateContext::Step *mStep;
 		};
 
 		// Narrowphase collector
 		ShapeCastResult cast_shape_result;
-		CCDNarrowPhaseCollector np_collector(ioStep->mBodyStates, mBodyManager, mContactManager, mSoftBodyContactListener, ccd_body, cast_shape_result);
+		CCDNarrowPhaseCollector np_collector(ioStep->mBodyStates, mBodyManager, mContactManager, mSoftBodyContactListener, ccd_body, cast_shape_result, ioStep);
 
 		// This collector wraps the narrowphase collector and collects the closest hit
 		class CCDBroadPhaseCollector : public CastShapeBodyCollector
 		{
 		public:
-										CCDBroadPhaseCollector(const CCDBody &inCCDBody, const Body &inBody1, const RShapeCast &inShapeCast, ShapeCastSettings &inShapeCastSettings, SimShapeFilterWrapper &inShapeFilter, CCDNarrowPhaseCollector &ioCollector, const BodyManager &inBodyManager, PhysicsUpdateContext::Step *inStep, float inDeltaTime) :
+										CCDBroadPhaseCollector(const CCDBody &inCCDBody, const Body &inBody1, const RShapeCast &inShapeCast, ShapeCastSettings &inShapeCastSettings, SimShapeFilterWrapper &inShapeFilter, CCDNarrowPhaseCollector &ioCollector, const BodyManager &inBodyManager, PhysicsUpdateContext::Step *inStep) :
 				mCCDBody(inCCDBody),
 				mBody1(inBody1),
 				mShapeCast(inShapeCast),
@@ -1950,8 +1964,7 @@ void PhysicsSystem::JobFindCCDContacts(const PhysicsUpdateContext *ioContext, Ph
 				mShapeFilter(inShapeFilter),
 				mCollector(ioCollector),
 				mBodyManager(inBodyManager),
-				mStep(inStep),
-				mDeltaTime(inDeltaTime)
+				mStep(inStep)
 			{
 			}
 
@@ -2024,7 +2037,6 @@ void PhysicsSystem::JobFindCCDContacts(const PhysicsUpdateContext *ioContext, Ph
 			CCDNarrowPhaseCollector &	mCollector;
 			const BodyManager &			mBodyManager;
 			PhysicsUpdateContext::Step *mStep;
-			float						mDeltaTime;
 		};
 
 		// Create shape filter
@@ -2036,7 +2048,7 @@ void PhysicsSystem::JobFindCCDContacts(const PhysicsUpdateContext *ioContext, Ph
 
 		// Check if we collide with any other body. Note that we use the non-locking interface as we know the broadphase cannot be modified at this point.
 		RShapeCast shape_cast(body.GetShape(), Vec3::sOne(), body.GetCenterOfMassTransform(), ccd_body.mDeltaPosition);
-		CCDBroadPhaseCollector bp_collector(ccd_body, body, shape_cast, settings, shape_filter, np_collector, mBodyManager, ioStep, ioContext->mStepDeltaTime);
+		CCDBroadPhaseCollector bp_collector(ccd_body, body, shape_cast, settings, shape_filter, np_collector, mBodyManager, ioStep);
 		mBroadPhase->CastAABoxNoLock({ shape_cast.mShapeWorldBounds, shape_cast.mDirection }, bp_collector, broadphase_layer_filter, object_layer_filter);
 
 	#ifdef JPH_TRACK_SIMULATION_STATS
@@ -2096,25 +2108,20 @@ void PhysicsSystem::JobFindCCDContacts(const PhysicsUpdateContext *ioContext, Ph
 	sFinalizeContactAllocator(*ioStep, contact_allocator);
 }
 
-void PhysicsSystem::ReportCCDContactSolved(const Body &inBody1, const Body &inBody2, const PhysicsUpdateContext::Step::CCDBody &inCCDBody, float inNormalImpulse, Vec3Arg inFrictionImpulse) const
+void PhysicsSystem::ReportCCDContactSolved(const Body &inBody1, const Body &inBody2, const PhysicsUpdateContext::Step::CCDBody &inCCDBody, Vec3Arg inR1PlusU, Vec3Arg inR2, float inNormalImpulse, Vec3Arg inFrictionImpulse) const
 {
 	ContactListener *listener = mContactManager.GetContactListener();
 	JPH_ASSERT(listener != nullptr); // Can only be requested from a contact listener callback
 
-	// The impulse is applied at a single point to both bodies, the CCD body (inBody1) was at the time of impact when it was applied
-	RVec3 contact_point = inCCDBody.mContactPointOn2;
-	Vec3 r_ccd = Vec3(contact_point - (inBody1.GetCenterOfMassPosition() + inCCDBody.mFraction * inCCDBody.mDeltaPosition));
-	Vec3 r_hit = Vec3(contact_point - inBody2.GetCenterOfMassPosition());
-
 	// Fill in the impulses, the normal points from the CCD body (inBody1) to the body that was hit (which receives the positive impulse)
 	SolvedContactManifold manifold;
-	manifold.mFrictionPoint = contact_point;
+	manifold.mFrictionPoint = inCCDBody.mContactPointOn2; // The impulse is applied at a single point to both bodies
 	manifold.mWorldSpaceNormal = inCCDBody.mContactNormal;
 	manifold.mFrictionImpulse = inFrictionImpulse;
 	manifold.mAngularFrictionImpulse = 0.0f;
 	manifold.mLinearImpulse = inNormalImpulse * inCCDBody.mContactNormal + inFrictionImpulse;
-	manifold.mAngularImpulse1 = -r_ccd.Cross(manifold.mLinearImpulse);
-	manifold.mAngularImpulse2 = r_hit.Cross(manifold.mLinearImpulse);
+	manifold.mAngularImpulse1 = -inR1PlusU.Cross(manifold.mLinearImpulse);
+	manifold.mAngularImpulse2 = inR2.Cross(manifold.mLinearImpulse);
 	manifold.mSubShapeID1 = inCCDBody.mSubShapeID1;
 	manifold.mSubShapeID2 = inCCDBody.mSubShapeID2;
 	manifold.mRelativeContactPoints.push_back(Vec4(Vec3::sZero(), inNormalImpulse));
@@ -2241,7 +2248,7 @@ void PhysicsSystem::JobResolveCCDContacts(PhysicsUpdateContext *ioContext, Physi
 
 		for (uint i = 0; i < num_ccd_bodies; ++i)
 		{
-			const CCDBody *ccd_body = sorted_ccd_bodies[i];
+			CCDBody *ccd_body = sorted_ccd_bodies[i];
 			Body &body1 = mBodyManager.GetBody(ccd_body->mBodyID1);
 			MotionProperties *body_mp = body1.GetMotionProperties();
 
@@ -2283,7 +2290,13 @@ void PhysicsSystem::JobResolveCCDContacts(PhysicsUpdateContext *ioContext, Physi
 					if (body2.IsRigidBody())
 					{
 						// Calculate contact point velocity for body 2
-						Vec3 r2 = Vec3(ccd_body->mContactPointOn2 - body2.GetCenterOfMassPosition());
+						// The contact point was calculated with body 2 at mFraction of its motion. If body 2 has a CCD body that has not been processed yet,
+						// it is still at its start position so we need to add this motion. If it has already been processed, mDeltaPosition is zero and we use its
+						// current position (which is approximately the position at the time of impact).
+						RVec3 com2 = body2.GetCenterOfMassPosition();
+						if (ccd_body2 != nullptr)
+							com2 += ccd_body->mFraction * ccd_body2->mDeltaPosition;
+						Vec3 r2 = Vec3(ccd_body->mContactPointOn2 - com2);
 						Vec3 v2 = body2.GetPointVelocityCOM(r2);
 
 						// Calculate relative contact velocity
@@ -2313,7 +2326,7 @@ void PhysicsSystem::JobResolveCCDContacts(PhysicsUpdateContext *ioContext, Physi
 
 						// Report the applied impulse if requested
 						if (contact_settings.mReportContactSolved)
-							ReportCCDContactSolved(body1, body2, *ccd_body, normal_impulse, friction_impulse);
+							ReportCCDContactSolved(body1, body2, *ccd_body, r1_plus_u, r2, normal_impulse, friction_impulse);
 					}
 					else
 					{
@@ -2415,6 +2428,9 @@ void PhysicsSystem::JobResolveCCDContacts(PhysicsUpdateContext *ioContext, Physi
 
 			// Update body position
 			body1.AddPositionStep(ccd_body->mDeltaPosition * ccd_body->mFractionPlusSlop);
+
+			// Mark that this body has moved, bodies that are processed after this body should use its updated position
+			ccd_body->mDeltaPosition = Vec3::sZero();
 		}
 
 		// Activate the requested bodies

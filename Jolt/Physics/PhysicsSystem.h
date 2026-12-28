@@ -278,7 +278,7 @@ private:
 	void						JobPreSolve(PhysicsUpdateContext *ioContext, PhysicsUpdateContext::Step *ioStep);
 	void						JobSolve(const PhysicsUpdateContext *ioContext, PhysicsUpdateContext::Step *ioStep);
 	void						JobPostSolve(PhysicsUpdateContext *ioContext, PhysicsUpdateContext::Step *ioStep);
-	void						JobFindCCDContacts(const PhysicsUpdateContext *ioContext, PhysicsUpdateContext::Step *ioStep);
+	void						JobFindCCDContacts(PhysicsUpdateContext::Step *ioStep);
 	void						JobResolveCCDContacts(PhysicsUpdateContext *ioContext, PhysicsUpdateContext::Step *ioStep);
 	void						JobContactRemovedCallbacks(const PhysicsUpdateContext::Step *ioStep);
 	void						JobSleepAndUpdateBounds(PhysicsUpdateContext *ioContext, PhysicsUpdateContext::Step *ioStep);
@@ -314,7 +314,7 @@ private:
 	static void					sSolveCCDContact(Body &ioBody1, const BodyMassState &inMass1, Vec3Arg inR1PlusU, Body &ioBody2, Vec3Arg inR2, Vec3Arg inContactNormal, float inNormalVelocityBias, Vec3Arg inFrictionDirection, const ContactSettings &inContactSettings, float &outNormalImpulse, Vec3 &outFrictionImpulse);
 
 	/// Calls ContactListener::OnContactSolved for a contact resolved by continuous collision detection
-	void						ReportCCDContactSolved(const Body &inBody1, const Body &inBody2, const PhysicsUpdateContext::Step::CCDBody &inCCDBody, float inNormalImpulse, Vec3Arg inFrictionImpulse) const;
+	void						ReportCCDContactSolved(const Body &inBody1, const Body &inBody2, const PhysicsUpdateContext::Step::CCDBody &inCCDBody, Vec3Arg inR1PlusU, Vec3Arg inR2, float inNormalImpulse, Vec3Arg inFrictionImpulse) const;
 
 	/// Number of constraints to process at once in JobDetermineActiveConstraints
 	static constexpr int		cDetermineActiveConstraintsBatchSize = 64;
