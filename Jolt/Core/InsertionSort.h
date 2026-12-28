@@ -27,7 +27,7 @@ inline void InsertionSort(Iterator inBegin, Iterator inEnd, Compare inCompare)
 				for (Iterator j = i; j != inBegin; j = prev)
 				{
 					prev = j - 1;
-					*j = *prev;
+					*j = std::move(*prev);
 				}
 
 				// Move x to the first place

@@ -30,7 +30,7 @@ constexpr uint64 HashString(const char *inString, uint64 inSeed = 0xcbf29ce48422
 	uint64 hash = inSeed;
 	for (const char *c = inString; *c != 0; ++c)
 	{
-		hash ^= uint64(*c);
+		hash ^= uint64(uint8(*c)); // Cast to uint8 first because char is signed on some platforms and unsigned on others
 		hash *= 0x100000001b3UL;
 	}
 	return hash;
@@ -184,7 +184,7 @@ inline void HashCombine(uint64 &ioSeed, const T &inValue)
 ///
 ///		JPH_MAKE_HASHABLE(SomeHashKey, t.key1, t.key2, t.key3)
 template <typename FirstValue, typename... Values>
-inline uint64 HashCombineArgs(const FirstValue &inFirstValue, Values... inValues)
+inline uint64 HashCombineArgs(const FirstValue &inFirstValue, const Values &... inValues)
 {
 	// Prime the seed by hashing the first value
 	uint64 seed = Hash<FirstValue> { } (inFirstValue);

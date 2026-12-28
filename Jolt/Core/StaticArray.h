@@ -27,7 +27,7 @@ public:
 	{
 		JPH_ASSERT(inList.size() <= N);
 		for (const T &v : inList)
-			new (reinterpret_cast<T *>(&mElements[mSize++])) T(v);
+			new (&mElements[mSize++]) T(v);
 	}
 
 	/// Copy constructor
@@ -44,7 +44,7 @@ public:
 						~StaticArray()
 	{
 		if constexpr (!std::is_trivially_destructible<T>())
-			for (T *e = reinterpret_cast<T *>(mElements), *end = e + mSize; e < end; ++e)
+			for (T *e = mElements, *end = e + mSize; e < end; ++e)
 				e->~T();
 	}
 
@@ -52,7 +52,7 @@ public:
 	void				clear()
 	{
 		if constexpr (!std::is_trivially_destructible<T>())
-			for (T *e = reinterpret_cast<T *>(mElements), *end = e + mSize; e < end; ++e)
+			for (T *e = mElements, *end = e + mSize; e < end; ++e)
 				e->~T();
 		mSize = 0;
 	}
@@ -76,7 +76,7 @@ public:
 	void				pop_back()
 	{
 		JPH_ASSERT(mSize > 0);
-		reinterpret_cast<T &>(mElements[--mSize]).~T();
+		mElements[--mSize].~T();
 	}
 
 	/// Returns true if there are no elements in the array
@@ -102,10 +102,10 @@ public:
 	{
 		JPH_ASSERT(inNewSize <= N);
 		if constexpr (!std::is_trivially_constructible<T>())
-			for (T *element = reinterpret_cast<T *>(mElements) + mSize, *element_end = reinterpret_cast<T *>(mElements) + inNewSize; element < element_end; ++element)
+			for (T *element = mElements + mSize, *element_end = mElements + inNewSize; element < element_end; ++element)
 				new (element) T;
 		if constexpr (!std::is_trivially_destructible<T>())
-			for (T *element = reinterpret_cast<T *>(mElements) + inNewSize, *element_end = reinterpret_cast<T *>(mElements) + mSize; element < element_end; ++element)
+			for (T *element = mElements + inNewSize, *element_end = mElements + mSize; element < element_end; ++element)
 				element->~T();
 		mSize = inNewSize;
 	}
@@ -115,86 +115,86 @@ public:
 	/// Iterators
 	const_iterator		begin() const
 	{
-		return reinterpret_cast<const T *>(mElements);
+		return mElements;
 	}
 
 	const_iterator		end() const
 	{
-		return reinterpret_cast<const T *>(mElements + mSize);
+		return mElements + mSize;
 	}
 
 	using iterator = T *;
 
 	iterator			begin()
 	{
-		return reinterpret_cast<T *>(mElements);
+		return mElements;
 	}
 
 	iterator			end()
 	{
-		return reinterpret_cast<T *>(mElements + mSize);
+		return mElements + mSize;
 	}
 
 	const T *			data() const
 	{
-		return reinterpret_cast<const T *>(mElements);
+		return mElements;
 	}
 
 	T *					data()
 	{
-		return reinterpret_cast<T *>(mElements);
+		return mElements;
 	}
 
 	/// Access element
 	T &					operator [] (size_type inIdx)
 	{
 		JPH_ASSERT(inIdx < mSize);
-		return reinterpret_cast<T &>(mElements[inIdx]);
+		return mElements[inIdx];
 	}
 
 	const T &			operator [] (size_type inIdx) const
 	{
 		JPH_ASSERT(inIdx < mSize);
-		return reinterpret_cast<const T &>(mElements[inIdx]);
+		return mElements[inIdx];
 	}
 
 	/// Access element
 	T &					at(size_type inIdx)
 	{
 		JPH_ASSERT(inIdx < mSize);
-		return reinterpret_cast<T &>(mElements[inIdx]);
+		return mElements[inIdx];
 	}
 
 	const T &			at(size_type inIdx) const
 	{
 		JPH_ASSERT(inIdx < mSize);
-		return reinterpret_cast<const T &>(mElements[inIdx]);
+		return mElements[inIdx];
 	}
 
 	/// First element in the array
 	const T &			front() const
 	{
 		JPH_ASSERT(mSize > 0);
-		return reinterpret_cast<const T &>(mElements[0]);
+		return mElements[0];
 	}
 
 	T &					front()
 	{
 		JPH_ASSERT(mSize > 0);
-		return reinterpret_cast<T &>(mElements[0]);
+		return mElements[0];
 	}
 
 	/// Last element in the array
 	const T &			back() const
 	{
 		JPH_ASSERT(mSize > 0);
-		return reinterpret_cast<const T &>(mElements[mSize - 1]);
+		return mElements[mSize - 1];
 	}
 
 	T &					back()
 	{
 		JPH_ASSERT(mSize > 0);
-		return reinterpret_cast<T &>(mElements[mSize - 1]);
+		return mElements[mSize - 1];
 	}
 
 	/// Remove one element from the array
@@ -202,9 +202,8 @@ public:
 	{
 		size_type p = size_type(inIter - begin());
 		JPH_ASSERT(p < mSize);
-		reinterpret_cast<T &>(mElements[p]).~T();
-		if (p + 1 < mSize)
-			memmove(mElements + p, mElements + p + 1, (mSize - p - 1) * sizeof(T));
+		mElements[p].~T();
+		move_down(p, 1);
 		--mSize;
 	}
 
@@ -215,9 +214,8 @@ public:
 		size_type n = size_type(inEnd - inBegin);
 		JPH_ASSERT(inEnd <= end());
 		for (size_type i = 0; i < n; ++i)
-			reinterpret_cast<T &>(mElements[p + i]).~T();
-		if (p + n < mSize)
-			memmove(mElements + p, mElements + p + n, (mSize - p - n) * sizeof(T));
+			mElements[p + i].~T();
+		move_down(p, n);
 		mSize -= n;
 	}
 
@@ -267,7 +265,7 @@ public:
 		if (mSize != inRHS.mSize)
 			return false;
 		for (size_type i = 0; i < mSize; ++i)
-			if (!(reinterpret_cast<const T &>(mElements[i]) == reinterpret_cast<const T &>(inRHS.mElements[i])))
+			if (!(mElements[i] == inRHS.mElements[i]))
 				return false;
 		return true;
 	}
@@ -277,7 +275,7 @@ public:
 		if (mSize != inRHS.mSize)
 			return true;
 		for (size_type i = 0; i < mSize; ++i)
-			if (reinterpret_cast<const T &>(mElements[i]) != reinterpret_cast<const T &>(inRHS.mElements[i]))
+			if (mElements[i] != inRHS.mElements[i])
 				return true;
 		return false;
 	}
@@ -289,13 +287,31 @@ public:
 		uint64 ret = Hash<uint32> { } (uint32(size()));
 
 		// Then hash elements
-		for (const T *element = reinterpret_cast<const T *>(mElements), *element_end = reinterpret_cast<const T *>(mElements) + mSize; element < element_end; ++element)
+		for (const T *element = mElements, *element_end = mElements + mSize; element < element_end; ++element)
 			HashCombine(ret, *element);
 
 		return ret;
 	}
 
 protected:
+	/// Fill the gap of inCount destructed elements at inIndex by moving the elements behind it down
+	void				move_down(size_type inIndex, size_type inCount)
+	{
+		if constexpr (std::is_trivially_copyable<T>())
+		{
+			if (inIndex + inCount < mSize)
+				memmove(mElements + inIndex, mElements + inIndex + inCount, (mSize - inIndex - inCount) * sizeof(T));
+		}
+		else if (inCount > 0)
+		{
+			for (T *destination = mElements + inIndex, *source = destination + inCount, *end = mElements + mSize; source < end; ++destination, ++source)
+			{
+				new (destination) T(std::move(*source));
+				source->~T();
+			}
+		}
+	}
+
 	size_type			mSize = 0;
 	union // Prevent constructors from being called for mElements
 	{
