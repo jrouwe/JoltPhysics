@@ -6,6 +6,10 @@
 
 #include <Jolt/Core/InsertionSort.h>
 
+JPH_SUPPRESS_WARNINGS_STD_BEGIN
+#include <memory>
+JPH_SUPPRESS_WARNINGS_STD_END
+
 TEST_SUITE("InsertionSortTest")
 {
 	TEST_CASE("TestOrderedArray")
@@ -92,5 +96,16 @@ TEST_SUITE("InsertionSortTest")
 		InsertionSort(array.begin(), array.end());
 		CHECK(array[0] == 1);
 		CHECK(array[1] == 2);
+	}
+
+	TEST_CASE("TestMoveOnlyElements")
+	{
+		// Elements that can only be moved
+		Array<std::unique_ptr<int>> array;
+		for (int i : { 3, 5, 1, 4, 2 })
+			array.push_back(std::make_unique<int>(i));
+		InsertionSort(array.begin(), array.end(), [](const std::unique_ptr<int> &inLHS, const std::unique_ptr<int> &inRHS) { return *inLHS < *inRHS; });
+		for (int i = 0; i < 5; ++i)
+			CHECK(*array[i] == i + 1);
 	}
 }

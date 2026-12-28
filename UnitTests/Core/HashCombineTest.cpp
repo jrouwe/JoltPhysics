@@ -48,4 +48,12 @@ TEST_SUITE("HashCombineTest")
 		HashCombine(seed3, val1);
 		CHECK(seed3 != val1_hash);
 	}
+
+	TEST_CASE("TestHashStringNonASCII")
+	{
+		// Characters outside of the ASCII range have a negative value if char is signed, the hash should be the same on all platforms
+		const char *str = "ABC\xc3\x84\xff";
+		CHECK(HashString(str) == HashBytes(str, 6));
+		CHECK(Hash<const char *> { } (str) == Hash<std::string_view> { } (str));
+	}
 }

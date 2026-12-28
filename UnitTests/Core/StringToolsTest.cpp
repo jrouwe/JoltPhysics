@@ -107,4 +107,12 @@ TEST_SUITE("StringToolsTest")
 		// Characters outside of the ASCII range have a negative value if char is signed
 		CHECK(ToLower("ABC\xc3\x84\xff") == "abc\xc3\x84\xff");
 	}
+
+	TEST_CASE("TestStringReplaceEmptySearch")
+	{
+		// Searching for an empty string should not do anything
+		JPH::String value = "Test";
+		StringReplace(value, "", "a");
+		CHECK(value == "Test");
+	}
 }

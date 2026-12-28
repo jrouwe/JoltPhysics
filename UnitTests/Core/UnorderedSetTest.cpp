@@ -330,4 +330,15 @@ TEST_SUITE("UnorderedSetTest")
 		// Test that adding and removing didn't resize the set
 		CHECK(set.bucket_count() == cBucketCount);
 	}
+
+	TEST_CASE("TestUnorderedSetRehashEmpty")
+	{
+		// Rehashing a set that has never allocated any memory should not do anything
+		UnorderedSet<int> set;
+		set.rehash(0);
+		CHECK(set.empty());
+		CHECK(set.bucket_count() == 0);
+		CHECK(set.insert(1).second);
+		CHECK(set.size() == 1);
+	}
 }

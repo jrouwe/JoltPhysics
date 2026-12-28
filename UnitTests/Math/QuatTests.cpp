@@ -580,4 +580,12 @@ TEST_SUITE("QuatTests")
 			CHECK(abs(angle) < 0.009f);
 		}
 	}
+
+	TEST_CASE("TestQuatInverseNotNormalized")
+	{
+		// The inverse should also work for a quaternion that is not normalized
+		Quat q(1, 2, 3, 4);
+		CHECK_APPROX_EQUAL(q * q.Inversed(), Quat::sIdentity());
+		CHECK_APPROX_EQUAL(q.Inversed() * q, Quat::sIdentity());
+	}
 }
