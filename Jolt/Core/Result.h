@@ -21,7 +21,7 @@ public:
 		switch (inRHS.mState)
 		{
 		case EState::Valid:
-			new (&mResult) Type (inRHS.mResult);
+			new (std::addressof(mResult)) Type (inRHS.mResult);
 			break;
 
 		case EState::Error:
@@ -40,7 +40,7 @@ public:
 		switch (inRHS.mState)
 		{
 		case EState::Valid:
-			new (&mResult) Type (std::move(inRHS.mResult));
+			new (std::addressof(mResult)) Type (std::move(inRHS.mResult));
 			break;
 
 		case EState::Error:
@@ -71,7 +71,7 @@ public:
 		switch (inRHS.mState)
 		{
 		case EState::Valid:
-			new (&mResult) Type (inRHS.mResult);
+			new (std::addressof(mResult)) Type (inRHS.mResult);
 			break;
 
 		case EState::Error:
@@ -99,7 +99,7 @@ public:
 		switch (inRHS.mState)
 		{
 		case EState::Valid:
-			new (&mResult) Type (std::move(inRHS.mResult));
+			new (std::addressof(mResult)) Type (std::move(inRHS.mResult));
 			break;
 
 		case EState::Error:
@@ -145,10 +145,10 @@ public:
 	const Type &		Get() const									{ JPH_ASSERT(IsValid()); return mResult; }
 
 	/// Set the result value
-	void				Set(const Type &inResult)					{ Clear(); new (&mResult) Type(inResult); mState = EState::Valid; }
+	void				Set(const Type &inResult)					{ Clear(); new (std::addressof(mResult)) Type(inResult); mState = EState::Valid; }
 
 	/// Set the result value (move value)
-	void				Set(Type &&inResult)						{ Clear(); new (&mResult) Type(std::move(inResult)); mState = EState::Valid; }
+	void				Set(Type &&inResult)						{ Clear(); new (std::addressof(mResult)) Type(std::move(inResult)); mState = EState::Valid; }
 
 	/// Check if we had an error
 	bool				HasError() const							{ return mState == EState::Error; }

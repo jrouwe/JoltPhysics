@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "UnitTestFramework.h"
+#include "NoAddressOf.h"
 
 #include <Jolt/Core/UnorderedMap.h>
 
@@ -159,5 +160,38 @@ TEST_SUITE("UnorderedMapTest")
 		}
 
 		CHECK(map.size() == 14);
+	}
+
+	TEST_CASE("TestNoAddressOf")
+	{
+		// Insert enough elements to grow the table
+		UnorderedMap<NoAddressOf, NoAddressOf> map;
+		for (int i = 0; i < 100; ++i)
+		{
+			const NoAddressOf key(i);
+			if (i % 3 == 0)
+				CHECK(map.insert({ key, NoAddressOf(-i) }).second);
+			else if (i % 3 == 1)
+				CHECK(map.try_emplace(key, -i).second);
+			else
+				CHECK(map.try_emplace(NoAddressOf(i), -i).second);
+		}
+
+		// Remove half of the elements
+		for (int i = 0; i < 100; i += 2)
+			CHECK(map.erase(NoAddressOf(i)) == 1);
+		map.rehash(0);
+
+		// Copy the map and check the contents
+		UnorderedMap<NoAddressOf, NoAddressOf> map2(map);
+		CHECK(map2.size() == 50);
+		for (int i = 0; i < 100; ++i)
+		{
+			auto it = map2.find(NoAddressOf(i));
+			if (i % 2 == 0)
+				CHECK(it == map2.end());
+			else
+				CHECK(it->second.mValue == -i);
+		}
 	}
 }
