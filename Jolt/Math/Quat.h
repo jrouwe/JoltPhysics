@@ -184,8 +184,8 @@ public:
 	/// The conjugate [w, -x, -y, -z] is the same as the inverse for unit quaternions
 	JPH_INLINE Quat				Conjugated() const												{ return Quat(mValue.FlipSign<-1, -1, -1, 1>()); }
 
-	/// Get inverse quaternion
-	JPH_INLINE Quat				Inversed() const												{ return Conjugated() / Length(); }
+	/// Get inverse quaternion (if the quaternion is normalized, Conjugated() is cheaper)
+	JPH_INLINE Quat				Inversed() const												{ return Conjugated() / LengthSq(); }
 
 	/// Ensures that the W component is positive by negating the entire quaternion if it is not. This is useful when you want to store a quaternion as a 3 vector by discarding W and reconstructing it as sqrt(1 - x^2 - y^2 - z^2).
 	JPH_INLINE Quat				EnsureWPositive() const											{ return Quat(Vec4::sXor(mValue, Vec4::sAnd(mValue.SplatW(), UVec4::sReplicate(0x80000000).ReinterpretAsFloat()))); }

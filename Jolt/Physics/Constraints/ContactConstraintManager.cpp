@@ -1797,11 +1797,11 @@ void ContactConstraintManager::sSolveVelocityConstraint(ContactConstraint &ioCon
 						Vec3 relative_acceleration;
 
 						// Calculate effect of gravity
-						if constexpr (Type1 != EMotionType::Static && Type2 != EMotionType::Static)
+						if constexpr (Type1 == EMotionType::Dynamic && Type2 == EMotionType::Dynamic)
 							relative_acceleration = inGravity * (mp2->GetGravityFactor() - mp1->GetGravityFactor());
-						else if constexpr (Type1 != EMotionType::Static)
+						else if constexpr (Type1 == EMotionType::Dynamic)
 							relative_acceleration = -inGravity * mp1->GetGravityFactor();
-						else if constexpr (Type2 != EMotionType::Static)
+						else if constexpr (Type2 == EMotionType::Dynamic)
 							relative_acceleration = inGravity * mp2->GetGravityFactor();
 						else
 						{

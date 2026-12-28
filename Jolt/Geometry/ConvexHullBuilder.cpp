@@ -300,8 +300,9 @@ bool ConvexHullBuilder::ContainsFace(const Array<int> &inIndices) const
 
 ConvexHullBuilder::EResult ConvexHullBuilder::Initialize(int inMaxVertices, float inTolerance, const char *&outError)
 {
-	// Free the faces possibly left over from an earlier hull
+	// Free the faces and coplanar points possibly left over from an earlier hull
 	FreeFaces();
+	mCoplanarList.clear();
 
 	// Test that we have at least 3 points
 	if (mPositions.size() < 3)

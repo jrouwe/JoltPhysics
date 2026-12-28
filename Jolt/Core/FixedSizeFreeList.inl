@@ -60,6 +60,10 @@ uint32 FixedSizeFreeList<Object>::ConstructObject(Parameters &&... inParameters)
 		uint32 first_free = uint32(first_free_object_and_tag);
 		if (first_free == cInvalidObjectIndex)
 		{
+			// Check if there are any objects left, this ensures that mFirstFreeObjectInNewPage can't wrap around when repeatedly trying to allocate while the list is full
+			if (mFirstFreeObjectInNewPage.load(memory_order_relaxed) >= mNumPages * mPageSize)
+				return cInvalidObjectIndex; // Out of space!
+
 			// The free list is empty, we take an object from the page that has never been used before
 			first_free = mFirstFreeObjectInNewPage.fetch_add(1, memory_order_relaxed);
 			if (first_free >= mNumObjectsAllocated.load(memory_order_acquire)) // Acquire to ensure we see the page pointer if the page was allocated by another thread
@@ -81,7 +85,7 @@ uint32 FixedSizeFreeList<Object>::ConstructObject(Parameters &&... inParameters)
 			// Allocation successful
 			JPH_IF_ENABLE_ASSERTS(mNumFreeObjects.fetch_sub(1, memory_order_relaxed);)
 			ObjectStorage &storage = GetStorage(first_free);
-			new (&storage.mObject) Object(std::forward<Parameters>(inParameters)...);
+			new (std::addressof(storage.mObject)) Object(std::forward<Parameters>(inParameters)...);
 			storage.mNextFreeObject.store(first_free, memory_order_release);
 			return first_free;
 		}
@@ -99,7 +103,7 @@ uint32 FixedSizeFreeList<Object>::ConstructObject(Parameters &&... inParameters)
 				// Allocation successful
 				JPH_IF_ENABLE_ASSERTS(mNumFreeObjects.fetch_sub(1, memory_order_relaxed);)
 				ObjectStorage &storage = GetStorage(first_free);
-				new (&storage.mObject) Object(std::forward<Parameters>(inParameters)...);
+				new (std::addressof(storage.mObject)) Object(std::forward<Parameters>(inParameters)...);
 				storage.mNextFreeObject.store(first_free, memory_order_release);
 				return first_free;
 			}

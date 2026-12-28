@@ -198,7 +198,7 @@ public:
 	/// Resize array to new length and initialize all elements with inValue
 	inline void				resize(size_type inNewSize, const T &inValue)
 	{
-		JPH_ASSERT(&inValue < mElements || &inValue >= mElements + mSize, "Can't pass an element from the array to resize");
+		JPH_ASSERT(std::addressof(inValue) < mElements || std::addressof(inValue) >= mElements + mSize, "Can't pass an element from the array to resize");
 
 		destruct(inNewSize, mSize);
 		reserve(inNewSize);
@@ -254,7 +254,7 @@ public:
 		reserve(size_type(std::distance(inBegin, inEnd)));
 
 		for (Iterator element = inBegin; element != inEnd; ++element)
-			new (&mElements[mSize++]) T(*element);
+			new (mElements + mSize++) T(*element);
 	}
 
 	/// Replace the contents of this array with inList
@@ -264,7 +264,7 @@ public:
 		reserve(size_type(inList.size()));
 
 		for (const T &v : inList)
-			new (&mElements[mSize++]) T(v);
+			new (mElements + mSize++) T(v);
 	}
 
 	/// Default constructor
@@ -343,7 +343,7 @@ public:
 	/// Add element to the back of the array
 	inline void				push_back(const T &inValue)
 	{
-		JPH_ASSERT(&inValue < mElements || &inValue >= mElements + mSize, "Can't pass an element from the array to push_back");
+		JPH_ASSERT(std::addressof(inValue) < mElements || std::addressof(inValue) >= mElements + mSize, "Can't pass an element from the array to push_back");
 
 		grow();
 
@@ -353,6 +353,8 @@ public:
 
 	inline void				push_back(T &&inValue)
 	{
+		JPH_ASSERT(std::addressof(inValue) < mElements || std::addressof(inValue) >= mElements + mSize, "Can't pass an element from the array to push_back");
+
 		grow();
 
 		T *element = mElements + mSize++;
@@ -440,7 +442,7 @@ public:
 
 	void					insert(const_iterator inPos, const T &inValue)
 	{
-		JPH_ASSERT(&inValue < mElements || &inValue >= mElements + mSize, "Can't pass an element from the array to insert");
+		JPH_ASSERT(std::addressof(inValue) < mElements || std::addressof(inValue) >= mElements + mSize, "Can't pass an element from the array to insert");
 
 		// After grow() inPos may be invalid
 		size_type first_element = inPos - mElements;

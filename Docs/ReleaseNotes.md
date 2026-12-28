@@ -12,6 +12,7 @@ For breaking API changes see [this document](https://github.com/jrouwe/JoltPhysi
 * Added support for PowerPC VSX, the SIMD extension for PowerPC. It is used automatically on 64-bit PowerPC Little Endian.
 * `GaussianElimination` now uses Gaussian elimination with partial pivoting and back substitution instead of Gauss-Jordan elimination with full pivoting.
 * Added `ContactListener::OnContactSolved` which reports the impulses that the velocity solver applied to a contact (per point normal impulses, friction impulses and angular friction impulse). It is opt-in per contact through `ContactSettings::mReportContactSolved` and is also called for contacts resolved by continuous collision detection.
+* Installing Jolt now also installs `JoltConfigVersion.cmake`, so that `find_package` can be used with a version, e.g. `find_package(Jolt 5.8)`. Any installed version with the same major version that is equal to or newer than the requested version is accepted. Use a range to be more strict, e.g. `find_package(Jolt 5.8...<5.9)`.
 
 ### Bug fixes
 
@@ -40,6 +41,7 @@ For breaking API changes see [this document](https://github.com/jrouwe/JoltPhysi
 * `VehicleConstraint` used the shape origin instead of the center of mass to compute the suspension stiffness for springs using `FrequencyAndDamping` / `MassNormalizedStiffnessAndDamping`. Vehicles whose center of mass is offset along another axis than the up axis will behave differently.
 * `LinearCurve::GetValue` could return a value slightly outside of the range of the curve because of floating point round off. A tire friction curve with a minimum value of 0 could produce a slightly negative number resulting in a NaN friction (by default friction is combined with `Sqrt(friction1 * friction2)`).
 * `Ellipse::GetClosestPoint` never returned for a point very far away (e.g. a swing very far outside the limits in `SwingTwistConstraint` or `SixDOFConstraint`), which caused `PhysicsSystem::Update` to hang.
+* `Ellipse::GetClosestPoint` (used by the swing limits of `SwingTwistConstraint` and `SixDOFConstraint`) could trigger a spurious invalid floating point operation exception when compiled with MSVC in Release with `CROSS_PLATFORM_DETERMINISTIC` and `DOUBLE_PRECISION` and floating point exceptions enabled.
 * `SixDOFConstraint::GetConstraintSettings` discarded the spring settings for the translation limits, turning soft limits into hard limits when recreating the constraint.
 * The forces applied by an anti rollbar in a `VehicleConstraint` were wrong. The effect depended on the time step and was way too strong. The bug has been fixed, but vehicles with anti rollbars need to be retuned: Multiply the old `VehicleAntiRollBar::mStiffness` by `dt * (c + dt * k)` to keep the behavior the same, where `dt` is the time step and `k` and `c` are the stiffness and damping of the suspension spring. When you're configuring the suspension using frequency / damping, you can get these values by placing a breakpoint in `VehicleConstraint::SetupVelocityConstraint` and inspecting the `damping` and `stiffness` variables before they are divided by `cos_angle`. The default value of `VehicleAntiRollBar::mStiffness` has been increased from 1000 to 55000 so that the samples behave the same as before. This value is tuned for a 1500 kg car and can make light vehicles unstable, so scale it with the mass of your vehicle. Note that vehicles that were saved with the old default will still load a stiffness of 1000 and need to be updated.
 * In double precision mode, `NarrowPhaseQuery::CastRay`, `NarrowPhaseQuery::CastShape`, `BroadPhaseQuery::CastAABox`, `BroadPhaseQuery::CollideSphere` and `BroadPhaseQuery::CollideOrientedBox` could miss a body at large world coordinates due to rounding in the broad phase. Bodies using `EMotionQuality::LinearCast` could tunnel through other bodies for the same reason. `BroadPhaseQuery::CastRay` now takes a `const RRayCast &`. `BroadPhaseQuery::CollideSphere` and `BroadPhaseQuery::CollidePoint` now take an `RVec3Arg` position.
@@ -81,6 +83,15 @@ For breaking API changes see [this document](https://github.com/jrouwe/JoltPhysi
 * Repeatedly adding and removing a batch of bodies in a broad phase layer that was empty during every `PhysicsSystem::Update` leaked nodes until the 'Out of nodes' error triggered.
 * `SwingTwistConstraint` position motors drove in the wrong direction when only the swing or only the twist motor was a position motor and the axis without motor was rotated away from the target orientation. It now ignores the rotation around that axis, like `SixDOFConstraint`.
 * When `PhysicsSettings::mNumPositionSteps` was 0, bodies in a large island (128 or more contacts and constraints) did not get their bounding box updated, their force and torque were not reset and they never went to sleep.
+* A soft body hitting a kinematic body would not properly see its velocity.
+* A soft body hitting a body with restricted angular DOFs would apply the wrong impulses on it.
+* A soft body that was a line segment would fail to calculate the inertia and assert.
+* Sensors did not take the vertex radius of soft bodies into account.
+* Soft body kinematic rods would apply damping to the velocity.
+* Soft body sleep test compared a squared velocity with a non squared velocity.
+* A soft body volume constraint would not resolve itself when it was moved inside out.
+* SoftBodyMotionProperties::SaveState forgot to save some of its skinning state.
+* SoftBodySharedSettings::CreateConstraints could accidentally add the same edge twice.
 
 ## v5.7.0
 

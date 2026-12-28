@@ -561,9 +561,6 @@ TEST_SUITE("Vec4Tests")
 		CHECK(Vec4(1, 2, 3, 4).ReinterpretAsInt() == UVec4(0x3f800000U, 0x40000000U, 0x40400000U, 0x40800000U));
 	}
 
-	JPH_SUPPRESS_WARNING_PUSH
-	JPH_MSVC_SUPPRESS_WARNING(4746) // volatile access of 'X' is subject to / volatile : <iso | ms> setting; consider using __iso_volatile_load / store intrinsic functions
-
 	TEST_CASE("TestVec4Sign")
 	{
 		CHECK(Vec4(1.2345f, -6.7891f, 0, 1).GetSign() == Vec4(1, -1, 1, 1));
@@ -577,8 +574,6 @@ TEST_SUITE("Vec4Tests")
 		CHECK(Vec4(denormal, -denormal, denormal, -denormal).GetSign() == Vec4(1, -1, 1, -1));
 		CHECK(Vec4(numeric_limits<float>::infinity(), -numeric_limits<float>::infinity(), numeric_limits<float>::infinity(), -numeric_limits<float>::infinity()).GetSign() == Vec4(1, -1, 1, -1));
 	}
-
-	JPH_SUPPRESS_WARNING_POP
 
 	TEST_CASE("TestVec4FlipSign")
 	{
@@ -821,6 +816,23 @@ TEST_SUITE("Vec4Tests")
 		}
 
 		CHECK(ma < 3.0e-7);
+	}
+
+	TEST_CASE("TestVec4ATan2Zero")
+	{
+		// When both x and y are zero the result should be +/-0 when x is +0 and +/-PI when x is -0, the sign is that of y.
+		// Note that we do not compare with std::atan2 because its result is not the same on all platforms (on macOS it is not exactly equal to JPH_PI).
+		volatile uint32 neg_zero_u32 = 0x80000000u; // -0.0f, MSVC can replace the literal with 0.0f
+		float neg_zero = BitCast<float>(neg_zero_u32);
+		for (float y : { 0.0f, neg_zero })
+			for (float x : { 0.0f, neg_zero })
+			{
+				float result = Vec4::sATan2(Vec4::sReplicate(y), Vec4::sReplicate(x)).GetX();
+				float expected = std::copysign(std::signbit(x)? JPH_PI : 0.0f, y);
+				CHECK(result == expected);
+				CHECK(std::signbit(result) == std::signbit(expected));
+				CHECK(ATan2(y, x) == expected);
+			}
 	}
 
 	TEST_CASE("TestVec4ConvertToString")

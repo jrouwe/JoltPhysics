@@ -222,9 +222,6 @@ void ClipPolyVsAABox(const VERTEX_ARRAY &inPolygonToClip, const AABox &inAABox, 
 				outClippedPolygon.clear();
 				return;
 			}
-
-			// Flip normal
-			normal = -normal;
 		}
 }
 

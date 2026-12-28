@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "UnitTestFramework.h"
+#include "NoAddressOf.h"
 
 #include <Jolt/Core/UnorderedSet.h>
 
@@ -329,5 +330,35 @@ TEST_SUITE("UnorderedSetTest")
 
 		// Test that adding and removing didn't resize the set
 		CHECK(set.bucket_count() == cBucketCount);
+	}
+
+	TEST_CASE("TestUnorderedSetRehashEmpty")
+	{
+		// Rehashing a set that has never allocated any memory should not do anything
+		UnorderedSet<int> set;
+		set.rehash(0);
+		CHECK(set.empty());
+		CHECK(set.bucket_count() == 0);
+		CHECK(set.insert(1).second);
+		CHECK(set.size() == 1);
+	}
+
+	TEST_CASE("TestNoAddressOf")
+	{
+		// Insert enough elements to grow the table
+		UnorderedSet<NoAddressOf> set;
+		for (int i = 0; i < 100; ++i)
+			CHECK(set.insert(NoAddressOf(i)).second);
+
+		// Remove half of the elements
+		for (int i = 0; i < 100; i += 2)
+			CHECK(set.erase(NoAddressOf(i)) == 1);
+		set.rehash(0);
+
+		// Copy the set and check the contents
+		UnorderedSet<NoAddressOf> set2(set);
+		CHECK(set2.size() == 50);
+		for (int i = 0; i < 100; ++i)
+			CHECK((set2.find(NoAddressOf(i)) != set2.end()) == (i % 2 != 0));
 	}
 }
