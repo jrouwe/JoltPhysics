@@ -353,6 +353,8 @@ public:
 
 	inline void				push_back(T &&inValue)
 	{
+		JPH_ASSERT(&inValue < mElements || &inValue >= mElements + mSize, "Can't pass an element from the array to push_back");
+
 		grow();
 
 		T *element = mElements + mSize++;
