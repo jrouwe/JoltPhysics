@@ -148,7 +148,7 @@
 		#define JPH_DVECTOR_ALIGNMENT 8
 	#endif
 	#ifndef JPH_CROSS_PLATFORM_DETERMINISTIC // FMA is not compatible with cross platform determinism
-		#if defined(__ARM_FEATURE_FMA) && !defined(JPH_USE_FMADD)
+		#if (defined(__ARM_FEATURE_FMA) || defined(_M_ARM64) || defined(_M_ARM64EC)) && !defined(JPH_USE_FMADD) // MSVC does not define __ARM_FEATURE_FMA, but ARM64 always supports FMA
 			#define JPH_USE_FMADD
 		#endif
 	#endif

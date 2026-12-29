@@ -235,6 +235,39 @@ jobs:
       working-directory: ${{github.workspace}}/Build/VS2026_CL_32BIT/Distribution
       run: ./PerformanceTest -q=Discrete -t=max -s=CharacterVirtual "-validate_hash=$env:CHARACTER_VIRTUAL_HASH"
 
+  msvc_cl_arm:
+    runs-on: windows-11-vs2026-arm
+    name: Visual Studio CL ARM Determinism Check
+
+    steps:
+    - name: Checkout Code
+      uses: actions/checkout@v7
+    - name: Add msbuild to PATH
+      uses: microsoft/setup-msbuild@v3
+    - name: Configure CMake
+      working-directory: ${{github.workspace}}/Build
+      run: ./cmake_vs2026_cl_arm.bat -DCROSS_PLATFORM_DETERMINISTIC=ON -DTARGET_VIEWER=OFF -DTARGET_SAMPLES=OFF -DTARGET_HELLO_WORLD=OFF -DTARGET_UNIT_TESTS=ON -DTARGET_PERFORMANCE_TEST=ON
+    - name: Build
+      run: msbuild Build\VS2026_CL_ARM\JoltPhysics.slnx /property:Configuration=Distribution
+    - name: Unit Tests
+      working-directory: ${{github.workspace}}/Build/VS2026_CL_ARM/Distribution
+      run: ./UnitTests.exe
+    - name: Test ConvexVsMesh
+      working-directory: ${{github.workspace}}/Build/VS2026_CL_ARM/Distribution
+      run: ./PerformanceTest -q=LinearCast -t=max -s=ConvexVsMesh "-validate_hash=$env:CONVEX_VS_MESH_HASH"
+    - name: Test HighSpeed
+      working-directory: ${{github.workspace}}/Build/VS2026_CL_ARM/Distribution
+      run: ./PerformanceTest -q=LinearCast -t=max -s=HighSpeed "-validate_hash=$env:HIGH_SPEED_HASH"
+    - name: Test Ragdoll
+      working-directory: ${{github.workspace}}/Build/VS2026_CL_ARM/Distribution
+      run: ./PerformanceTest -q=LinearCast -t=max -s=Ragdoll "-validate_hash=$env:RAGDOLL_HASH"
+    - name: Test Pyramid
+      working-directory: ${{github.workspace}}/Build/VS2026_CL_ARM/Distribution
+      run: ./PerformanceTest -q=LinearCast -t=max -s=Pyramid "-validate_hash=$env:PYRAMID_HASH"
+    - name: Test CharacterVirtual
+      working-directory: ${{github.workspace}}/Build/VS2026_CL_ARM/Distribution
+      run: ./PerformanceTest -q=Discrete -t=max -s=CharacterVirtual "-validate_hash=$env:CHARACTER_VIRTUAL_HASH"
+
   macos:
     runs-on: macos-latest
     name: macOS Determinism Check

@@ -638,6 +638,10 @@ if (WIN32)
 
 			# Find DX12 runtime DLLs, they live alongside dxc.exe
 			cmake_path(GET DXC_COMPILER PARENT_PATH DXC_BIN_DIR)
+			if ("${CMAKE_VS_PLATFORM_NAME}" STREQUAL "ARM64")
+				# We run the x64 version of dxc.exe to compile the shaders, but the application needs the ARM64 version of the DLLs
+				cmake_path(REPLACE_FILENAME DXC_BIN_DIR "arm64")
+			endif()
 			foreach(DLL dxcompiler.dll dxil.dll)
 				set(DLL_PATH "${DXC_BIN_DIR}/${DLL}")
 				if (EXISTS "${DLL_PATH}")

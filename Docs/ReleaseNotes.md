@@ -93,6 +93,7 @@ For breaking API changes see [this document](https://github.com/jrouwe/JoltPhysi
 * SoftBodyMotionProperties::SaveState forgot to save some of its skinning state.
 * SoftBodySharedSettings::CreateConstraints could accidentally add the same edge twice.
 * When two fast moving bodies with `EMotionQuality::LinearCast` collided, the impulse was applied to the second body as if it was still at the start of the time step, which gave it the wrong angular velocity.
+* Fixed determinism on MSVC ARM64 - it emitted FMA instructions in /fp:precise mode.
 
 ## v5.7.0
 
