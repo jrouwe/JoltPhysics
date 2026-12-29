@@ -149,7 +149,7 @@ public:
 	/// Replicate the W component to all components
 	JPH_INLINE UVec4			SplatW() const;
 
-	/// Convert each component from an int to a float
+	/// Convert each component from an int to a float. The components must be smaller than 2^31, the result for other values differs per platform.
 	JPH_INLINE Vec4				ToFloat() const;
 
 	/// Reinterpret UVec4 as a Vec4 (doesn't change the bits)

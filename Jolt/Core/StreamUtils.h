@@ -40,6 +40,11 @@ Result<Ref<Type>>	RestoreObject(StreamIn &inStream, void (Type::*inRestoreBinary
 
 	// Construct and read the data of the type
 	Ref<Type> object = reinterpret_cast<Type *>(rtti->CreateObject());
+	if (object == nullptr)
+	{
+		result.SetError("Failed to create instance of abstract type");
+		return result;
+	}
 	(object->*inRestoreBinaryStateFunction)(inStream);
 	if (inStream.IsEOF() || inStream.IsFailed())
 	{

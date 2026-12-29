@@ -524,6 +524,7 @@ JPH_SUPPRESS_WARNINGS_STD_BEGIN
 #include <limits.h>
 #include <string.h>
 #include <new>
+#include <memory>
 #include <utility>
 #include <cmath>
 #include <sstream>
@@ -685,10 +686,18 @@ static_assert(sizeof(uint64) == 8, "Invalid size of uint64");
 
 // Macro to enable floating point precise mode
 #if defined(JPH_COMPILER_CLANG)
+	// In clang, float_control(precise, on) also turns on floating point contraction (overriding -ffp-contract=off).
+	// This allows the compiler to generate FMA instructions, which are not compatible with cross platform determinism.
+	#ifdef JPH_CROSS_PLATFORM_DETERMINISTIC
+		#define JPH_PRECISE_MATH_CONTRACT _Pragma("clang fp contract(off)")
+	#else
+		#define JPH_PRECISE_MATH_CONTRACT
+	#endif
 	#define JPH_PRECISE_MATH_ON										\
 		_Pragma("clang diagnostic push")							\
 		_Pragma("clang diagnostic ignored \"-Wignored-pragmas\"")	\
 		_Pragma("float_control(precise, on, push)")					\
+		JPH_PRECISE_MATH_CONTRACT									\
 		_Pragma("clang diagnostic pop")
 	#define JPH_PRECISE_MATH_OFF									\
 		_Pragma("clang diagnostic push")							\
@@ -703,6 +712,17 @@ static_assert(sizeof(uint64) == 8, "Invalid size of uint64");
 #else
 	#define JPH_PRECISE_MATH_ON
 	#define JPH_PRECISE_MATH_OFF
+#endif
+
+// Same as JPH_PRECISE_MATH_ON, but when floating point exceptions are enabled this also prevents the compiler from generating code that triggers spurious exceptions.
+// MSVC can e.g. combine 2 divisions into a single SIMD division that calculates 0 / 0 in the unused lanes (this is allowed because we compile with /fp:except-).
+// Use JPH_PRECISE_MATH_OFF to restore the previous state.
+#if defined(JPH_COMPILER_MSVC) && defined(JPH_FLOATING_POINT_EXCEPTIONS_ENABLED)
+	#define JPH_PRECISE_MATH_ON_WITH_EXCEPTIONS						\
+		JPH_PRECISE_MATH_ON											\
+		__pragma(float_control(except, on))
+#else
+	#define JPH_PRECISE_MATH_ON_WITH_EXCEPTIONS JPH_PRECISE_MATH_ON
 #endif
 
 // Check if Thread Sanitizer is enabled

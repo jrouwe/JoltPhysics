@@ -8,6 +8,9 @@
 
 JPH_NAMESPACE_BEGIN
 
+// Prevent MSVC from combining the 2 divisions in GetClosestPoint into a SIMD division that triggers an invalid operation exception
+JPH_PRECISE_MATH_ON_WITH_EXCEPTIONS
+
 /// Ellipse centered around the origin
 /// @see https://en.wikipedia.org/wiki/Ellipse
 class Ellipse
@@ -79,5 +82,7 @@ private:
 	float			mA;				///< Radius along X-axis
 	float			mB;				///< Radius along Y-axis
 };
+
+JPH_PRECISE_MATH_OFF
 
 JPH_NAMESPACE_END

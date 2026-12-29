@@ -7,7 +7,6 @@
 JPH_SHADER_BIND_BEGIN(JPH_HairUpdateStrands)
 	JPH_SHADER_BIND_BUFFER(JPH_uint, gVerticesFixed)
 	JPH_SHADER_BIND_BUFFER(JPH_uint, gStrandFractions)
-	JPH_SHADER_BIND_BUFFER(JPH_float3, gInitialPositions)
 	JPH_SHADER_BIND_BUFFER(JPH_uint, gOmega0s)
 	JPH_SHADER_BIND_BUFFER(JPH_float, gInitialLengths)
 	JPH_SHADER_BIND_BUFFER(JPH_uint, gStrandVertexCounts)

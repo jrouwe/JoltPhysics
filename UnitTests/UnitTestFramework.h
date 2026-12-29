@@ -9,6 +9,7 @@
 
 // Disable common warnings
 JPH_SUPPRESS_WARNINGS
+JPH_MSVC_SUPPRESS_WARNING(4746) // volatile access of 'X' is subject to / volatile : <iso | ms> setting; consider using __iso_volatile_load / store intrinsic functions
 JPH_CLANG_SUPPRESS_WARNING("-Wheader-hygiene")
 JPH_CLANG_SUPPRESS_UNIQUE_OBJECT_DUPLICATION_WARNING
 #ifdef JPH_DOUBLE_PRECISION

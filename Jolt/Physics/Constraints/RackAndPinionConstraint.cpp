@@ -126,7 +126,7 @@ bool RackAndPinionConstraint::SolvePositionConstraint(float inDeltaTime, float i
 		return false;
 	}
 
-	float error = CenterAngleAroundZero(fmod(rotation - mRatio * translation, 2.0f * JPH_PI));
+	float error = CenterAngleAroundZero(rotation - mRatio * translation);
 	if (error == 0.0f)
 		return false;
 

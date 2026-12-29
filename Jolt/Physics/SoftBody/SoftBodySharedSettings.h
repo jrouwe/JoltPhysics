@@ -217,7 +217,7 @@ public:
 		uint32			GetMinVertexIndex() const					{ return min(min(mVertex[0], mVertex[1]), min(mVertex[2], mVertex[3])); }
 
 		uint32			mVertex[4];									///< Indices of the vertices that form the tetrahedron
-		float			mSixRestVolume = 1.0f;						///< 6 times the rest volume of the tetrahedron, calculated by CalculateVolumeConstraintVolumes
+		float			mSixRestVolume = 1.0f;						///< 6 times the signed rest volume of the tetrahedron: (x2 - x1) x (x3 - x1) . (x4 - x1), calculated by CalculateVolumeConstraintVolumes
 		float			mCompliance = 0.0f;							///< Inverse of the stiffness of the constraint
 	};
 

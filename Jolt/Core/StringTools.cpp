@@ -27,6 +27,10 @@ String StringFormat(const char *inFMT, ...)
 
 void StringReplace(String &ioString, const string_view &inSearch, const string_view &inReplace)
 {
+	// An empty string can be found everywhere, so this would never finish
+	if (inSearch.empty())
+		return;
+
 	size_t index = 0;
 	for (;;)
 	{

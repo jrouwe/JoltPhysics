@@ -85,16 +85,16 @@ JPH_INLINE void ContactConstraintManager::WorldContactPoint<Type1, Type2>::Calcu
 			// So, when we apply restitution, we cancel the added velocity due to these forces.
 			Vec3 relative_acceleration;
 
-			// Calculate effect of gravity
-			if constexpr (Type1 != EMotionType::Static && Type2 != EMotionType::Static)
+			// Calculate effect of gravity (which is only applied to dynamic bodies)
+			if constexpr (Type1 == EMotionType::Dynamic && Type2 == EMotionType::Dynamic)
 				relative_acceleration = inGravity * (mp2->GetGravityFactor() - mp1->GetGravityFactor());
-			else if constexpr (Type1 != EMotionType::Static)
+			else if constexpr (Type1 == EMotionType::Dynamic)
 				relative_acceleration = -inGravity * mp1->GetGravityFactor();
-			else if constexpr (Type2 != EMotionType::Static)
+			else if constexpr (Type2 == EMotionType::Dynamic)
 				relative_acceleration = inGravity * mp2->GetGravityFactor();
 			else
 			{
-				JPH_ASSERT(false, "Static vs static makes no sense");
+				JPH_ASSERT(false, "At least one of the bodies must be dynamic");
 				relative_acceleration = Vec3::sZero();
 			}
 

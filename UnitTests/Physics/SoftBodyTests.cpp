@@ -1005,4 +1005,294 @@ TEST_SUITE("SoftBodyTests")
 			CHECK_APPROX_EQUAL(min_y, 0.0f, 1.0e-5f);
 		}
 	}
+
+	// Test that CreateConstraints creates every edge of a closed mesh exactly once
+	TEST_CASE("TestCreateConstraintsClosedMesh")
+	{
+		// Create a tetrahedron, all edges are shared by 2 faces
+		Ref<SoftBodySharedSettings> settings = new SoftBodySharedSettings;
+		for (const Float3 &position : { Float3(0, 0, 0), Float3(1, 0, 0), Float3(0, 1, 0), Float3(0, 0, 1) })
+			settings->mVertices.push_back(Vertex(position));
+		settings->AddFace(SoftBodySharedSettings::Face(0, 2, 1));
+		settings->AddFace(SoftBodySharedSettings::Face(0, 1, 3));
+		settings->AddFace(SoftBodySharedSettings::Face(0, 3, 2));
+		settings->AddFace(SoftBodySharedSettings::Face(1, 2, 3));
+
+		VertexAttributes attributes(0.0f, 0.0f, FLT_MAX);
+		settings->CreateConstraints(&attributes, 1, EBendType::None);
+
+		CHECK(settings->mEdgeConstraints.size() == 6);
+		for (size_t i = 0; i < settings->mEdgeConstraints.size(); ++i)
+			for (size_t j = i + 1; j < settings->mEdgeConstraints.size(); ++j)
+			{
+				const SoftBodySharedSettings::Edge &e1 = settings->mEdgeConstraints[i], &e2 = settings->mEdgeConstraints[j];
+				CHECK(!(e1.mVertex[0] == e2.mVertex[0] && e1.mVertex[1] == e2.mVertex[1]));
+				CHECK(!(e1.mVertex[0] == e2.mVertex[1] && e1.mVertex[1] == e2.mVertex[0]));
+			}
+	}
+
+	// Test that a volume constraint works independent of the winding order of the tetrahedron and that an inverted tetrahedron recovers
+	TEST_CASE("TestVolumeConstraintOrientation")
+	{
+		for (bool flip : { false, true })
+			for (float scale : { 0.8f, 1.2f, -0.8f, -1.2f })
+			{
+				PhysicsTestContext c;
+				c.ZeroGravity();
+
+				Ref<SoftBodySharedSettings> settings = new SoftBodySharedSettings;
+				for (const Float3 &position : { Float3(0, 0, 0), Float3(1, 0, 0), Float3(0, 1, 0), Float3(0, 0, 1) })
+					settings->mVertices.push_back(Vertex(position));
+				settings->mVolumeConstraints.push_back(flip? SoftBodySharedSettings::Volume(0, 2, 1, 3) : SoftBodySharedSettings::Volume(0, 1, 2, 3));
+				settings->CalculateVolumeConstraintVolumes();
+				settings->Optimize();
+
+				SoftBodyCreationSettings sb_settings(settings, RVec3::sZero(), Quat::sIdentity(), Layers::MOVING);
+				sb_settings.mAllowSleeping = false;
+				sb_settings.mLinearDamping = 1000.0f; // Remove all velocity every sub step. The constraint creates a large velocity when it corrects the volume and without damping the vertices would move so far apart that the volume can no longer be calculated accurately.
+				Body &body = *c.GetBodyInterface().CreateSoftBody(sb_settings);
+				c.GetBodyInterface().AddBody(body.GetID(), EActivation::Activate);
+				SoftBodyMotionProperties *mp = static_cast<SoftBodyMotionProperties *>(body.GetMotionProperties());
+
+				// Displace the last vertex
+				mp->GetVertex(3).mPosition *= scale;
+
+				c.Simulate(0.5f);
+
+				// The volume should be restored and the tetrahedron should not be inside out
+				Vec3 x0 = mp->GetVertex(0).mPosition;
+				float six_volume = (mp->GetVertex(1).mPosition - x0).Cross(mp->GetVertex(2).mPosition - x0).Dot(mp->GetVertex(3).mPosition - x0);
+				INFO("flip: ", flip, " scale: ", scale);
+				CHECK_APPROX_EQUAL(six_volume, 1.0f, 1.0e-2f);
+			}
+	}
+
+	// Test that a force is applied in world space, also when the soft body is rotated
+	TEST_CASE("TestApplyForceRotatedSoftBody")
+	{
+		PhysicsTestContext c;
+		c.ZeroGravity();
+		BodyInterface &bi = c.GetBodyInterface();
+
+		SoftBodyCreationSettings sb_settings(SoftBodySharedSettings::sCreateCube(3, 0.25f), RVec3::sZero(), Quat::sRotation(Vec3::sAxisZ(), 0.5f * JPH_PI), Layers::MOVING);
+		sb_settings.mMakeRotationIdentity = false;
+		sb_settings.mLinearDamping = 0.0f;
+		Body &body = *bi.CreateSoftBody(sb_settings);
+		bi.AddBody(body.GetID(), EActivation::Activate);
+
+		const Vec3 cAcceleration(1, 2, 3);
+		c.Simulate(1.0f, [&]() { bi.AddForce(body.GetID(), cAcceleration / body.GetMotionProperties()->GetInverseMass()); });
+		CHECK_APPROX_EQUAL(body.GetLinearVelocity(), cAcceleration, 1.0e-2f);
+	}
+
+	// Test that a soft body that has a rotation behaves the same as one that has its rotation baked into the vertices when colliding with a body with limited degrees of freedom
+	TEST_CASE("TestRotatedSoftBodyVsLimitedDOFs")
+	{
+		Vec3 angular_velocity[2];
+		for (int i = 0; i < 2; ++i)
+		{
+			PhysicsTestContext c;
+			c.ZeroGravity();
+			BodyInterface &bi = c.GetBodyInterface();
+
+			// Box that can only rotate around Y
+			BodyCreationSettings box_settings(new BoxShape(Vec3(0.5f, 0.5f, 1.0f)), RVec3::sZero(), Quat::sIdentity(), EMotionType::Dynamic, Layers::MOVING);
+			box_settings.mAllowedDOFs = EAllowedDOFs::RotationY;
+			box_settings.mAngularDamping = 0.0f;
+			Body &box = *bi.CreateBody(box_settings);
+			bi.AddBody(box.GetID(), EActivation::Activate);
+
+			// Throw a soft body against the side of the box
+			SoftBodyCreationSettings sb_settings(SoftBodySharedSettings::sCreateCube(3, 0.25f), RVec3(-1.0f, 0, 0.7f), Quat::sRotation(Vec3::sAxisX(), 0.5f * JPH_PI), Layers::MOVING);
+			sb_settings.mMakeRotationIdentity = i == 0;
+			Body &soft_body = *bi.CreateSoftBody(sb_settings);
+			bi.AddBody(soft_body.GetID(), EActivation::Activate);
+			for (SoftBodyVertex &v : static_cast<SoftBodyMotionProperties *>(soft_body.GetMotionProperties())->GetVertices())
+				v.mVelocity = soft_body.GetRotation().Conjugated() * Vec3(5, 0, 0);
+
+			c.Simulate(0.25f);
+			angular_velocity[i] = box.GetAngularVelocity();
+		}
+
+		CHECK(angular_velocity[0].GetY() > 0.01f);
+		CHECK_APPROX_EQUAL(angular_velocity[0], angular_velocity[1], 0.05f * angular_velocity[0].Length());
+	}
+
+	// Test that a kinematic body drags a soft body along through friction
+	TEST_CASE("TestSoftBodyOnMovingKinematicBody")
+	{
+		PhysicsTestContext c;
+		BodyInterface &bi = c.GetBodyInterface();
+
+		// Platform with top at y = 0
+		const Vec3 cVelocity(1, 0, 0);
+		BodyCreationSettings platform_settings(new BoxShape(Vec3(10, 0.5f, 10)), RVec3(0, -0.5f, 0), Quat::sIdentity(), EMotionType::Kinematic, Layers::MOVING);
+		platform_settings.mLinearVelocity = cVelocity;
+		platform_settings.mLinearDamping = 0.0f;
+		platform_settings.mFriction = 1.0f;
+		BodyID platform_id = bi.CreateAndAddBody(platform_settings, EActivation::Activate);
+
+		// Soft body on top of the platform
+		SoftBodyCreationSettings sb_settings(SoftBodySharedSettings::sCreateCube(3, 0.25f), RVec3(0, 0.25f, 0), Quat::sIdentity(), Layers::MOVING);
+		sb_settings.mFriction = 1.0f;
+		sb_settings.mAllowSleeping = false;
+		BodyID soft_body_id = bi.CreateAndAddSoftBody(sb_settings, EActivation::Activate);
+
+		c.Simulate(2.0f);
+
+		// The soft body should move with the platform and the kinematic body should not be affected
+		CHECK_APPROX_EQUAL(bi.GetLinearVelocity(soft_body_id), cVelocity, 0.05f);
+		CHECK(bi.GetLinearVelocity(platform_id) == cVelocity);
+	}
+
+	// Test that a soft body with all vertices on a line (no inertia around that line) has a finite inverse inertia
+	TEST_CASE("TestSoftBodyInertiaVerticesOnLine")
+	{
+		PhysicsTestContext c;
+
+		Ref<SoftBodySharedSettings> settings = new SoftBodySharedSettings;
+		settings->mVertices = { Vertex(Float3(-1, 0, 0)), Vertex(Float3(1, 0, 0)) };
+		settings->Optimize();
+
+		const Body &body = *c.GetBodyInterface().CreateSoftBody(SoftBodyCreationSettings(settings, RVec3::sZero(), Quat::sIdentity(), Layers::MOVING));
+		Mat44 inv_inertia = body.GetInverseInertia();
+		CHECK(inv_inertia(0, 0) > 0.0f);
+		CHECK(inv_inertia(0, 0) < 1.0e6f);
+
+		// 2 vertices of 1 kg at distance 1 m
+		CHECK_APPROX_EQUAL(inv_inertia(1, 1), 0.5f, 1.0e-4f);
+		CHECK_APPROX_EQUAL(inv_inertia(2, 2), 0.5f, 1.0e-4f);
+	}
+
+	// Test that the back stop is ignored for a skinned vertex that doesn't have a normal
+	TEST_CASE("TestSkinnedBackStopWithoutNormal")
+	{
+		PhysicsTestContext c;
+		c.ZeroGravity();
+
+		// Single skinned vertex without faces
+		Ref<SoftBodySharedSettings> settings = new SoftBodySharedSettings;
+		settings->mVertices = { Vertex(Float3(0, 0, 0)) };
+		settings->mInvBindMatrices.push_back(SoftBodySharedSettings::InvBind(0, Mat44::sIdentity()));
+		SoftBodySharedSettings::Skinned skinned(0, 0.1f, 0.05f, 40.0f);
+		skinned.mWeights[0] = SoftBodySharedSettings::SkinWeight(0, 1.0f);
+		settings->mSkinnedConstraints.push_back(skinned);
+		settings->CalculateSkinnedConstraintNormals();
+		settings->Optimize();
+
+		SoftBodyCreationSettings sb_settings(settings, RVec3::sZero(), Quat::sIdentity(), Layers::MOVING);
+		sb_settings.mUpdatePosition = false;
+		Body &body = *c.GetBodyInterface().CreateSoftBody(sb_settings);
+		c.GetBodyInterface().AddBody(body.GetID(), EActivation::Activate);
+		SoftBodyMotionProperties *mp = static_cast<SoftBodyMotionProperties *>(body.GetMotionProperties());
+
+		Mat44 joint = Mat44::sIdentity();
+		mp->SkinVertices(body.GetCenterOfMassTransform(), &joint, 1, true, *c.GetTempAllocator());
+
+		// Move the vertex within the max distance, it should not be pushed further away
+		const Vec3 cPosition(0.01f, 0, 0);
+		mp->GetVertex(0).mPosition = cPosition;
+		c.SimulateSingleStep();
+		CHECK_APPROX_EQUAL(mp->GetVertex(0).mPosition, cPosition);
+	}
+
+	// Test that saving the state after calling SkinVertices preserves the information that was provided by that call
+	TEST_CASE("TestSaveRestoreStateAfterSkinVertices")
+	{
+		PhysicsTestContext c;
+
+		SoftBodyCreationSettings sb_settings(sCreateSettingsWithAllConstraintTypes(), RVec3::sZero(), Quat::sIdentity(), Layers::MOVING);
+		sb_settings.mAllowSleeping = false;
+		Body &body = *c.GetBodyInterface().CreateSoftBody(sb_settings);
+		c.GetBodyInterface().AddBody(body.GetID(), EActivation::Activate);
+		SoftBodyMotionProperties *mp = static_cast<SoftBodyMotionProperties *>(body.GetMotionProperties());
+
+		Mat44 joint = Mat44::sIdentity();
+		mp->SkinVertices(body.GetCenterOfMassTransform(), &joint, 1, true, *c.GetTempAllocator());
+		c.Simulate(0.25f);
+
+		// Move the joint and save the state before simulating
+		joint = Mat44::sTranslation(Vec3(0, 0.2f, 0));
+		mp->SkinVertices(body.GetCenterOfMassTransform(), &joint, 1, false, *c.GetTempAllocator());
+		StateRecorderImpl state;
+		c.GetSystem()->SaveState(state);
+		RMat44 skin_transform = mp->GetSkinnedVertexTransform();
+
+		auto simulate_and_record = [&c, mp]() {
+			c.SimulateSingleStep();
+			Array<Vec3> result;
+			for (const SoftBodyVertex &v : mp->GetVertices())
+			{
+				result.push_back(v.mPosition);
+				result.push_back(v.mVelocity);
+			}
+			return result;
+		};
+		Array<Vec3> expected = simulate_and_record();
+		CHECK(mp->GetSkinnedVertexTransform() != skin_transform);
+
+		state.Rewind();
+		CHECK(c.GetSystem()->RestoreState(state));
+		CHECK(mp->GetSkinnedVertexTransform() == skin_transform);
+		CHECK(simulate_and_record() == expected);
+	}
+
+	// Test that a kinematic rod keeps its angular velocity just like a kinematic vertex keeps its velocity
+	TEST_CASE("TestKinematicRodAngularVelocity")
+	{
+		PhysicsTestContext c;
+
+		Ref<SoftBodySharedSettings> settings = new SoftBodySharedSettings;
+		settings->mVertices = { Vertex(Float3(0, 0, 0), Float3(0, 0, 0), 0.0f), Vertex(Float3(0, 0, 1), Float3(0, 0, 0), 0.0f) };
+		settings->mRodStretchShearConstraints = { { 0, 1 } };
+		settings->CalculateRodProperties();
+		settings->Optimize();
+
+		SoftBodyCreationSettings sb_settings(settings, RVec3::sZero(), Quat::sIdentity(), Layers::MOVING);
+		sb_settings.mAllowSleeping = false;
+		Body &body = *c.GetBodyInterface().CreateSoftBody(sb_settings);
+		c.GetBodyInterface().AddBody(body.GetID(), EActivation::Activate);
+		SoftBodyMotionProperties *mp = static_cast<SoftBodyMotionProperties *>(body.GetMotionProperties());
+
+		// Give the vertices and the rod a velocity
+		const Vec3 cVelocity(1, 0, 0);
+		const Vec3 cAngularVelocity(0, 0, 2);
+		for (SoftBodyVertex &v : mp->GetVertices())
+			v.mVelocity = cVelocity;
+		mp->SetRodAngularVelocity(0, cAngularVelocity);
+
+		c.Simulate(1.0f);
+
+		for (const SoftBodyVertex &v : mp->GetVertices())
+			CHECK(v.mVelocity == cVelocity);
+		CHECK_APPROX_EQUAL(mp->GetRodAngularVelocity(0), cAngularVelocity, 1.0e-4f);
+		CHECK_APPROX_EQUAL(mp->GetRodRotation(0), Quat::sRotation(Vec3::sAxisZ(), 2.0f) * settings->mRodStretchShearConstraints[0].mBishop, 1.0e-3f);
+	}
+
+	// Test that a sensor takes the vertex radius into account
+	TEST_CASE("TestSensorVertexRadius")
+	{
+		for (float vertex_radius : { 0.0f, 0.04f, 0.06f })
+		{
+			PhysicsTestContext c;
+			c.ZeroGravity();
+			BodyInterface &bi = c.GetBodyInterface();
+
+			LoggingSoftBodyContactListener listener;
+			c.GetSystem()->SetSoftBodyContactListener(&listener);
+
+			// Soft body with its bottom at y = 0
+			SoftBodyCreationSettings sb_settings(SoftBodySharedSettings::sCreateCube(3, 0.25f), RVec3(0, 0.25f, 0), Quat::sIdentity(), Layers::MOVING);
+			sb_settings.mVertexRadius = vertex_radius;
+			BodyID soft_body_id = bi.CreateAndAddSoftBody(sb_settings, EActivation::Activate);
+
+			// Sensor with its top 5 cm below the soft body
+			BodyCreationSettings sensor_settings(new BoxShape(Vec3::sReplicate(0.5f)), RVec3(0, -0.55f, 0), Quat::sIdentity(), EMotionType::Static, Layers::SENSOR);
+			sensor_settings.mIsSensor = true;
+			BodyID sensor_id = bi.CreateAndAddBody(sensor_settings, EActivation::DontActivate);
+
+			c.SimulateSingleStep();
+			CHECK(listener.Contains(LoggingSoftBodyContactListener::EType::Add, soft_body_id, sensor_id) == (vertex_radius > 0.05f));
+		}
+	}
 }

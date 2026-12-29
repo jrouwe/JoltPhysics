@@ -363,6 +363,7 @@ JPH_DECLARE_RTTI_FOR_FACTORY(JPH_NO_EXPORT, SoftBodyKinematicTest)
 JPH_DECLARE_RTTI_FOR_FACTORY(JPH_NO_EXPORT, SoftBodyUpdatePositionTest)
 JPH_DECLARE_RTTI_FOR_FACTORY(JPH_NO_EXPORT, SoftBodyStressTest)
 JPH_DECLARE_RTTI_FOR_FACTORY(JPH_NO_EXPORT, SoftBodyVsFastMovingTest)
+JPH_DECLARE_RTTI_FOR_FACTORY(JPH_NO_EXPORT, SoftBodyVsKinematicTest)
 JPH_DECLARE_RTTI_FOR_FACTORY(JPH_NO_EXPORT, SoftBodyVertexRadiusTest)
 JPH_DECLARE_RTTI_FOR_FACTORY(JPH_NO_EXPORT, SoftBodyContactListenerTest)
 JPH_DECLARE_RTTI_FOR_FACTORY(JPH_NO_EXPORT, SoftBodyCustomUpdateTest)
@@ -376,6 +377,7 @@ static TestNameAndRTTI sSoftBodyTests[] =
 {
 	{ "Soft Body vs Shapes",				JPH_RTTI(SoftBodyShapesTest) },
 	{ "Soft Body vs Fast Moving",			JPH_RTTI(SoftBodyVsFastMovingTest) },
+	{ "Soft Body vs Kinematic",				JPH_RTTI(SoftBodyVsKinematicTest) },
 	{ "Soft Body Friction",					JPH_RTTI(SoftBodyFrictionTest) },
 	{ "Soft Body Restitution",				JPH_RTTI(SoftBodyRestitutionTest) },
 	{ "Soft Body Pressure",					JPH_RTTI(SoftBodyPressureTest) },

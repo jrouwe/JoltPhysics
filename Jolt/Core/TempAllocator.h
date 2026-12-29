@@ -67,14 +67,13 @@ public:
 		}
 		else
 		{
-			size_t new_top = mTop + AlignUp(inSize, alignment_size);
-			if (new_top > mSize)
+			if (!CanAllocate(inSize))
 			{
 				Trace("TempAllocator: Out of memory trying to allocate %u bytes", inSize);
 				std::abort();
 			}
 			void *address = mBase + mTop;
-			mTop = new_top;
+			mTop += AlignUp(size_t(inSize), alignment_size);
 			return address;
 		}
 	}
@@ -88,7 +87,7 @@ public:
 		}
 		else
 		{
-			mTop -= AlignUp(inSize, alignment_size);
+			mTop -= AlignUp(size_t(inSize), alignment_size);
 			if (mBase + mTop != inAddress)
 			{
 				Trace("TempAllocator: Freeing in the wrong order");
@@ -118,7 +117,8 @@ public:
 	/// Check if an allocation of inSize can be made in this fixed buffer allocator
 	bool							CanAllocate(uint inSize) const
 	{
-		return mTop + AlignUp(inSize, alignment_size) <= mSize;
+		return inSize <= mSize // Checked separately so that aligning the size cannot overflow on 32-bit platforms
+			&& AlignUp(size_t(inSize), alignment_size) <= mSize - mTop;
 	}
 
 	/// Check if memory block at inAddress is owned by this allocator

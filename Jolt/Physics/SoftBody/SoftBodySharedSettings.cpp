@@ -250,7 +250,8 @@ void SoftBodySharedSettings::CreateConstraints(const VertexAttributes *inVertexA
 		bool is_shear = false;
 
 		// Test if there are any shared edges
-		for (Array<EdgeHelper>::size_type j = i + 1; j < edges.size(); ++j)
+		Array<EdgeHelper>::size_type j = i + 1;
+		for (; j < edges.size(); ++j)
 		{
 			const EdgeHelper &e1 = edges[j];
 			if (e0.mVertex[0] == e1.mVertex[0] && e0.mVertex[1] == e1.mVertex[1])
@@ -312,12 +313,11 @@ void SoftBodySharedSettings::CreateConstraints(const VertexAttributes *inVertexA
 				}
 			}
 			else
-			{
-				// Start iterating from the first non-shared edge
-				i = j - 1;
 				break;
-			}
 		}
+
+		// Continue iterating from the first non-shared edge
+		i = j - 1;
 
 		// Create a edge constraint for the current edge
 		add_edge(e0.mVertex[0], e0.mVertex[1], is_shear? a0.mShearCompliance : a0.mCompliance, is_shear? a1.mShearCompliance : a1.mCompliance);
@@ -550,7 +550,7 @@ void SoftBodySharedSettings::CalculateVolumeConstraintVolumes()
 		Vec3 x1x3 = x3 - x1;
 		Vec3 x1x4 = x4 - x1;
 
-		v.mSixRestVolume = abs(x1x2.Cross(x1x3).Dot(x1x4));
+		v.mSixRestVolume = x1x2.Cross(x1x3).Dot(x1x4);
 	}
 }
 

@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "UnitTestFramework.h"
+#include "NoAddressOf.h"
 
 TEST_SUITE("ArrayTest")
 {
@@ -283,6 +284,32 @@ TEST_SUITE("ArrayTest")
 		arr.push_back(std::move(arr2));
 		CHECK(arr2.size() == 0);
 		CHECK(arr[0] == Array<int>({ 1, 2, 3 }));
+	}
+
+	TEST_CASE("TestNoAddressOf")
+	{
+		const NoAddressOf value(2);
+
+		Array<NoAddressOf> arr;
+		arr.push_back(NoAddressOf(1));
+		arr.push_back(value);
+		arr.emplace_back(3);
+		CHECK(arr == Array<NoAddressOf>({ NoAddressOf(1), NoAddressOf(2), NoAddressOf(3) }));
+
+		arr.insert(arr.begin(), value);
+		const Array<NoAddressOf> to_insert = { value };
+		arr.insert(arr.end(), to_insert.begin(), to_insert.end());
+		arr.erase(arr.begin() + 1);
+		CHECK(arr == Array<NoAddressOf>({ NoAddressOf(2), NoAddressOf(2), NoAddressOf(3), NoAddressOf(2) }));
+
+		Array<NoAddressOf> arr2(arr);
+		CHECK(arr2 == arr);
+		arr2 = { NoAddressOf(4) };
+		CHECK(arr2 == Array<NoAddressOf>({ NoAddressOf(4) }));
+		arr2 = arr;
+		CHECK(arr2 == arr);
+		arr2 = Array<NoAddressOf>(3, value);
+		CHECK(arr2 == Array<NoAddressOf>({ NoAddressOf(2), NoAddressOf(2), NoAddressOf(2) }));
 	}
 
 	TEST_CASE("TestEmplaceBack")
