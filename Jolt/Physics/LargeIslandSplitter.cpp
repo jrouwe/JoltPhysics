@@ -51,7 +51,7 @@ LargeIslandSplitter::EStatus LargeIslandSplitter::Splits::FetchNextBatch(uint32 
 	}
 
 	// Then try to actually get the batch
-	uint64 status = mStatus.fetch_add(cBatchSize, memory_order_acquire);
+	uint64 status = mStatus.fetch_add(inBatchSize, memory_order_acquire);
 	int sub_step = sGetSubStep(status);
 	if (sub_step >= mNumSubSteps)
 		return EStatus::AllBatchesDone;
