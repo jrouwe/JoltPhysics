@@ -32,7 +32,6 @@ on:
 
 jobs:
   linux_clang:
-    if: false # TEMPORARY: disabled to iterate faster on ARM
     runs-on: ubuntu-26.04
     name: Linux Clang Determinism Check
 
@@ -64,7 +63,6 @@ jobs:
       run: ./PerformanceTest -q=Discrete -t=max -s=CharacterVirtual -validate_hash=${CHARACTER_VIRTUAL_HASH}
 
   linux_clang_double:
-    if: false # TEMPORARY: disabled to iterate faster on ARM
     runs-on: ubuntu-26.04
     name: Linux Clang Double Determinism Check
 
@@ -96,7 +94,6 @@ jobs:
       run: ./PerformanceTest -q=Discrete -t=max -s=CharacterVirtual -validate_hash=${CHARACTER_VIRTUAL_HASH_DOUBLE}
 
   linux_clang_avx512:
-    if: false # TEMPORARY: disabled to iterate faster on ARM
     runs-on: ubuntu-26.04
     name: Linux Clang AVX512 Determinism Check
 
@@ -142,7 +139,6 @@ jobs:
       run: ${{env.SDE_PATH}}/sde64 -skx -- ./PerformanceTest -q=Discrete -t=max -s=CharacterVirtual -validate_hash=${CHARACTER_VIRTUAL_HASH}
 
   linux_gcc:
-    if: false # TEMPORARY: disabled to iterate faster on ARM
     runs-on: ubuntu-26.04
     name: Linux GCC Determinism Check
 
@@ -174,7 +170,6 @@ jobs:
       run: ./PerformanceTest -q=Discrete -t=max -s=CharacterVirtual -validate_hash=${CHARACTER_VIRTUAL_HASH}
 
   msvc_cl:
-    if: false # TEMPORARY: disabled to iterate faster on ARM
     runs-on: windows-2025-vs2026
     name: Visual Studio CL Determinism Check
 
@@ -208,7 +203,6 @@ jobs:
       run: ./PerformanceTest -q=Discrete -t=max -s=CharacterVirtual "-validate_hash=$env:CHARACTER_VIRTUAL_HASH"
 
   msvc_cl_32:
-    if: false # TEMPORARY: disabled to iterate faster on ARM
     runs-on: windows-2025-vs2026
     name: Visual Studio CL 32-bit Determinism Check
 
@@ -275,7 +269,6 @@ jobs:
       run: ./PerformanceTest -q=Discrete -t=max -s=CharacterVirtual "-validate_hash=$env:CHARACTER_VIRTUAL_HASH"
 
   macos:
-    if: false # TEMPORARY: disabled to iterate faster on ARM
     runs-on: macos-latest
     name: macOS Determinism Check
     env:
@@ -320,7 +313,6 @@ jobs:
       run: ./PerformanceTest -q=Discrete -t=max -s=CharacterVirtual -validate_hash=${CHARACTER_VIRTUAL_HASH}
 
   macos_double:
-    if: false # TEMPORARY: disabled to iterate faster on ARM
     runs-on: macos-latest
     name: macOS Double Determinism Check
     env:
@@ -463,7 +455,6 @@ jobs:
       run: ./PerformanceTest -q=Discrete -t=max -s=CharacterVirtual -validate_hash=${CHARACTER_VIRTUAL_HASH}
 
   riscv_gcc:
-    if: false # TEMPORARY: disabled to iterate faster on ARM
     runs-on: ubuntu-26.04
     name: RISC-V GCC Determinism Check
     steps:
@@ -498,7 +489,6 @@ jobs:
       run: qemu-riscv64 -L /usr/riscv64-linux-gnu/ ./PerformanceTest -q=Discrete -t=max -s=CharacterVirtual -validate_hash=${CHARACTER_VIRTUAL_HASH}
 
   riscv_clang_rvv:
-    if: false # TEMPORARY: disabled to iterate faster on ARM
     runs-on: ubuntu-26.04
     name: RISC-V Clang RVV Determinism Check
     steps:
@@ -534,7 +524,6 @@ jobs:
       run: qemu-riscv64 -L /usr/riscv64-linux-gnu/ ./PerformanceTest -q=Discrete -t=max -s=CharacterVirtual -validate_hash=${CHARACTER_VIRTUAL_HASH}
 
   powerpcle_gcc:
-    if: false # TEMPORARY: disabled to iterate faster on ARM
     runs-on: ubuntu-26.04
     name: PowerPC Little Endian GCC Determinism Check
     steps:
@@ -567,7 +556,6 @@ jobs:
 #      run: qemu-ppc64le -L /usr/powerpc64le-linux-gnu/ ./PerformanceTest -q=LinearCast -t=max -s=Pyramid -validate_hash=${PYRAMID_HASH}
 
   powerpcle_gcc_vsx:
-    if: false # TEMPORARY: disabled to iterate faster on ARM
     runs-on: ubuntu-26.04
     name: PowerPC Little Endian GCC VSX Determinism Check
     steps:
@@ -600,7 +588,6 @@ jobs:
 #      run: qemu-ppc64le -L /usr/powerpc64le-linux-gnu/ ./PerformanceTest -q=LinearCast -t=max -s=Pyramid -validate_hash=${PYRAMID_HASH}
 
   loongarch_gcc:
-    if: false # TEMPORARY: disabled to iterate faster on ARM
     runs-on: ubuntu-26.04
     name: LoongArch GCC Determinism Check
     steps:
@@ -633,7 +620,6 @@ jobs:
 #      run: qemu-loongarch64 -L /usr/loongarch64-linux-gnu/ ./PerformanceTest -q=LinearCast -t=max -s=Pyramid -validate_hash=${PYRAMID_HASH}
 
   emscripten:
-    if: false # TEMPORARY: disabled to iterate faster on ARM
     runs-on: ubuntu-26.04
     name: Emscripten WASM32 Determinism Check
 
@@ -675,7 +661,6 @@ jobs:
       run: node PerformanceTest.js -q=Discrete -t=max -s=CharacterVirtual -validate_hash=${CHARACTER_VIRTUAL_HASH}
 
   emscripten64:
-    if: false # TEMPORARY: disabled to iterate faster on ARM
     runs-on: ubuntu-26.04
     name: Emscripten WASM64 Determinism Check
 

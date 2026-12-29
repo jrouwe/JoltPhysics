@@ -21,7 +21,6 @@ env:
 
 jobs:
   linux-clang:
-    if: false # TEMPORARY: disabled to iterate faster on ARM
     runs-on: ubuntu-26.04
     name: Linux Clang
     strategy:
@@ -51,7 +50,6 @@ jobs:
       run: ctest --output-on-failure --verbose
 
   linux-clang-check-global-new:
-    if: false # TEMPORARY: disabled to iterate faster on ARM
     runs-on: ubuntu-26.04
     name: Linux Clang Check Global New
 
@@ -72,7 +70,6 @@ jobs:
       run: ./check_global_new.sh Linux_Debug clang-query-${{env.UBUNTU_CLANG_VERSION}}
 
   linux_clang_tsan:
-    if: false # TEMPORARY: disabled to iterate faster on ARM
     runs-on: ubuntu-26.04
     name: Linux Clang Sanitizers
     strategy:
@@ -107,7 +104,6 @@ jobs:
       run: ./PerformanceTest -q=LinearCast -t=max -s=Ragdoll
 
   linux-clang-so:
-    if: false # TEMPORARY: disabled to iterate faster on ARM
     runs-on: ubuntu-26.04
     name: Linux Clang Shared Library
     strategy:
@@ -136,7 +132,6 @@ jobs:
       run: ctest --output-on-failure --verbose
 
   linux-clang-32-bit:
-    if: false # TEMPORARY: disabled to iterate faster on ARM
     runs-on: ubuntu-26.04
     name: Linux Clang 32-bit
     strategy:
@@ -161,7 +156,6 @@ jobs:
       run: ctest --output-on-failure --verbose
 
   linux-gcc:
-    if: false # TEMPORARY: disabled to iterate faster on ARM
     runs-on: ubuntu-26.04
     name: Linux GCC
     strategy:
@@ -190,7 +184,6 @@ jobs:
       run: ctest --output-on-failure --verbose
 
   linux-gcc-so:
-    if: false # TEMPORARY: disabled to iterate faster on ARM
     runs-on: ubuntu-26.04
     name: Linux GCC Shared Library
     strategy:
@@ -219,7 +212,6 @@ jobs:
       run: ctest --output-on-failure --verbose
 
   msys2_mingw_gcc:
-    if: false # TEMPORARY: disabled to iterate faster on ARM
     runs-on: windows-2025-vs2026
     defaults:
       run:
@@ -250,7 +242,6 @@ jobs:
       run: ctest --output-on-failure --verbose
 
   msvc_cl:
-    if: false # TEMPORARY: disabled to iterate faster on ARM
     runs-on: windows-2025-vs2026
     name: Visual Studio CL
     strategy:
@@ -274,7 +265,6 @@ jobs:
       run: ./UnitTests.exe
 
   msvc_cl_no_object_stream:
-    if: false # TEMPORARY: disabled to iterate faster on ARM
     runs-on: windows-2025-vs2026
     name: Visual Studio CL - No Object Stream
     strategy:
@@ -297,7 +287,6 @@ jobs:
       run: ./UnitTests.exe
 
   msvc_cl_dll:
-    if: false # TEMPORARY: disabled to iterate faster on ARM
     runs-on: windows-2025-vs2026
     name: Visual Studio CL Shared Library
     strategy:
@@ -320,7 +309,6 @@ jobs:
       run: ./UnitTests.exe
 
   msvc_cl_32_bit:
-    if: false # TEMPORARY: disabled to iterate faster on ARM
     runs-on: windows-2025-vs2026
     name: Visual Studio CL 32-bit
     strategy:
@@ -365,7 +353,6 @@ jobs:
       run: ./UnitTests.exe
 
   msvc_clang:
-    if: false # TEMPORARY: disabled to iterate faster on ARM
     runs-on: windows-2025-vs2026
     name: Visual Studio Clang
     strategy:
@@ -389,7 +376,6 @@ jobs:
       run: ./UnitTests.exe
 
   macos:
-    if: false # TEMPORARY: disabled to iterate faster on ARM
     runs-on: macos-latest
     name: macOS
     env:
@@ -422,7 +408,6 @@ jobs:
         ctest --output-on-failure --verbose
 
   android:
-    if: false # TEMPORARY: disabled to iterate faster on ARM
     runs-on: ubuntu-26.04
     name: Android (${{matrix.build_type}})
     env:
@@ -512,7 +497,6 @@ jobs:
         script: bash ${{github.workspace}}/Build/Android/run_unit_tests.sh ${{github.workspace}}/Build/Android/UnitTests/build 600 ${{matrix.build_type}}
 
   ios:
-    if: false # TEMPORARY: disabled to iterate faster on ARM
     runs-on: macos-latest
     name: iOS (${{matrix.build_type}})
     env:
@@ -561,7 +545,6 @@ jobs:
         grep -q "Status: SUCCESS!" UnitTests.log
 
   emscripten:
-    if: false # TEMPORARY: disabled to iterate faster on ARM
     runs-on: ubuntu-26.04
     name: Emscripten
 

@@ -14,7 +14,6 @@ on:
 
 jobs:
   check-secret:
-    if: false # TEMPORARY: disabled to iterate faster on ARM
     runs-on: ubuntu-26.04
     outputs:
       sonar-token: ${{ steps.sonar-token.outputs.defined }}
