@@ -352,4 +352,15 @@
 	#define JPH_NEON_VFMSQ_F64(inSub, inMul1, inMul2)	vfmsq_f64(inSub, inMul1, inMul2)
 #endif
 
+// VDUP_N: Replicate a float to all lanes, VMULQ_N: Multiply all lanes with a float.
+// When the float comes from lane 2 or 3 of a vector that was spilled to the stack, MSVC 19.52 restores only the lower 64 bits of that vector for vdup_n_f32 / vmulq_n_f32.
+// This makes the float 0. Going through vdupq_n_f32 restores all 128 bits.
+#ifdef JPH_COMPILER_MSVC
+	#define JPH_NEON_VDUP_N_F32(inV)			vget_low_f32(vdupq_n_f32(inV))
+	#define JPH_NEON_VMULQ_N_F32(inV1, inV2)	vmulq_f32(inV1, vdupq_n_f32(inV2))
+#else
+	#define JPH_NEON_VDUP_N_F32(inV)			vdup_n_f32(inV)
+	#define JPH_NEON_VMULQ_N_F32(inV1, inV2)	vmulq_n_f32(inV1, inV2)
+#endif
+
 #endif // JPH_USE_NEON
