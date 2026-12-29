@@ -578,8 +578,8 @@ bool Vec4::IsNaN() const
 #elif defined(JPH_USE_SSE)
 	return _mm_movemask_ps(_mm_cmpunord_ps(mValue, mValue)) != 0;
 #elif defined(JPH_USE_NEON)
-	uint32x4_t is_equal = vceqq_f32(mValue, mValue); // If a number is not equal to itself it's a NaN
-	return vaddvq_u32(vshrq_n_u32(is_equal, 31)) != 4;
+	uint32x4_t is_nan = vcgtq_u32(vandq_u32(vreinterpretq_u32_f32(mValue), vdupq_n_u32(0x7fffffffu)), vdupq_n_u32(0x7f800000u)); // Test if the absolute value is bigger than infinity using integers, comparing the value with itself is optimized away by MSVC with /fp:fast
+	return vmaxvq_u32(is_nan) != 0;
 #elif defined(JPH_USE_RVV)
 	const vfloat32m1_t v = __riscv_vle32_v_f32m1(mF32, 4);
 	const vbool32_t mask = __riscv_vmfeq_vv_f32m1_b32(v, v, 4);
@@ -620,7 +620,7 @@ Vec4 Vec4::operator * (float inV2) const
 #if defined(JPH_USE_SSE)
 	return _mm_mul_ps(mValue, _mm_set1_ps(inV2));
 #elif defined(JPH_USE_NEON)
-	return vmulq_n_f32(mValue, inV2);
+	return JPH_NEON_VMULQ_N_F32(mValue, inV2);
 #elif defined(JPH_USE_RVV)
 	Vec4 res;
 	const vfloat32m1_t src = __riscv_vle32_v_f32m1(mF32, 4);
@@ -640,7 +640,7 @@ Vec4 operator * (float inV1, Vec4Arg inV2)
 #if defined(JPH_USE_SSE)
 	return _mm_mul_ps(_mm_set1_ps(inV1), inV2.mValue);
 #elif defined(JPH_USE_NEON)
-	return vmulq_n_f32(inV2.mValue, inV1);
+	return JPH_NEON_VMULQ_N_F32(inV2.mValue, inV1);
 #elif defined(JPH_USE_RVV)
 	Vec4 res;
 	const vfloat32m1_t v1 = __riscv_vle32_v_f32m1(inV2.mF32, 4);
@@ -681,7 +681,7 @@ Vec4 &Vec4::operator *= (float inV2)
 #if defined(JPH_USE_SSE)
 	mValue = _mm_mul_ps(mValue, _mm_set1_ps(inV2));
 #elif defined(JPH_USE_NEON)
-	mValue = vmulq_n_f32(mValue, inV2);
+	mValue = JPH_NEON_VMULQ_N_F32(mValue, inV2);
 #elif defined(JPH_USE_RVV)
 	const vfloat32m1_t v1 = __riscv_vle32_v_f32m1(mF32, 4);
 	const vfloat32m1_t res = __riscv_vfmul_vf_f32m1(v1, inV2, 4);

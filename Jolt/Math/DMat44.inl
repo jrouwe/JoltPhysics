@@ -82,8 +82,8 @@ DVec3 DMat44::operator * (Vec3Arg inV) const
 	return DVec3({ low, high });
 #elif defined(JPH_USE_NEON)
 	float32x4_t t = vmulq_f32(mCol[0].mValue, vdupq_laneq_f32(inV.mValue, 0));
-	t = vmlaq_f32(t, mCol[1].mValue, vdupq_laneq_f32(inV.mValue, 1));
-	t = vmlaq_f32(t, mCol[2].mValue, vdupq_laneq_f32(inV.mValue, 2));
+	t = JPH_NEON_VFMAQ_F32(t, mCol[1].mValue, vdupq_laneq_f32(inV.mValue, 1));
+	t = JPH_NEON_VFMAQ_F32(t, mCol[2].mValue, vdupq_laneq_f32(inV.mValue, 2));
 	float64x2_t low = vaddq_f64(mCol3.mValue.val[0], vcvt_f64_f32(vget_low_f32(t)));
 	float64x2_t high = vaddq_f64(mCol3.mValue.val[1], vcvt_high_f64_f32(t));
 	return DVec3::sFixW({ low, high });
@@ -143,12 +143,12 @@ DVec3 DMat44::operator * (DVec3Arg inV) const
 	float32x4_t col0 = mCol[0].mValue;
 	float32x4_t col1 = mCol[1].mValue;
 	float32x4_t col2 = mCol[2].mValue;
-	float64x2_t t_low = vaddq_f64(mCol3.mValue.val[0], vmulq_f64(vcvt_f64_f32(vget_low_f32(col0)), xxxx));
-	t_low = vaddq_f64(t_low, vmulq_f64(vcvt_f64_f32(vget_low_f32(col1)), yyyy));
-	t_low = vaddq_f64(t_low, vmulq_f64(vcvt_f64_f32(vget_low_f32(col2)), zzzz));
-	float64x2_t t_high = vaddq_f64(mCol3.mValue.val[1], vmulq_f64(vcvt_high_f64_f32(col0), xxxx));
-	t_high = vaddq_f64(t_high, vmulq_f64(vcvt_high_f64_f32(col1), yyyy));
-	t_high = vaddq_f64(t_high, vmulq_f64(vcvt_high_f64_f32(col2), zzzz));
+	float64x2_t t_low = JPH_NEON_VFMAQ_F64(mCol3.mValue.val[0], vcvt_f64_f32(vget_low_f32(col0)), xxxx);
+	t_low = JPH_NEON_VFMAQ_F64(t_low, vcvt_f64_f32(vget_low_f32(col1)), yyyy);
+	t_low = JPH_NEON_VFMAQ_F64(t_low, vcvt_f64_f32(vget_low_f32(col2)), zzzz);
+	float64x2_t t_high = JPH_NEON_VFMAQ_F64(mCol3.mValue.val[1], vcvt_high_f64_f32(col0), xxxx);
+	t_high = JPH_NEON_VFMAQ_F64(t_high, vcvt_high_f64_f32(col1), yyyy);
+	t_high = JPH_NEON_VFMAQ_F64(t_high, vcvt_high_f64_f32(col2), zzzz);
 	return DVec3::sFixW({ t_low, t_high });
 #elif defined(JPH_USE_RVV)
 	const vfloat64m2_t xxxx = __riscv_vfmv_v_f_f64m2(inV.mF64[0], 4);
@@ -210,11 +210,11 @@ DVec3 DMat44::Multiply3x3(DVec3Arg inV) const
 	float32x4_t col1 = mCol[1].mValue;
 	float32x4_t col2 = mCol[2].mValue;
 	float64x2_t t_low = vmulq_f64(vcvt_f64_f32(vget_low_f32(col0)), xxxx);
-	t_low = vaddq_f64(t_low, vmulq_f64(vcvt_f64_f32(vget_low_f32(col1)), yyyy));
-	t_low = vaddq_f64(t_low, vmulq_f64(vcvt_f64_f32(vget_low_f32(col2)), zzzz));
+	t_low = JPH_NEON_VFMAQ_F64(t_low, vcvt_f64_f32(vget_low_f32(col1)), yyyy);
+	t_low = JPH_NEON_VFMAQ_F64(t_low, vcvt_f64_f32(vget_low_f32(col2)), zzzz);
 	float64x2_t t_high = vmulq_f64(vcvt_high_f64_f32(col0), xxxx);
-	t_high = vaddq_f64(t_high, vmulq_f64(vcvt_high_f64_f32(col1), yyyy));
-	t_high = vaddq_f64(t_high, vmulq_f64(vcvt_high_f64_f32(col2), zzzz));
+	t_high = JPH_NEON_VFMAQ_F64(t_high, vcvt_high_f64_f32(col1), yyyy);
+	t_high = JPH_NEON_VFMAQ_F64(t_high, vcvt_high_f64_f32(col2), zzzz);
 	return DVec3::sFixW({ t_low, t_high });
 #elif defined(JPH_USE_RVV)
 	const vfloat64m2_t xxxx = __riscv_vfmv_v_f_f64m2(inV.mF64[0], 4);
@@ -263,8 +263,8 @@ DMat44 DMat44::operator * (Mat44Arg inM) const
 	{
 		Type c = inM.GetColumn4(i).mValue;
 		Type t = vmulq_f32(mCol[0].mValue, vdupq_laneq_f32(c, 0));
-		t = vmlaq_f32(t, mCol[1].mValue, vdupq_laneq_f32(c, 1));
-		t = vmlaq_f32(t, mCol[2].mValue, vdupq_laneq_f32(c, 2));
+		t = JPH_NEON_VFMAQ_F32(t, mCol[1].mValue, vdupq_laneq_f32(c, 1));
+		t = JPH_NEON_VFMAQ_F32(t, mCol[2].mValue, vdupq_laneq_f32(c, 2));
 		result.mCol[i].mValue = t;
 	}
 #elif defined(JPH_USE_RVV)
@@ -317,8 +317,8 @@ DMat44 DMat44::operator * (DMat44Arg inM) const
 	{
 		Type c = inM.GetColumn4(i).mValue;
 		Type t = vmulq_f32(mCol[0].mValue, vdupq_laneq_f32(c, 0));
-		t = vmlaq_f32(t, mCol[1].mValue, vdupq_laneq_f32(c, 1));
-		t = vmlaq_f32(t, mCol[2].mValue, vdupq_laneq_f32(c, 2));
+		t = JPH_NEON_VFMAQ_F32(t, mCol[1].mValue, vdupq_laneq_f32(c, 1));
+		t = JPH_NEON_VFMAQ_F32(t, mCol[2].mValue, vdupq_laneq_f32(c, 2));
 		result.mCol[i].mValue = t;
 	}
 #elif defined(JPH_USE_RVV)

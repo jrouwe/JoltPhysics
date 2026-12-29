@@ -264,9 +264,9 @@ Mat44 Mat44::operator * (Mat44Arg inM) const
 	{
 		Type c = inM.mCol[i].mValue;
 		Type t = vmulq_f32(mCol[0].mValue, vdupq_laneq_f32(c, 0));
-		t = vmlaq_f32(t, mCol[1].mValue, vdupq_laneq_f32(c, 1));
-		t = vmlaq_f32(t, mCol[2].mValue, vdupq_laneq_f32(c, 2));
-		t = vmlaq_f32(t, mCol[3].mValue, vdupq_laneq_f32(c, 3));
+		t = JPH_NEON_VFMAQ_F32(t, mCol[1].mValue, vdupq_laneq_f32(c, 1));
+		t = JPH_NEON_VFMAQ_F32(t, mCol[2].mValue, vdupq_laneq_f32(c, 2));
+		t = JPH_NEON_VFMAQ_F32(t, mCol[3].mValue, vdupq_laneq_f32(c, 3));
 		result.mCol[i].mValue = t;
 	}
 #elif defined(JPH_USE_RVV)
@@ -320,8 +320,8 @@ Vec3 Mat44::operator * (Vec3Arg inV) const
 	return Vec3::sFixW(t);
 #elif defined(JPH_USE_NEON)
 	Type t = vmulq_f32(mCol[0].mValue, vdupq_laneq_f32(inV.mValue, 0));
-	t = vmlaq_f32(t, mCol[1].mValue, vdupq_laneq_f32(inV.mValue, 1));
-	t = vmlaq_f32(t, mCol[2].mValue, vdupq_laneq_f32(inV.mValue, 2));
+	t = JPH_NEON_VFMAQ_F32(t, mCol[1].mValue, vdupq_laneq_f32(inV.mValue, 1));
+	t = JPH_NEON_VFMAQ_F32(t, mCol[2].mValue, vdupq_laneq_f32(inV.mValue, 2));
 	t = vaddq_f32(t, mCol[3].mValue); // Don't combine this with the first mul into a fused multiply add, causes precision issues
 	return Vec3::sFixW(t);
 #elif defined(JPH_USE_RVV)
@@ -369,9 +369,9 @@ Vec4 Mat44::operator * (Vec4Arg inV) const
 	return t;
 #elif defined(JPH_USE_NEON)
 	Type t = vmulq_f32(mCol[0].mValue, vdupq_laneq_f32(inV.mValue, 0));
-	t = vmlaq_f32(t, mCol[1].mValue, vdupq_laneq_f32(inV.mValue, 1));
-	t = vmlaq_f32(t, mCol[2].mValue, vdupq_laneq_f32(inV.mValue, 2));
-	t = vmlaq_f32(t, mCol[3].mValue, vdupq_laneq_f32(inV.mValue, 3));
+	t = JPH_NEON_VFMAQ_F32(t, mCol[1].mValue, vdupq_laneq_f32(inV.mValue, 1));
+	t = JPH_NEON_VFMAQ_F32(t, mCol[2].mValue, vdupq_laneq_f32(inV.mValue, 2));
+	t = JPH_NEON_VFMAQ_F32(t, mCol[3].mValue, vdupq_laneq_f32(inV.mValue, 3));
 	return t;
 #elif defined(JPH_USE_RVV)
 	const vfloat32m1_t v0 = __riscv_vfmv_v_f_f32m1(inV.mF32[0], 4);
@@ -420,8 +420,8 @@ Vec3 Mat44::Multiply3x3(Vec3Arg inV) const
 	return Vec3::sFixW(t);
 #elif defined(JPH_USE_NEON)
 	Type t = vmulq_f32(mCol[0].mValue, vdupq_laneq_f32(inV.mValue, 0));
-	t = vmlaq_f32(t, mCol[1].mValue, vdupq_laneq_f32(inV.mValue, 1));
-	t = vmlaq_f32(t, mCol[2].mValue, vdupq_laneq_f32(inV.mValue, 2));
+	t = JPH_NEON_VFMAQ_F32(t, mCol[1].mValue, vdupq_laneq_f32(inV.mValue, 1));
+	t = JPH_NEON_VFMAQ_F32(t, mCol[2].mValue, vdupq_laneq_f32(inV.mValue, 2));
 	return Vec3::sFixW(t);
 #elif defined(JPH_USE_RVV)
 	const vfloat32m1_t v0 = __riscv_vfmv_v_f_f32m1(inV.mF32[0], 4);
@@ -481,8 +481,8 @@ Mat44 Mat44::Multiply3x3(Mat44Arg inM) const
 	{
 		Type c = inM.mCol[i].mValue;
 		Type t = vmulq_f32(mCol[0].mValue, vdupq_laneq_f32(c, 0));
-		t = vmlaq_f32(t, mCol[1].mValue, vdupq_laneq_f32(c, 1));
-		t = vmlaq_f32(t, mCol[2].mValue, vdupq_laneq_f32(c, 2));
+		t = JPH_NEON_VFMAQ_F32(t, mCol[1].mValue, vdupq_laneq_f32(c, 1));
+		t = JPH_NEON_VFMAQ_F32(t, mCol[2].mValue, vdupq_laneq_f32(c, 2));
 		result.mCol[i].mValue = t;
 	}
 #elif defined(JPH_USE_RVV)
@@ -831,10 +831,10 @@ Mat44 Mat44::Inversed() const
 
 	tmp1 = vmulq_f32(row1, row2);
 	tmp1 = JPH_NEON_SHUFFLE_F32x4(tmp1, tmp1, 1, 0, 3, 2);
-	minor0 = vaddq_f32(vmulq_f32(row3, tmp1), minor0);
+	minor0 = JPH_NEON_VFMAQ_F32(minor0, row3, tmp1);
 	Type minor3 = vmulq_f32(row0, tmp1);
 	tmp1 = JPH_NEON_SHUFFLE_F32x4(tmp1, tmp1, 2, 3, 0, 1);
-	minor0 = vsubq_f32(minor0, vmulq_f32(row3, tmp1));
+	minor0 = JPH_NEON_VFMSQ_F32(minor0, row3, tmp1);
 	minor3 = vsubq_f32(vmulq_f32(row0, tmp1), minor3);
 	minor3 = JPH_NEON_SHUFFLE_F32x4(minor3, minor3, 2, 3, 0, 1);
 
@@ -842,36 +842,36 @@ Mat44 Mat44::Inversed() const
 	tmp1 = vmulq_f32(tmp1, row3);
 	tmp1 = JPH_NEON_SHUFFLE_F32x4(tmp1, tmp1, 1, 0, 3, 2);
 	row2 = JPH_NEON_SHUFFLE_F32x4(row2, row2, 2, 3, 0, 1);
-	minor0 = vaddq_f32(vmulq_f32(row2, tmp1), minor0);
+	minor0 = JPH_NEON_VFMAQ_F32(minor0, row2, tmp1);
 	Type minor2 = vmulq_f32(row0, tmp1);
 	tmp1 = JPH_NEON_SHUFFLE_F32x4(tmp1, tmp1, 2, 3, 0, 1);
-	minor0 = vsubq_f32(minor0, vmulq_f32(row2, tmp1));
+	minor0 = JPH_NEON_VFMSQ_F32(minor0, row2, tmp1);
 	minor2 = vsubq_f32(vmulq_f32(row0, tmp1), minor2);
 	minor2 = JPH_NEON_SHUFFLE_F32x4(minor2, minor2, 2, 3, 0, 1);
 
 	tmp1 = vmulq_f32(row0, row1);
 	tmp1 = JPH_NEON_SHUFFLE_F32x4(tmp1, tmp1, 1, 0, 3, 2);
-	minor2 = vaddq_f32(vmulq_f32(row3, tmp1), minor2);
+	minor2 = JPH_NEON_VFMAQ_F32(minor2, row3, tmp1);
 	minor3 = vsubq_f32(vmulq_f32(row2, tmp1), minor3);
 	tmp1 = JPH_NEON_SHUFFLE_F32x4(tmp1, tmp1, 2, 3, 0, 1);
 	minor2 = vsubq_f32(vmulq_f32(row3, tmp1), minor2);
-	minor3 = vsubq_f32(minor3, vmulq_f32(row2, tmp1));
+	minor3 = JPH_NEON_VFMSQ_F32(minor3, row2, tmp1);
 
 	tmp1 = vmulq_f32(row0, row3);
 	tmp1 = JPH_NEON_SHUFFLE_F32x4(tmp1, tmp1, 1, 0, 3, 2);
-	minor1 = vsubq_f32(minor1, vmulq_f32(row2, tmp1));
-	minor2 = vaddq_f32(vmulq_f32(row1, tmp1), minor2);
+	minor1 = JPH_NEON_VFMSQ_F32(minor1, row2, tmp1);
+	minor2 = JPH_NEON_VFMAQ_F32(minor2, row1, tmp1);
 	tmp1 = JPH_NEON_SHUFFLE_F32x4(tmp1, tmp1, 2, 3, 0, 1);
-	minor1 = vaddq_f32(vmulq_f32(row2, tmp1), minor1);
-	minor2 = vsubq_f32(minor2, vmulq_f32(row1, tmp1));
+	minor1 = JPH_NEON_VFMAQ_F32(minor1, row2, tmp1);
+	minor2 = JPH_NEON_VFMSQ_F32(minor2, row1, tmp1);
 
 	tmp1 = vmulq_f32(row0, row2);
 	tmp1 = JPH_NEON_SHUFFLE_F32x4(tmp1, tmp1, 1, 0, 3, 2);
-	minor1 = vaddq_f32(vmulq_f32(row3, tmp1), minor1);
-	minor3 = vsubq_f32(minor3, vmulq_f32(row1, tmp1));
+	minor1 = JPH_NEON_VFMAQ_F32(minor1, row3, tmp1);
+	minor3 = JPH_NEON_VFMSQ_F32(minor3, row1, tmp1);
 	tmp1 = JPH_NEON_SHUFFLE_F32x4(tmp1, tmp1, 2, 3, 0, 1);
-	minor1 = vsubq_f32(minor1, vmulq_f32(row3, tmp1));
-	minor3 = vaddq_f32(vmulq_f32(row1, tmp1), minor3);
+	minor1 = JPH_NEON_VFMSQ_F32(minor1, row3, tmp1);
+	minor3 = JPH_NEON_VFMAQ_F32(minor3, row1, tmp1);
 
 	Type det = vmulq_f32(row0, minor0);
 	det = vdupq_n_f32(vaddvq_f32(det));

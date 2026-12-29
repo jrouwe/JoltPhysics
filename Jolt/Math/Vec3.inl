@@ -66,7 +66,7 @@ Vec3::Vec3(const Float3 &inV)
 	mValue = _mm_shuffle_ps(xy, z, _MM_SHUFFLE(0, 0, 1, 0)); // Assure Z and W are the same
 #elif defined(JPH_USE_NEON)
 	float32x2_t xy = vld1_f32(&inV.x);
-	float32x2_t zz = vdup_n_f32(inV.z); // Assure Z and W are the same
+	float32x2_t zz = JPH_NEON_VDUP_N_F32(inV.z); // Assure Z and W are the same
 	mValue = vcombine_f32(xy, zz);
 #elif defined(JPH_USE_RVV)
 	const vfloat32m1_t v = __riscv_vle32_v_f32m1(&inV.x, 3);
@@ -88,7 +88,7 @@ Vec3::Vec3(float inX, float inY, float inZ)
 	mValue = _mm_set_ps(inZ, inZ, inY, inX);
 #elif defined(JPH_USE_NEON)
 	uint32x2_t xy = vcreate_u32(static_cast<uint64>(BitCast<uint32>(inX)) | (static_cast<uint64>(BitCast<uint32>(inY)) << 32));
-	uint32x2_t zz = vreinterpret_u32_f32(vdup_n_f32(inZ));
+	uint32x2_t zz = vreinterpret_u32_f32(JPH_NEON_VDUP_N_F32(inZ));
 	mValue = vreinterpretq_f32_u32(vcombine_u32(xy, zz));
 #elif defined(JPH_USE_RVV)
 	const float aggregated[4] = { inX, inY, inZ, inZ };
@@ -571,7 +571,7 @@ Vec3 Vec3::operator * (float inV2) const
 #if defined(JPH_USE_SSE)
 	return _mm_mul_ps(mValue, _mm_set1_ps(inV2));
 #elif defined(JPH_USE_NEON)
-	return vmulq_n_f32(mValue, inV2);
+	return JPH_NEON_VMULQ_N_F32(mValue, inV2);
 #elif defined(JPH_USE_RVV)
 	Vec3 res;
 	const vfloat32m1_t src = __riscv_vle32_v_f32m1(mF32, 3);
@@ -590,7 +590,7 @@ Vec3 operator * (float inV1, Vec3Arg inV2)
 #if defined(JPH_USE_SSE)
 	return _mm_mul_ps(_mm_set1_ps(inV1), inV2.mValue);
 #elif defined(JPH_USE_NEON)
-	return vmulq_n_f32(inV2.mValue, inV1);
+	return JPH_NEON_VMULQ_N_F32(inV2.mValue, inV1);
 #elif defined(JPH_USE_RVV)
 	Vec3 res;
 	const vfloat32m1_t v1 = __riscv_vle32_v_f32m1(inV2.mF32, 3);
@@ -628,7 +628,7 @@ Vec3 &Vec3::operator *= (float inV2)
 #if defined(JPH_USE_SSE)
 	mValue = _mm_mul_ps(mValue, _mm_set1_ps(inV2));
 #elif defined(JPH_USE_NEON)
-	mValue = vmulq_n_f32(mValue, inV2);
+	mValue = JPH_NEON_VMULQ_N_F32(mValue, inV2);
 #elif defined(JPH_USE_RVV)
 	const vfloat32m1_t v1 = __riscv_vle32_v_f32m1(mF32, 3);
 	const vfloat32m1_t res = __riscv_vfmul_vf_f32m1(v1, inV2, 3);
@@ -1145,8 +1145,8 @@ bool Vec3::IsNaN() const
 #elif defined(JPH_USE_SSE)
 	return (_mm_movemask_ps(_mm_cmpunord_ps(mValue, mValue)) & 0x7) != 0;
 #elif defined(JPH_USE_NEON)
-	uint32x4_t is_equal = vceqq_f32(mValue, mValue); // If a number is not equal to itself it's a NaN
-	return (vget_lane_u64(vreinterpret_u64_u16(vshrn_n_u32(is_equal, 16)), 0) & 0x0000ffffffffffffULL) != 0x0000ffffffffffffULL;
+	uint32x4_t is_nan = vcgtq_u32(vandq_u32(vreinterpretq_u32_f32(mValue), vdupq_n_u32(0x7fffffffu)), vdupq_n_u32(0x7f800000u)); // Test if the absolute value is bigger than infinity using integers, comparing the value with itself is optimized away by MSVC with /fp:fast
+	return (vget_lane_u64(vreinterpret_u64_u16(vshrn_n_u32(is_nan, 16)), 0) & 0x0000ffffffffffffULL) != 0;
 #elif defined(JPH_USE_RVV)
 	const vfloat32m1_t v = __riscv_vle32_v_f32m1(mF32, 3);
 	const vbool32_t mask = __riscv_vmfeq_vv_f32m1_b32(v, v, 3);

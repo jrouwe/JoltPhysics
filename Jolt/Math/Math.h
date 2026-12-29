@@ -80,7 +80,7 @@ JPH_INLINE float Sqrt(float inV)
 #ifdef JPH_USE_SSE
 	return _mm_cvtss_f32(_mm_sqrt_ss(_mm_set_ss(inV)));
 #elif defined(JPH_USE_NEON)
-	return vget_lane_f32(vsqrt_f32(vdup_n_f32(inV)), 0);
+	return vget_lane_f32(vsqrt_f32(JPH_NEON_VDUP_N_F32(inV)), 0);
 #elif defined(JPH_CPU_RISCV)
 	float res;
 	asm("fsqrt.s %0, %1" : "=f"(res) : "f"(inV));
@@ -130,7 +130,7 @@ JPH_INLINE float MulRSqrtApproximate(float inA, float inB)
 		return inA * _mm_cvtss_f32(rsqrtb);
 	#elif defined(JPH_USE_NEON)
 		// vrsqrts_f32 accuracy is less so two Newton-Raphson steps are needed
-		float32x2_t b = vdup_n_f32(inB);
+		float32x2_t b = JPH_NEON_VDUP_N_F32(inB);
 		float32x2_t rsqrtb = vrsqrte_f32(b);
 		rsqrtb = vmul_f32(rsqrtb, vrsqrts_f32(b, vmul_f32(rsqrtb, rsqrtb)));
 		rsqrtb = vmul_f32(rsqrtb, vrsqrts_f32(b, vmul_f32(rsqrtb, rsqrtb)));

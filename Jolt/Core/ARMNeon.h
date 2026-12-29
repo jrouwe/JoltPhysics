@@ -337,4 +337,30 @@
 	#define JPH_NEON_SHUFFLE_U32x4(vec1, vec2, index1, index2, index3, index4) __builtin_shufflevector(vec1, vec2, index1, index2, index3, index4)
 #endif
 
+// VFMAQ: Multiply add: inAdd + inMul1 * inMul2, VFMSQ: Multiply subtract: inSub - inMul1 * inMul2.
+// Fused, except when compiling cross platform deterministic or when FMA is not enabled.
+// Note that we can't use vmlaq / vmlsq for the deterministic version because MSVC compiles them to fused instructions, even with /fp:precise.
+#if defined(JPH_CROSS_PLATFORM_DETERMINISTIC) || !defined(JPH_USE_FMADD)
+	#define JPH_NEON_VFMAQ_F32(inAdd, inMul1, inMul2)	vaddq_f32(inAdd, vmulq_f32(inMul1, inMul2))
+	#define JPH_NEON_VFMAQ_F64(inAdd, inMul1, inMul2)	vaddq_f64(inAdd, vmulq_f64(inMul1, inMul2))
+	#define JPH_NEON_VFMSQ_F32(inSub, inMul1, inMul2)	vsubq_f32(inSub, vmulq_f32(inMul1, inMul2))
+	#define JPH_NEON_VFMSQ_F64(inSub, inMul1, inMul2)	vsubq_f64(inSub, vmulq_f64(inMul1, inMul2))
+#else
+	#define JPH_NEON_VFMAQ_F32(inAdd, inMul1, inMul2)	vfmaq_f32(inAdd, inMul1, inMul2)
+	#define JPH_NEON_VFMAQ_F64(inAdd, inMul1, inMul2)	vfmaq_f64(inAdd, inMul1, inMul2)
+	#define JPH_NEON_VFMSQ_F32(inSub, inMul1, inMul2)	vfmsq_f32(inSub, inMul1, inMul2)
+	#define JPH_NEON_VFMSQ_F64(inSub, inMul1, inMul2)	vfmsq_f64(inSub, inMul1, inMul2)
+#endif
+
+// VDUP_N: Replicate a float to all lanes, VMULQ_N: Multiply all lanes with a float.
+// When the float comes from lane 2 or 3 of a vector that was spilled to the stack, MSVC 19.52 restores only the lower 64 bits of that vector for vdup_n_f32 / vmulq_n_f32.
+// This makes the float 0. Going through vdupq_n_f32 restores all 128 bits.
+#ifdef JPH_COMPILER_MSVC
+	#define JPH_NEON_VDUP_N_F32(inV)			vget_low_f32(vdupq_n_f32(inV))
+	#define JPH_NEON_VMULQ_N_F32(inV1, inV2)	vmulq_f32(inV1, vdupq_n_f32(inV2))
+#else
+	#define JPH_NEON_VDUP_N_F32(inV)			vdup_n_f32(inV)
+	#define JPH_NEON_VMULQ_N_F32(inV1, inV2)	vmulq_n_f32(inV1, inV2)
+#endif
+
 #endif // JPH_USE_NEON

@@ -104,7 +104,7 @@ public:
 		}
 
 		/// Fetch the next batch to process
-		EStatus				FetchNextBatch(uint32 &outConstraintsBegin, uint32 &outConstraintsEnd, uint32 &outContactsBegin, uint32 &outContactsEnd, int &outSubStep, ESubStepStage &outSubStepStage);
+		EStatus				FetchNextBatch(uint32 &outConstraintsBegin, uint32 &outConstraintsEnd, uint32 &outContactsBegin, uint32 &outContactsEnd, int &outSubStep, ESubStepStage &outSubStepStage, uint inBatchSize);
 
 		/// Mark a batch as processed, returns true if this was the last batch of the last sub step (only one thread will receive true)
 		bool				MarkBatchProcessed(uint inNumProcessed);
@@ -154,7 +154,7 @@ public:
 							~LargeIslandSplitter();
 
 	/// Prepare the island splitter by allocating memory
-	void					Prepare(const IslandBuilder &inIslandBuilder, uint32 inNumActiveBodies, TempAllocator *inTempAllocator);
+	void					Prepare(const IslandBuilder &inIslandBuilder, uint32 inNumActiveBodies, uint inMaxConcurrency, TempAllocator *inTempAllocator);
 
 	/// Assign two bodies to a split. Returns the split index.
 	uint					AssignSplit(const Body *inBody1, const Body *inBody2);
@@ -199,8 +199,10 @@ public:
 private:
 	static constexpr uint	cSplitCombineTreshold = 32;							///< If the number of constraints + contacts in a split is lower than this, we will merge this split into the 'non-parallel split'
 	static constexpr uint	cBatchSize = 16;									///< Number of items to process in a constraint batch
+	static constexpr uint	cSingleThreadBatchSize = 1 << 16;					///< Number of items to process in a constraint batch when running on a single thread
 
 	uint32					mNumActiveBodies = 0;								///< Cached number of active bodies
+	uint					mBatchSize = cBatchSize;							///< Number of items to process in a constraint batch, set in Prepare
 
 	SplitMask *				mSplitMasks = nullptr;								///< Bits that indicate for each body in the BodyManager::mActiveBodies list which split they already belong to
 

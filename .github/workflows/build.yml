@@ -331,7 +331,7 @@ jobs:
       run: ./UnitTests.exe
 
   msvc_cl_arm:
-    runs-on: windows-2025-vs2026
+    runs-on: windows-11-vs2026-arm
     name: Visual Studio CL ARM
     strategy:
         fail-fast: false
@@ -348,6 +348,9 @@ jobs:
       run: ./cmake_vs2026_cl_arm.bat
     - name: Build
       run: msbuild Build\VS2026_CL_ARM\JoltPhysics.slnx /property:Configuration=${{matrix.build_type}} -m
+    - name: Test
+      working-directory: ${{github.workspace}}/Build/VS2026_CL_ARM/${{matrix.build_type}}
+      run: ./UnitTests.exe
 
   msvc_clang:
     runs-on: windows-2025-vs2026
