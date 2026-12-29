@@ -87,21 +87,32 @@ void GearConstraint::ResetWarmStart()
 	mGearConstraintPart.Deactivate();
 }
 
+void GearConstraint::UpdateAxis(const BodyState *inState1, const BodyState *inState2)
+{
+	mSubStepHingeAxis1 = BodyPositionState::sApplyDeltaRotation(inState1, mWorldSpaceHingeAxis1);
+	mSubStepHingeAxis2 = BodyPositionState::sApplyDeltaRotation(inState2, mWorldSpaceHingeAxis2);
+}
+
 void GearConstraint::WarmStartVelocityConstraint(BodyState *ioBodyStates, float inWarmStartImpulseRatio)
 {
 	BodyState *state1 = mBody1->GetBodyStateInternal(ioBodyStates);
 	BodyState *state2 = mBody2->GetBodyStateInternal(ioBodyStates);
 
+	UpdateAxis(state1, state2);
+
 	// Warm starting: Apply previous frame impulse
-	mGearConstraintPart.WarmStart(state1, state2, inWarmStartImpulseRatio);
+	mGearConstraintPart.WarmStart(state1, mSubStepHingeAxis1, state2, mSubStepHingeAxis2, mRatio, inWarmStartImpulseRatio);
 }
 
-bool GearConstraint::SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime)
+void GearConstraint::SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime, bool inBodiesMoved)
 {
 	BodyState *state1 = mBody1->GetBodyStateInternal(ioBodyStates);
 	BodyState *state2 = mBody2->GetBodyStateInternal(ioBodyStates);
 
-	return mGearConstraintPart.SolveVelocityConstraint(state1, mWorldSpaceHingeAxis1, state2, mWorldSpaceHingeAxis2, mRatio);
+	if (inBodiesMoved)
+		UpdateAxis(state1, state2);
+
+	mGearConstraintPart.SolveVelocityConstraint(state1, mSubStepHingeAxis1, state2, mSubStepHingeAxis2, mRatio);
 }
 
 #ifdef JPH_DEBUG_RENDERER

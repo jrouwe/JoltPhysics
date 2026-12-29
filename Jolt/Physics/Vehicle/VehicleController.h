@@ -74,7 +74,7 @@ protected:
 	virtual void				PrepareSubStep()							{ /* Do nothing */ }
 
 	// Solve longitudinal and lateral constraint parts for all of the wheels
-	virtual bool				SolveLongitudinalAndLateralConstraints(BodyState *ioBodyStates, float inDeltaTime) = 0;
+	virtual void				SolveLongitudinalAndLateralConstraints(BodyState *ioBodyStates, float inDeltaTime) = 0;
 
 	// Saving state for replay
 	virtual void				SaveState(StateRecorder &inStream) const = 0;

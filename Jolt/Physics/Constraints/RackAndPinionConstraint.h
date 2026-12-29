@@ -65,7 +65,7 @@ public:
 	virtual void				SetupVelocityConstraint(float inDeltaTime) override;
 	virtual void				ResetWarmStart() override;
 	virtual void				WarmStartVelocityConstraint(BodyState *ioBodyStates, float inWarmStartImpulseRatio) override;
-	virtual bool				SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime) override;
+	virtual void				SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime, bool inBodiesMoved) override;
 #ifdef JPH_DEBUG_RENDERER
 	virtual void				DrawConstraint(DebugRenderer *inRenderer) const override;
 #endif // JPH_DEBUG_RENDERER
@@ -87,6 +87,9 @@ private:
 	// Internal helper function to calculate the values below
 	void						CalculateConstraintProperties(Mat44Arg inRotation1, Mat44Arg inRotation2);
 
+	// Updates the world space axis for the current rotation of the bodies
+	void						UpdateAxis(const BodyState *inState1, const BodyState *inState2);
+
 	// CONFIGURATION PROPERTIES FOLLOW
 
 	// Local space hinge axis
@@ -104,11 +107,15 @@ private:
 
 	// RUN TIME PROPERTIES FOLLOW
 
-	// World space hinge axis
+	// World space hinge axis at the start of the step
 	Vec3						mWorldSpaceHingeAxis;
 
-	// World space sliding direction
+	// World space sliding direction at the start of the step
 	Vec3						mWorldSpaceSliderAxis;
+
+	// World space axis for the current rotation of the bodies
+	Vec3						mSubStepHingeAxis;
+	Vec3						mSubStepSliderAxis;
 
 	// The constraint parts
 	RackAndPinionConstraintPart	mRackAndPinionConstraintPart;

@@ -97,24 +97,35 @@ void ConeConstraint::NotifyShapeChanged(const BodyID &inBodyID, Vec3Arg inDeltaC
 		mLocalSpacePosition2 -= inDeltaCOM;
 }
 
+void ConeConstraint::CalculateWorldSpaceRotationAxis(Vec3Arg inTwistAxis1, Vec3Arg inTwistAxis2)
+{
+	// Rotation axis is defined by the two twist axis
+	Vec3 rot_axis = inTwistAxis2.Cross(inTwistAxis1);
+
+	// If we can't find a rotation axis because the twist is too small, we'll keep using the previous rotation axis (from the last sub step or frame)
+	float len = rot_axis.Length();
+	if (len > 0.0f)
+		mWorldSpaceRotationAxis = rot_axis / len;
+}
+
+void ConeConstraint::CalculateWorldSpaceRotationAxis(const BodyState *inState1, const BodyState *inState2)
+{
+	Vec3 twist1 = BodyPositionState::sApplyDeltaRotation(inState1, mWorldSpaceTwistAxis1);
+	Vec3 twist2 = BodyPositionState::sApplyDeltaRotation(inState2, mWorldSpaceTwistAxis2);
+	CalculateWorldSpaceRotationAxis(twist1, twist2);
+}
+
 void ConeConstraint::CalculateRotationConstraintProperties(Mat44Arg inRotation1, Mat44Arg inRotation2)
 {
-	// Rotation is along the cross product of both twist axis
-	Vec3 twist1 = inRotation1.Multiply3x3(mLocalSpaceTwistAxis1);
-	Vec3 twist2 = inRotation2.Multiply3x3(mLocalSpaceTwistAxis2);
+	// Calculate world space twist axis
+	mWorldSpaceTwistAxis1 = inRotation1.Multiply3x3(mLocalSpaceTwistAxis1);
+	mWorldSpaceTwistAxis2 = inRotation2.Multiply3x3(mLocalSpaceTwistAxis2);
 
 	// Calculate dot product between twist axis, if it's smaller than the cone angle we need to correct
-	mCosTheta = twist1.Dot(twist2);
+	mCosTheta = mWorldSpaceTwistAxis1.Dot(mWorldSpaceTwistAxis2);
 	if (mCosTheta < mCosHalfConeAngle)
 	{
-		// Rotation axis is defined by the two twist axis
-		Vec3 rot_axis = twist2.Cross(twist1);
-
-		// If we can't find a rotation axis because the twist is too small, we'll use last frame's rotation axis
-		float len = rot_axis.Length();
-		if (len > 0.0f)
-			mWorldSpaceRotationAxis = rot_axis / len;
-
+		CalculateWorldSpaceRotationAxis(mWorldSpaceTwistAxis1, mWorldSpaceTwistAxis2);
 		mAngleConstraintPart.CalculateConstraintProperties(*mBody1, *mBody2, mWorldSpaceRotationAxis);
 	}
 	else
@@ -141,22 +152,27 @@ void ConeConstraint::WarmStartVelocityConstraint(BodyState *ioBodyStates, float 
 	BodyState *state2 = mBody2->GetBodyStateInternal(ioBodyStates);
 
 	// Warm starting: Apply previous frame impulse
-	mPointConstraintPart.WarmStart(*mBody1, state1, *mBody2, state2, inWarmStartImpulseRatio);
-	mAngleConstraintPart.WarmStart(*mBody1, state1, *mBody2, state2, inWarmStartImpulseRatio);
+	mPointConstraintPart.WarmStart(state1, state2, inWarmStartImpulseRatio);
+	if (mAngleConstraintPart.IsActive())
+	{
+		CalculateWorldSpaceRotationAxis(state1, state2);
+		mAngleConstraintPart.WarmStart(state1, state2, mWorldSpaceRotationAxis, inWarmStartImpulseRatio);
+	}
 }
 
-bool ConeConstraint::SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime)
+void ConeConstraint::SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime, bool inBodiesMoved)
 {
 	BodyState *state1 = mBody1->GetBodyStateInternal(ioBodyStates);
 	BodyState *state2 = mBody2->GetBodyStateInternal(ioBodyStates);
 
-	bool pos = mPointConstraintPart.SolveVelocityConstraint(*mBody1, state1, *mBody2, state2);
+	mPointConstraintPart.SolveVelocityConstraint(state1, state2, inBodiesMoved);
 
-	bool rot = false;
 	if (mAngleConstraintPart.IsActive())
-		rot = mAngleConstraintPart.SolveVelocityConstraint(*mBody1, state1, *mBody2, state2, mWorldSpaceRotationAxis, 0, FLT_MAX);
-
-	return pos || rot;
+	{
+		if (inBodiesMoved)
+			CalculateWorldSpaceRotationAxis(state1, state2);
+		mAngleConstraintPart.SolveVelocityConstraint(state1, state2, mWorldSpaceRotationAxis, 0, FLT_MAX);
+	}
 }
 
 #ifdef JPH_DEBUG_RENDERER

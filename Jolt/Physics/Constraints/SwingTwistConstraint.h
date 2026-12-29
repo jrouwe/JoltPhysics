@@ -81,7 +81,7 @@ public:
 	virtual void				SetupVelocityConstraint(float inDeltaTime) override;
 	virtual void				ResetWarmStart() override;
 	virtual void				WarmStartVelocityConstraint(BodyState *ioBodyStates, float inWarmStartImpulseRatio) override;
-	virtual bool				SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime) override;
+	virtual void				SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime, bool inBodiesMoved) override;
 #ifdef JPH_DEBUG_RENDERER
 	virtual void				DrawConstraint(DebugRenderer *inRenderer) const override;
 	virtual void				DrawConstraintLimits(DebugRenderer *inRenderer) const override;
@@ -158,6 +158,9 @@ private:
 	// Update the limits in the swing twist constraint part
 	void						UpdateLimits();
 
+	// Updates the rotation axis of the active motors for the current rotation of body 2
+	void						UpdateMotorAxis(const BodyState *inState2);
+
 	// CONFIGURATION PROPERTIES FOLLOW
 
 	// Local space constraint positions
@@ -187,8 +190,11 @@ private:
 
 	// RUN TIME PROPERTIES FOLLOW
 
-	// Rotation axis for motor constraint parts
+	// Rotation axis for motor constraint parts at the start of the step
 	Vec3						mWorldSpaceMotorAxis[3];
+
+	// Rotation axis for motor constraint parts for the current rotation of body 2 (only valid when the corresponding part is active)
+	Vec3						mSubStepMotorAxis[3];
 
 	// The constraint parts
 	PointConstraintPart			mPointConstraintPart;

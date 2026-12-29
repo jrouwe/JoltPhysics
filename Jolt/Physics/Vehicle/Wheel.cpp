@@ -80,16 +80,16 @@ Wheel::Wheel(const WheelSettings &inSettings) :
 	JPH_ASSERT(inSettings.mWidth >= 0.0f);
 }
 
-bool Wheel::SolveLongitudinalConstraintPart(const VehicleConstraint &inConstraint, BodyState *ioBodyStates, float inMinImpulse, float inMaxImpulse)
+void Wheel::SolveLongitudinalConstraintPart(const VehicleConstraint &inConstraint, BodyState *ioBodyStates, float inMinImpulse, float inMaxImpulse)
 {
 	const Body *body = inConstraint.GetVehicleBody();
-	return mLongitudinalPart.SolveVelocityConstraint(*body, body->GetBodyStateInternal(ioBodyStates), *mContactBody, mContactBody->GetBodyStateInternal(ioBodyStates), -mContactLongitudinal, inMinImpulse, inMaxImpulse);
+	mLongitudinalPart.SolveVelocityConstraint(body->GetBodyStateInternal(ioBodyStates), mContactBody->GetBodyStateInternal(ioBodyStates), mR1PlusU, mR2, -mContactLongitudinal, inMinImpulse, inMaxImpulse);
 }
 
-bool Wheel::SolveLateralConstraintPart(const VehicleConstraint &inConstraint, BodyState *ioBodyStates, float inMinImpulse, float inMaxImpulse)
+void Wheel::SolveLateralConstraintPart(const VehicleConstraint &inConstraint, BodyState *ioBodyStates, float inMinImpulse, float inMaxImpulse)
 {
 	const Body *body = inConstraint.GetVehicleBody();
-	return mLateralPart.SolveVelocityConstraint(*body, body->GetBodyStateInternal(ioBodyStates), *mContactBody, mContactBody->GetBodyStateInternal(ioBodyStates), -mContactLateral, inMinImpulse, inMaxImpulse);
+	mLateralPart.SolveVelocityConstraint(body->GetBodyStateInternal(ioBodyStates), mContactBody->GetBodyStateInternal(ioBodyStates), mR1PlusU, mR2, -mContactLateral, inMinImpulse, inMaxImpulse);
 }
 
 JPH_NAMESPACE_END

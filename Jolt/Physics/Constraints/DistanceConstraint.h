@@ -59,7 +59,7 @@ public:
 	virtual void				SetupVelocityConstraint(float inDeltaTime) override;
 	virtual void				ResetWarmStart() override;
 	virtual void				WarmStartVelocityConstraint(BodyState *ioBodyStates, float inWarmStartImpulseRatio) override;
-	virtual bool				SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime) override;
+	virtual void				SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime, bool inBodiesMoved) override;
 #ifdef JPH_DEBUG_RENDERER
 	virtual void				DrawConstraint(DebugRenderer *inRenderer) const override;
 #endif // JPH_DEBUG_RENDERER
@@ -85,9 +85,11 @@ public:
 	inline float				GetTotalLambdaPosition() const								{ return mAxisConstraint.GetTotalLambda(); }
 
 private:
-	// Internal helper function to calculate the values below
-	float						UpdatePositionsAndNormal(); // Returns the distance between the points
-	void						CalculateConstraintProperties(float inDeltaTime, float inDistance);
+	// Calculate new world space normal and return distance between the two points
+	float						CalculateWorldSpaceNormalAndGetDistance(Vec3Arg inR2MinusR1);
+
+	// Updates the lever arms and world space normal for the current position and rotation of the bodies
+	void						UpdateLeverArmsAndNormal(const BodyState *inState1, const BodyState *inState2);
 
 	// CONFIGURATION PROPERTIES FOLLOW
 
@@ -108,6 +110,15 @@ private:
 	RVec3						mWorldSpacePosition1;
 	RVec3						mWorldSpacePosition2;
 	Vec3						mWorldSpaceNormal;
+
+	// Positions relative to the center of mass of the bodies in world space at the start of the step, see AxisConstraintPart
+	Vec3						mR1;
+	Vec3						mR1PlusU;
+	Vec3						mR2;
+
+	// Lever arms for the current position and rotation of the bodies, see AxisConstraintPart
+	Vec3						mSubStepR1PlusU;
+	Vec3						mSubStepR2;
 
 	// Depending on if the distance < min or distance > max we can apply forces to prevent further violations
 	float						mMinLambda;

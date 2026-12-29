@@ -78,7 +78,7 @@ public:
 	virtual void				SetupVelocityConstraint(float inDeltaTime) override;
 	virtual void				ResetWarmStart() override;
 	virtual void				WarmStartVelocityConstraint(BodyState *ioBodyStates, float inWarmStartImpulseRatio) override;
-	virtual bool				SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime) override;
+	virtual void				SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime, bool inBodiesMoved) override;
 #ifdef JPH_DEBUG_RENDERER
 	virtual void				DrawConstraint(DebugRenderer *inRenderer) const override;
 	virtual void				DrawConstraintLimits(DebugRenderer *inRenderer) const override;
@@ -135,6 +135,9 @@ private:
 	void						CalculatePositionLimitsConstraintProperties(float inDeltaTime);
 	void						CalculateMotorConstraintProperties(float inDeltaTime);
 
+	// Updates the lever arms, slider axis and normals for the current position and rotation of the bodies
+	void						UpdateLeverArmsAndAxis(const BodyState *inState1, const BodyState *inState2);
+
 	// CONFIGURATION PROPERTIES FOLLOW
 
 	// Local space constraint positions
@@ -183,6 +186,13 @@ private:
 	// Normals to the slider axis
 	Vec3						mN1;
 	Vec3						mN2;
+
+	// Lever arms (see AxisConstraintPart), slider axis (only valid when the motor or limits are active) and normals for the current position and rotation of the bodies
+	Vec3						mSubStepR1PlusU;
+	Vec3						mSubStepR2;
+	Vec3						mSubStepSliderAxis;
+	Vec3						mSubStepN1;
+	Vec3						mSubStepN2;
 
 	// Distance along the slide axis
 	float						mD = 0.0f;

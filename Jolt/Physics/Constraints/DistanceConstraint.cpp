@@ -111,47 +111,47 @@ void DistanceConstraint::NotifyShapeChanged(const BodyID &inBodyID, Vec3Arg inDe
 		mLocalSpacePosition2 -= inDeltaCOM;
 }
 
-float DistanceConstraint::UpdatePositionsAndNormal()
+float DistanceConstraint::CalculateWorldSpaceNormalAndGetDistance(Vec3Arg inR2MinusR1)
+{
+	// Calculate world space normal
+	float delta_len = inR2MinusR1.Length();
+	if (delta_len > 0.0f)
+		mWorldSpaceNormal = inR2MinusR1 / delta_len;
+	return delta_len;
+}
+
+void DistanceConstraint::SetupVelocityConstraint(float inDeltaTime)
 {
 	// Update world space positions (the bodies may have moved)
 	mWorldSpacePosition1 = mBody1->GetCenterOfMassTransform() * mLocalSpacePosition1;
 	mWorldSpacePosition2 = mBody2->GetCenterOfMassTransform() * mLocalSpacePosition2;
+	float delta_len = CalculateWorldSpaceNormalAndGetDistance(Vec3(mWorldSpacePosition2 - mWorldSpacePosition1));
 
-	// Calculate world space normal
-	Vec3 delta = Vec3(mWorldSpacePosition2 - mWorldSpacePosition1);
-	float delta_len = delta.Length();
-	if (delta_len > 0.0f)
-		mWorldSpaceNormal = delta / delta_len;
-
-	return delta_len;
-}
-
-void DistanceConstraint::CalculateConstraintProperties(float inDeltaTime, float inDistance)
-{
 	// Calculate points relative to body
 	// r1 + u = (p1 - x1) + (p2 - p1) = p2 - x1
-	Vec3 r1_plus_u = Vec3(mWorldSpacePosition2 - mBody1->GetCenterOfMassPosition());
-	Vec3 r2 = Vec3(mWorldSpacePosition2 - mBody2->GetCenterOfMassPosition());
+	mR1 = Vec3(mWorldSpacePosition1 - mBody1->GetCenterOfMassPosition());
+	mR1PlusU = Vec3(mWorldSpacePosition2 - mBody1->GetCenterOfMassPosition());
+	mR2 = Vec3(mWorldSpacePosition2 - mBody2->GetCenterOfMassPosition());
 
 	if (mMinDistance == mMaxDistance)
 	{
-		mAxisConstraint.CalculateConstraintPropertiesWithSettingsForLimit(inDeltaTime, *mBody1, r1_plus_u, *mBody2, r2, mWorldSpaceNormal, 0.0f, inDistance - mMinDistance, mLimitsSpringSettings);
+		mAxisConstraint.CalculateConstraintPropertiesWithSettingsForLimit(inDeltaTime, *mBody1, mR1PlusU, *mBody2, mR2, mWorldSpaceNormal, 0.0f, delta_len - mMinDistance, mLimitsSpringSettings);
 
 		// Single distance, allow constraint forces in both directions
 		mMinLambda = -FLT_MAX;
 		mMaxLambda = FLT_MAX;
 	}
-	else if (inDistance <= mMinDistance)
+	else if (delta_len <= mMinDistance)
 	{
-		mAxisConstraint.CalculateConstraintPropertiesWithSettingsForLimit(inDeltaTime, *mBody1, r1_plus_u, *mBody2, r2, mWorldSpaceNormal, 0.0f, inDistance - mMinDistance, mLimitsSpringSettings);
+		mAxisConstraint.CalculateConstraintPropertiesWithSettingsForLimit(inDeltaTime, *mBody1, mR1PlusU, *mBody2, mR2, mWorldSpaceNormal, 0.0f, delta_len - mMinDistance, mLimitsSpringSettings);
 
 		// Allow constraint forces to make distance bigger only
 		mMinLambda = 0;
 		mMaxLambda = FLT_MAX;
 	}
-	else if (inDistance >= mMaxDistance)
+	else if (delta_len >= mMaxDistance)
 	{
-		mAxisConstraint.CalculateConstraintPropertiesWithSettingsForLimit(inDeltaTime, *mBody1, r1_plus_u, *mBody2, r2, mWorldSpaceNormal, 0.0f, inDistance - mMaxDistance, mLimitsSpringSettings);
+		mAxisConstraint.CalculateConstraintPropertiesWithSettingsForLimit(inDeltaTime, *mBody1, mR1PlusU, *mBody2, mR2, mWorldSpaceNormal, 0.0f, delta_len - mMaxDistance, mLimitsSpringSettings);
 
 		// Allow constraint forces to make distance smaller only
 		mMinLambda = -FLT_MAX;
@@ -161,14 +161,18 @@ void DistanceConstraint::CalculateConstraintProperties(float inDeltaTime, float 
 		mAxisConstraint.Deactivate();
 }
 
-void DistanceConstraint::SetupVelocityConstraint(float inDeltaTime)
-{
-	CalculateConstraintProperties(inDeltaTime, UpdatePositionsAndNormal());
-}
-
 void DistanceConstraint::ResetWarmStart()
 {
 	mAxisConstraint.Deactivate();
+}
+
+void DistanceConstraint::UpdateLeverArmsAndNormal(const BodyState *inState1, const BodyState *inState2)
+{
+	mSubStepR1PlusU = mR1PlusU;
+	mSubStepR2 = mR2;
+	BodyPositionState::sApplyDeltaToLeverArms(inState1, inState2, mSubStepR1PlusU, mSubStepR2);
+
+	CalculateWorldSpaceNormalAndGetDistance(mSubStepR1PlusU - BodyPositionState::sApplyDeltaRotation(inState1, mR1));
 }
 
 void DistanceConstraint::WarmStartVelocityConstraint(BodyState *ioBodyStates, float inWarmStartImpulseRatio)
@@ -176,18 +180,25 @@ void DistanceConstraint::WarmStartVelocityConstraint(BodyState *ioBodyStates, fl
 	BodyState *state1 = mBody1->GetBodyStateInternal(ioBodyStates);
 	BodyState *state2 = mBody2->GetBodyStateInternal(ioBodyStates);
 
-	mAxisConstraint.WarmStart(*mBody1, state1, *mBody2, state2, mWorldSpaceNormal, inWarmStartImpulseRatio);
+	if (mAxisConstraint.IsActive())
+	{
+		UpdateLeverArmsAndNormal(state1, state2);
+		mAxisConstraint.WarmStart(state1, state2, mSubStepR1PlusU, mSubStepR2, mWorldSpaceNormal, inWarmStartImpulseRatio);
+	}
 }
 
-bool DistanceConstraint::SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime)
+void DistanceConstraint::SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime, bool inBodiesMoved)
 {
 	BodyState *state1 = mBody1->GetBodyStateInternal(ioBodyStates);
 	BodyState *state2 = mBody2->GetBodyStateInternal(ioBodyStates);
 
 	if (mAxisConstraint.IsActive())
-		return mAxisConstraint.SolveVelocityConstraint(*mBody1, state1, *mBody2, state2, mWorldSpaceNormal, mMinLambda, mMaxLambda);
-	else
-		return false;
+	{
+		if (inBodiesMoved)
+			UpdateLeverArmsAndNormal(state1, state2);
+
+		mAxisConstraint.SolveVelocityConstraint(state1, state2, mSubStepR1PlusU, mSubStepR2, mWorldSpaceNormal, mMinLambda, mMaxLambda);
+	}
 }
 
 #ifdef JPH_DEBUG_RENDERER

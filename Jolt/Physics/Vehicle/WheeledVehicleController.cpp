@@ -660,10 +660,8 @@ void WheeledVehicleController::PostCollide(float inDeltaTime, PhysicsSystem &inP
 	mPreviousDeltaTime = inDeltaTime;
 }
 
-bool WheeledVehicleController::SolveLongitudinalAndLateralConstraints(BodyState *ioBodyStates, float inDeltaTime)
+void WheeledVehicleController::SolveLongitudinalAndLateralConstraints(BodyState *ioBodyStates, float inDeltaTime)
 {
-	bool impulse = false;
-
 	const Body *body = mConstraint.GetVehicleBody();
 	const BodyState *body_state = body->GetBodyStateInternal(ioBodyStates);
 
@@ -707,7 +705,7 @@ bool WheeledVehicleController::SolveLongitudinalAndLateralConstraints(BodyState 
 				}
 
 				// Longitudinal impulse, note that we assume that once the wheels are locked that the brakes have more than enough torque to keep the wheels locked so we exclude any rotation deltas
-				impulse |= w->SolveLongitudinalConstraintPart(mConstraint, ioBodyStates, min_longitudinal_impulse, max_longitudinal_impulse);
+				w->SolveLongitudinalConstraintPart(mConstraint, ioBodyStates, min_longitudinal_impulse, max_longitudinal_impulse);
 			}
 			else
 			{
@@ -720,7 +718,7 @@ bool WheeledVehicleController::SolveLongitudinalAndLateralConstraints(BodyState 
 				min_longitudinal_impulse = max_longitudinal_impulse = Clamp(prev_lambda + linear_impulse, -max_longitudinal_friction_impulse, max_longitudinal_friction_impulse);
 
 				// Longitudinal impulse
-				impulse |= w->SolveLongitudinalConstraintPart(mConstraint, ioBodyStates, min_longitudinal_impulse, max_longitudinal_impulse);
+				w->SolveLongitudinalConstraintPart(mConstraint, ioBodyStates, min_longitudinal_impulse, max_longitudinal_impulse);
 
 				// Update the angular velocity of the wheels according to the lambda that was applied
 				w->SetAngularVelocity(w->GetAngularVelocity() - (w->GetLongitudinalLambda() - prev_lambda) * settings->mRadius / settings->mInertia);
@@ -738,12 +736,10 @@ bool WheeledVehicleController::SolveLongitudinalAndLateralConstraints(BodyState 
 
 			// Lateral friction
 			float max_lateral_impulse = max_lateral_friction_impulse[wheel_index];
-			impulse |= w->SolveLateralConstraintPart(mConstraint, ioBodyStates, -max_lateral_impulse, max_lateral_impulse);
+			w->SolveLateralConstraintPart(mConstraint, ioBodyStates, -max_lateral_impulse, max_lateral_impulse);
 		}
 		++wheel_index;
 	}
-
-	return impulse;
 }
 
 #ifdef JPH_DEBUG_RENDERER

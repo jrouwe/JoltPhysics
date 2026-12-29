@@ -133,19 +133,15 @@ void ConstraintManager::sWarmStartVelocityConstraints(Constraint **inActiveConst
 	}
 }
 
-bool ConstraintManager::sSolveVelocityConstraints(Constraint **inActiveConstraints, const uint32 *inConstraintIdxBegin, const uint32 *inConstraintIdxEnd, BodyState *ioBodyStates, float inDeltaTime)
+void ConstraintManager::sSolveVelocityConstraints(Constraint **inActiveConstraints, const uint32 *inConstraintIdxBegin, const uint32 *inConstraintIdxEnd, BodyState *ioBodyStates, float inDeltaTime, bool inBodiesMoved)
 {
 	JPH_PROFILE_FUNCTION();
-
-	bool any_impulse_applied = false;
 
 	for (const uint32 *constraint_idx = inConstraintIdxBegin; constraint_idx < inConstraintIdxEnd; ++constraint_idx)
 	{
 		Constraint *c = inActiveConstraints[*constraint_idx];
-		any_impulse_applied |= c->SolveVelocityConstraint(ioBodyStates, inDeltaTime);
+		c->SolveVelocityConstraint(ioBodyStates, inDeltaTime, inBodiesMoved);
 	}
-
-	return any_impulse_applied;
 }
 
 #ifdef JPH_DEBUG_RENDERER

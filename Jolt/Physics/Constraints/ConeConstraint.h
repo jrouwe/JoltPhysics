@@ -80,7 +80,7 @@ public:
 	virtual void				SetupVelocityConstraint(float inDeltaTime) override;
 	virtual void				ResetWarmStart() override;
 	virtual void				WarmStartVelocityConstraint(BodyState *ioBodyStates, float inWarmStartImpulseRatio) override;
-	virtual bool				SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime) override;
+	virtual void				SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime, bool inBodiesMoved) override;
 #ifdef JPH_DEBUG_RENDERER
 	virtual void				DrawConstraint(DebugRenderer *inRenderer) const override;
 	virtual void				DrawConstraintLimits(DebugRenderer *inRenderer) const override;
@@ -103,6 +103,8 @@ public:
 
 private:
 	// Internal helper function to calculate the values below
+	void						CalculateWorldSpaceRotationAxis(Vec3Arg inTwistAxis1, Vec3Arg inTwistAxis2);
+	void						CalculateWorldSpaceRotationAxis(const BodyState *inState1, const BodyState *inState2);
 	void						CalculateRotationConstraintProperties(Mat44Arg inRotation1, Mat44Arg inRotation2);
 
 	// CONFIGURATION PROPERTIES FOLLOW
@@ -119,6 +121,10 @@ private:
 	float						mCosHalfConeAngle;
 
 	// RUN TIME PROPERTIES FOLLOW
+
+	// World space twist axis of body 1 and 2
+	Vec3						mWorldSpaceTwistAxis1;
+	Vec3						mWorldSpaceTwistAxis2;
 
 	// Axis and angle of rotation between the two bodies
 	Vec3						mWorldSpaceRotationAxis;

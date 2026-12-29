@@ -76,7 +76,7 @@ public:
 	virtual void				SetupVelocityConstraint(float inDeltaTime) override;
 	virtual void				ResetWarmStart() override;
 	virtual void				WarmStartVelocityConstraint(BodyState *ioBodyStates, float inWarmStartImpulseRatio) override;
-	virtual bool				SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime) override;
+	virtual void				SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime, bool inBodiesMoved) override;
 #ifdef JPH_DEBUG_RENDERER
 	virtual void				DrawConstraint(DebugRenderer *inRenderer) const override;
 	virtual void				DrawConstraintLimits(DebugRenderer *inRenderer) const override;
@@ -149,6 +149,7 @@ private:
 	void						CalculateA1AndTheta();
 	void						CalculateRotationLimitsConstraintProperties(float inDeltaTime);
 	void						CalculateMotorConstraintProperties(float inDeltaTime);
+	void						UpdateA1(const BodyState *inState1);
 	inline float				GetSmallestAngleToLimit() const;
 	inline bool					IsMinLimitClosest() const;
 	inline float				GetMotorAngleError() const;
@@ -192,8 +193,11 @@ private:
 	// Current rotation around the hinge axis
 	float						mTheta = 0.0f;
 
-	// World space hinge axis for body 1
+	// World space hinge axis for body 1 at the start of the step
 	Vec3						mA1;
+
+	// World space hinge axis for the current rotation of body 1 (only valid when the motor or limits are active)
+	Vec3						mSubStepA1;
 
 	// The constraint parts
 	PointConstraintPart			mPointConstraintPart;

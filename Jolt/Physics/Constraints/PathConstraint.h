@@ -90,7 +90,7 @@ public:
 	virtual void					SetupVelocityConstraint(float inDeltaTime) override;
 	virtual void					ResetWarmStart() override;
 	virtual void					WarmStartVelocityConstraint(BodyState *ioBodyStates, float inWarmStartImpulseRatio) override;
-	virtual bool					SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime) override;
+	virtual void					SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime, bool inBodiesMoved) override;
 #ifdef JPH_DEBUG_RENDERER
 	virtual void					DrawConstraint(DebugRenderer *inRenderer) const override;
 #endif // JPH_DEBUG_RENDERER
@@ -139,6 +139,9 @@ private:
 	// Internal helper function to calculate the values below
 	void							CalculateConstraintProperties(float inDeltaTime);
 
+	// Updates the lever arms and path axis for the current position and rotation of the bodies
+	void							UpdateLeverArmsAndAxis(const BodyState *inState1, const BodyState *inState2);
+
 	// Internal helper function to calculate the current constraint value C
 	inline float					CalculateConstraintValue() const;
 
@@ -173,6 +176,13 @@ private:
 	// Normals to the path tangent
 	Vec3							mPathNormal;
 	Vec3							mPathBinormal;
+
+	// Lever arms (see AxisConstraintPart) and path axis for the current position and rotation of the bodies
+	Vec3							mSubStepR1PlusU;
+	Vec3							mSubStepR2;
+	Vec3							mSubStepPathTangent;
+	Vec3							mSubStepPathNormal;
+	Vec3							mSubStepPathBinormal;
 
 	// Inverse of initial rotation from body 1 to body 2 in body 1 space (only used when rotation constraint type is FullyConstrained)
 	Quat							mInvInitialOrientation;

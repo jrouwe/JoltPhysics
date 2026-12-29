@@ -70,7 +70,7 @@ public:
 	virtual void				SetupVelocityConstraint(float inDeltaTime) override;
 	virtual void				ResetWarmStart() override;
 	virtual void				WarmStartVelocityConstraint(BodyState *ioBodyStates, float inWarmStartImpulseRatio) override;
-	virtual bool				SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime) override;
+	virtual void				SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime, bool inBodiesMoved) override;
 #ifdef JPH_DEBUG_RENDERER
 	virtual void				DrawConstraint(DebugRenderer *inRenderer) const override;
 #endif // JPH_DEBUG_RENDERER
@@ -97,8 +97,14 @@ private:
 	// Calculates world positions and normals and returns current length
 	float						CalculatePositionsNormalsAndLength();
 
+	// Calculates the world space normals and returns the length given the vectors from the fixed points to the attachment points
+	float						CalculateNormalsAndLength(Vec3Arg inDelta1, Vec3Arg inDelta2);
+
 	// Internal helper function to calculate the values below
 	void						CalculateConstraintProperties();
+
+	// Updates the attachment points relative to the center of mass and the world space normals for the current position and rotation of the bodies
+	void						UpdatePositionsAndNormals(const BodyState *inState1, const BodyState *inState2);
 
 	// CONFIGURATION PROPERTIES FOLLOW
 
@@ -124,6 +130,14 @@ private:
 	RVec3						mWorldSpacePosition2;
 	Vec3						mWorldSpaceNormal1;
 	Vec3						mWorldSpaceNormal2;
+
+	// Attachment points relative to the center of mass of the bodies in world space at the start of the step
+	Vec3						mR1;
+	Vec3						mR2;
+
+	// Attachment points relative to the center of mass for the current rotation of the bodies
+	Vec3						mSubStepR1;
+	Vec3						mSubStepR2;
 
 	// Depending on if the length < min or length > max we can apply forces to prevent further violations
 	float						mMinLambda;

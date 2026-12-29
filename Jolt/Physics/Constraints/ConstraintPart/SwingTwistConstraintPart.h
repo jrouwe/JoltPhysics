@@ -458,30 +458,35 @@ public:
 	}
 
 	/// Must be called from the WarmStartVelocityConstraint call to apply the previous frame's impulses
-	inline void					WarmStart(const Body &inBody1, BodyState *ioState1, const Body &inBody2, BodyState *ioState2, float inWarmStartImpulseRatio)
+	inline void					WarmStart(BodyState *ioState1, BodyState *ioState2, float inWarmStartImpulseRatio)
 	{
-		mSwingLimitYConstraintPart.WarmStart(inBody1, ioState1, inBody2, ioState2, inWarmStartImpulseRatio);
-		mSwingLimitZConstraintPart.WarmStart(inBody1, ioState1, inBody2, ioState2, inWarmStartImpulseRatio);
-		mTwistLimitConstraintPart.WarmStart(inBody1, ioState1, inBody2, ioState2, inWarmStartImpulseRatio);
+		UpdateRotationAxis(ioState1, ioState2);
+
+		if (mSwingLimitYConstraintPart.IsActive())
+			mSwingLimitYConstraintPart.WarmStart(ioState1, ioState2, mSubStepSwingLimitYRotationAxis, inWarmStartImpulseRatio);
+		if (mSwingLimitZConstraintPart.IsActive())
+			mSwingLimitZConstraintPart.WarmStart(ioState1, ioState2, mSubStepSwingLimitZRotationAxis, inWarmStartImpulseRatio);
+		if (mTwistLimitConstraintPart.IsActive())
+			mTwistLimitConstraintPart.WarmStart(ioState1, ioState2, mSubStepTwistLimitRotationAxis, inWarmStartImpulseRatio);
 	}
 
 	/// Iteratively update the velocity constraint. Makes sure d/dt C(...) = 0, where C is the constraint equation.
-	inline bool					SolveVelocityConstraint(const Body &inBody1, BodyState *ioState1, const Body &inBody2, BodyState *ioState2)
+	/// @param inBodiesMoved If the bodies have moved since WarmStart was called
+	inline void					SolveVelocityConstraint(BodyState *ioState1, BodyState *ioState2, bool inBodiesMoved)
 	{
-		bool impulse = false;
+		if (inBodiesMoved)
+			UpdateRotationAxis(ioState1, ioState2);
 
 		// Solve swing constraint
 		if (mSwingLimitYConstraintPart.IsActive())
-			impulse |= mSwingLimitYConstraintPart.SolveVelocityConstraint(inBody1, ioState1, inBody2, ioState2, mWorldSpaceSwingLimitYRotationAxis, -FLT_MAX, mSinSwingYHalfMinAngle == mSinSwingYHalfMaxAngle? FLT_MAX : 0.0f);
+			mSwingLimitYConstraintPart.SolveVelocityConstraint(ioState1, ioState2, mSubStepSwingLimitYRotationAxis, -FLT_MAX, mSinSwingYHalfMinAngle == mSinSwingYHalfMaxAngle? FLT_MAX : 0.0f);
 
 		if (mSwingLimitZConstraintPart.IsActive())
-			impulse |= mSwingLimitZConstraintPart.SolveVelocityConstraint(inBody1, ioState1, inBody2, ioState2, mWorldSpaceSwingLimitZRotationAxis, -FLT_MAX, mSinSwingZHalfMinAngle == mSinSwingZHalfMaxAngle? FLT_MAX : 0.0f);
+			mSwingLimitZConstraintPart.SolveVelocityConstraint(ioState1, ioState2, mSubStepSwingLimitZRotationAxis, -FLT_MAX, mSinSwingZHalfMinAngle == mSinSwingZHalfMaxAngle? FLT_MAX : 0.0f);
 
 		// Solve twist constraint
 		if (mTwistLimitConstraintPart.IsActive())
-			impulse |= mTwistLimitConstraintPart.SolveVelocityConstraint(inBody1, ioState1, inBody2, ioState2, mWorldSpaceTwistLimitRotationAxis, -FLT_MAX, mSinTwistHalfMinAngle == mSinTwistHalfMaxAngle? FLT_MAX : 0.0f);
-
-		return impulse;
+			mTwistLimitConstraintPart.SolveVelocityConstraint(ioState1, ioState2, mSubStepTwistLimitRotationAxis, -FLT_MAX, mSinTwistHalfMinAngle == mSinTwistHalfMaxAngle? FLT_MAX : 0.0f);
 	}
 
 	/// Return lagrange multiplier for swing
@@ -518,6 +523,17 @@ public:
 	}
 
 private:
+	/// Internal helper function to update the rotation axis of the active constraint parts for the current rotation of the bodies
+	JPH_INLINE void				UpdateRotationAxis(const BodyState *inState1, const BodyState *inState2)
+	{
+		if (mSwingLimitYConstraintPart.IsActive())
+			mSubStepSwingLimitYRotationAxis = BodyPositionState::sApplyDeltaRotation(inState1, mWorldSpaceSwingLimitYRotationAxis);
+		if (mSwingLimitZConstraintPart.IsActive())
+			mSubStepSwingLimitZRotationAxis = BodyPositionState::sApplyDeltaRotation(inState1, mWorldSpaceSwingLimitZRotationAxis);
+		if (mTwistLimitConstraintPart.IsActive())
+			mSubStepTwistLimitRotationAxis = BodyPositionState::sApplyDeltaRotation(inState2, mWorldSpaceTwistLimitRotationAxis);
+	}
+
 	// CONFIGURATION PROPERTIES FOLLOW
 
 	enum ERotationFlags
@@ -557,10 +573,17 @@ private:
 
 	// RUN TIME PROPERTIES FOLLOW
 
-	/// Rotation axis for the angle constraint parts
+	/// Rotation axis for the angle constraint parts at the start of the step.
+	/// While stepping, the swing axis rotate with body 1 (they're the constraint axis of body 1 rotated by the swing, which we assume to be constant during the step).
+	/// The twist axis rotates with body 2 (twist doesn't affect the X axis so it is the constraint X axis of body 2).
 	Vec3						mWorldSpaceSwingLimitYRotationAxis;
 	Vec3						mWorldSpaceSwingLimitZRotationAxis;
 	Vec3						mWorldSpaceTwistLimitRotationAxis;
+
+	/// Rotation axis for the angle constraint parts for the current rotation of the bodies (only valid when the corresponding part is active)
+	Vec3						mSubStepSwingLimitYRotationAxis;
+	Vec3						mSubStepSwingLimitZRotationAxis;
+	Vec3						mSubStepTwistLimitRotationAxis;
 
 	/// The constraint parts
 	AngleConstraintPart			mSwingLimitYConstraintPart;

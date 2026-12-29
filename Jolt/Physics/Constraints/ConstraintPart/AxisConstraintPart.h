@@ -40,7 +40,7 @@ JPH_NAMESPACE_BEGIN
 class AxisConstraintPart
 {
 	/// Internal helper function to update velocities of bodies after Lagrange multiplier is calculated
-	JPH_INLINE bool				ApplyVelocityStep(const Body &inBody1, BodyState *ioState1, const Body &inBody2, BodyState *ioState2, Vec3Arg inWorldSpaceAxis, float inLambda) const
+	JPH_INLINE void				ApplyVelocityStep(BodyState *ioState1, BodyState *ioState2, Vec3Arg inR1PlusU, Vec3Arg inR2, Vec3Arg inWorldSpaceAxis, float inLambda) const
 	{
 		// Apply impulse if delta is not zero
 		if (inLambda != 0.0f)
@@ -53,80 +53,41 @@ class AxisConstraintPart
 			// Euler velocity integration:
 			// v' = v + M^-1 P
 			Vec3 impulse = inLambda * inWorldSpaceAxis;
-			if (ioState1 != nullptr && inBody1.IsDynamic())
+			if (BodyState::sIsDynamic(ioState1))
 			{
 				ioState1->mLinearVelocity -= ioState1->GetInvMass() * impulse;
-				ioState1->mAngularVelocity -= inLambda * Vec3::sLoadFloat3Unsafe(mInvI1_R1PlusUxAxis);
+				ioState1->mAngularVelocity -= ioState1->mInvInertia * inR1PlusU.Cross(impulse);
 			}
-			if (ioState2 != nullptr && inBody2.IsDynamic())
+			if (BodyState::sIsDynamic(ioState2))
 			{
 				ioState2->mLinearVelocity += ioState2->GetInvMass() * impulse;
-				ioState2->mAngularVelocity += inLambda * Vec3::sLoadFloat3Unsafe(mInvI2_R2xAxis);
+				ioState2->mAngularVelocity += ioState2->mInvInertia * inR2.Cross(impulse);
 			}
-			return true;
 		}
-
-		return false;
 	}
 
 	/// Internal helper function to calculate the inverse effective mass
-	JPH_INLINE float			CalculateInverseEffectiveMass(const Body &inBody1, Vec3Arg inR1PlusU, const Body &inBody2, Vec3Arg inR2, Vec3Arg inWorldSpaceAxis)
+	JPH_INLINE float			CalculateInverseEffectiveMass(const Body &inBody1, Vec3Arg inR1PlusU, const Body &inBody2, Vec3Arg inR2, Vec3Arg inWorldSpaceAxis) const
 	{
 		JPH_ASSERT(inWorldSpaceAxis.IsNormalized(1.0e-5f));
 
 		// Calculate inverse effective mass: K = J M^-1 J^T
-		float inv_effective_mass;
+		float inv_effective_mass = 0.0f;
 
-		if (!inBody1.IsStatic())
+		if (inBody1.IsDynamic())
 		{
+			const MotionProperties *mp1 = inBody1.GetMotionPropertiesUnchecked();
 			Vec3 r1_plus_u_x_axis = inR1PlusU.Cross(inWorldSpaceAxis);
-			r1_plus_u_x_axis.StoreFloat3(&mR1PlusUxAxis);
-
-			if (inBody1.IsDynamic())
-			{
-				const MotionProperties *mp1 = inBody1.GetMotionPropertiesUnchecked();
-				Vec3 invi1_r1_plus_u_x_axis = mp1->MultiplyWorldSpaceInverseInertiaByVector(inBody1.GetRotation(), r1_plus_u_x_axis);
-				invi1_r1_plus_u_x_axis.StoreFloat3(&mInvI1_R1PlusUxAxis);
-
-				inv_effective_mass = mp1->GetInverseMass() + invi1_r1_plus_u_x_axis.Dot(r1_plus_u_x_axis);
-			}
-			else
-			{
-				JPH_IF_DEBUG(Vec3::sNaN().StoreFloat3(&mInvI1_R1PlusUxAxis);)
-
-				inv_effective_mass = 0.0f;
-			}
-		}
-		else
-		{
-			JPH_IF_DEBUG(Vec3::sNaN().StoreFloat3(&mR1PlusUxAxis);)
-			JPH_IF_DEBUG(Vec3::sNaN().StoreFloat3(&mInvI1_R1PlusUxAxis);)
-
-			inv_effective_mass = 0.0f;
+			Vec3 invi1_r1_plus_u_x_axis = mp1->MultiplyWorldSpaceInverseInertiaByVector(inBody1.GetRotation(), r1_plus_u_x_axis);
+			inv_effective_mass = mp1->GetInverseMass() + invi1_r1_plus_u_x_axis.Dot(r1_plus_u_x_axis);
 		}
 
-		if (!inBody2.IsStatic())
+		if (inBody2.IsDynamic())
 		{
+			const MotionProperties *mp2 = inBody2.GetMotionPropertiesUnchecked();
 			Vec3 r2_x_axis = inR2.Cross(inWorldSpaceAxis);
-			r2_x_axis.StoreFloat3(&mR2xAxis);
-
-			if (inBody2.IsDynamic())
-			{
-				const MotionProperties *mp2 = inBody2.GetMotionPropertiesUnchecked();
-				Vec3 invi2_r2_x_axis = mp2->MultiplyWorldSpaceInverseInertiaByVector(inBody2.GetRotation(), r2_x_axis);
-				invi2_r2_x_axis.StoreFloat3(&mInvI2_R2xAxis);
-
-				inv_effective_mass += mp2->GetInverseMass() + invi2_r2_x_axis.Dot(r2_x_axis);
-			}
-			else
-			{
-				JPH_IF_DEBUG(Vec3::sNaN().StoreFloat3(&mInvI2_R2xAxis);)
-			}
-		}
-		else
-		{
-			JPH_IF_DEBUG(Vec3::sNaN().StoreFloat3(&mR2xAxis);)
-			JPH_IF_DEBUG(Vec3::sNaN().StoreFloat3(&mInvI2_R2xAxis);)
+			Vec3 invi2_r2_x_axis = mp2->MultiplyWorldSpaceInverseInertiaByVector(inBody2.GetRotation(), r2_x_axis);
+			inv_effective_mass += mp2->GetInverseMass() + invi2_r2_x_axis.Dot(r2_x_axis);
 		}
 
 		return inv_effective_mass;
@@ -250,28 +211,28 @@ public:
 	}
 
 	/// Must be called from the WarmStartVelocityConstraint call to apply the previous frame's impulses
-	/// @param inBody1 The first body that this constraint is attached to
 	/// @param ioState1 State of body 1, its velocity is updated (nullptr if the body is static or sleeping)
-	/// @param inBody2 The second body that this constraint is attached to
 	/// @param ioState2 State of body 2, its velocity is updated (nullptr if the body is static or sleeping)
-	/// @param inWorldSpaceAxis Axis along which the constraint acts (normalized)
+	/// @param inR1PlusU See equations above (r1 + u), for the current position and rotation of the bodies
+	/// @param inR2 See equations above (r2), for the current rotation of body 2
+	/// @param inWorldSpaceAxis Axis along which the constraint acts for the current rotation of the bodies (normalized)
 	/// @param inWarmStartImpulseRatio Ratio of new step to old time step (dt_new / dt_old) for scaling the lagrange multiplier of the previous frame
-	inline void					WarmStart(const Body &inBody1, BodyState *ioState1, const Body &inBody2, BodyState *ioState2, Vec3Arg inWorldSpaceAxis, float inWarmStartImpulseRatio)
+	inline void					WarmStart(BodyState *ioState1, BodyState *ioState2, Vec3Arg inR1PlusU, Vec3Arg inR2, Vec3Arg inWorldSpaceAxis, float inWarmStartImpulseRatio)
 	{
 		mTotalLambda *= inWarmStartImpulseRatio;
 
-		ApplyVelocityStep(inBody1, ioState1, inBody2, ioState2, inWorldSpaceAxis, mTotalLambda);
+		ApplyVelocityStep(ioState1, ioState2, inR1PlusU, inR2, inWorldSpaceAxis, mTotalLambda);
 	}
 
 	/// Iteratively update the velocity constraint. Makes sure d/dt C(...) = 0, where C is the constraint equation.
-	/// @param inBody1 The first body that this constraint is attached to
 	/// @param ioState1 State of body 1, its velocity is updated (nullptr if the body is static or sleeping)
-	/// @param inBody2 The second body that this constraint is attached to
 	/// @param ioState2 State of body 2, its velocity is updated (nullptr if the body is static or sleeping)
-	/// @param inWorldSpaceAxis Axis along which the constraint acts (normalized)
+	/// @param inR1PlusU See equations above (r1 + u), for the current position and rotation of the bodies
+	/// @param inR2 See equations above (r2), for the current rotation of body 2
+	/// @param inWorldSpaceAxis Axis along which the constraint acts for the current rotation of the bodies (normalized)
 	/// @param inMinLambda Minimum value of constraint impulse to apply (N s)
 	/// @param inMaxLambda Maximum value of constraint impulse to apply (N s)
-	inline bool					SolveVelocityConstraint(const Body &inBody1, BodyState *ioState1, const Body &inBody2, BodyState *ioState2, Vec3Arg inWorldSpaceAxis, float inMinLambda, float inMaxLambda)
+	inline void					SolveVelocityConstraint(BodyState *ioState1, BodyState *ioState2, Vec3Arg inR1PlusU, Vec3Arg inR2, Vec3Arg inWorldSpaceAxis, float inMinLambda, float inMaxLambda)
 	{
 		// Calculate jacobian multiplied by linear velocity
 		Vec3 acc;
@@ -280,18 +241,18 @@ public:
 			if (ioState2 != nullptr)
 			{
 				acc = inWorldSpaceAxis * (ioState1->mLinearVelocity - ioState2->mLinearVelocity);
-				acc -= Vec3::sLoadFloat3Unsafe(mR2xAxis) * ioState2->mAngularVelocity;
+				acc -= inR2.Cross(inWorldSpaceAxis) * ioState2->mAngularVelocity;
 			}
 			else
 				acc = inWorldSpaceAxis * ioState1->mLinearVelocity;
 
-			acc += Vec3::sLoadFloat3Unsafe(mR1PlusUxAxis) * ioState1->mAngularVelocity;
+			acc += inR1PlusU.Cross(inWorldSpaceAxis) * ioState1->mAngularVelocity;
 		}
 		else
 		{
 			JPH_ASSERT(ioState2 != nullptr);
 			acc = inWorldSpaceAxis * (-ioState2->mLinearVelocity);
-			acc -= Vec3::sLoadFloat3Unsafe(mR2xAxis) * ioState2->mAngularVelocity;
+			acc -= inR2.Cross(inWorldSpaceAxis) * ioState2->mAngularVelocity;
 		}
 
 		float jv = acc.ReduceSum();
@@ -304,7 +265,7 @@ public:
 		lambda = new_lambda - mTotalLambda; // Lambda potentially got clamped, calculate the new impulse to apply
 		mTotalLambda = new_lambda; // Store accumulated impulse
 
-		return ApplyVelocityStep(inBody1, ioState1, inBody2, ioState2, inWorldSpaceAxis, lambda);
+		ApplyVelocityStep(ioState1, ioState2, inR1PlusU, inR2, inWorldSpaceAxis, lambda);
 	}
 
 	/// Return lagrange multiplier
@@ -326,10 +287,6 @@ public:
 	}
 
 private:
-	Float3						mR1PlusUxAxis;
-	Float3						mR2xAxis;
-	Float3						mInvI1_R1PlusUxAxis;
-	Float3						mInvI2_R2xAxis;
 	float						mEffectiveMass = 0.0f;
 	SpringPart					mSpringPart;
 	float						mTotalLambda = 0.0f;

@@ -5,6 +5,7 @@
 #pragma once
 
 #include <Jolt/Math/SymMat33.h>
+#include <Jolt/Physics/Body/MotionType.h>
 
 JPH_NAMESPACE_BEGIN
 
@@ -72,6 +73,28 @@ public:
 		}
 	}
 
+	/// Transform a vector based on the delta position and rotation of the body state. Bodies without a state (inState == nullptr, see Body::GetBodyStateInternal) don't transform.
+	static Vec3		sApplyDeltaTransform(const BodyPositionState *inState, Vec3Arg inV) { return inState != nullptr? inState->mDeltaPosition + inState->mDeltaRotation * inV : inV; }
+	static Vec3		sApplyDeltaRotation(const BodyPositionState *inState, Vec3Arg inV) { return inState != nullptr? inState->mDeltaRotation * inV : inV; }
+	static Quat		sApplyDeltaRotation(const BodyPositionState *inState, QuatArg inQ) { return inState != nullptr? inState->mDeltaRotation * inQ : inQ; }
+
+	/// Update the lever arms of a constraint that acts on a point that is attached to body 2 based on the delta position and rotation of both bodies.
+	/// @param inState1 State of body 1 (can be nullptr)
+	/// @param inState2 State of body 2 (can be nullptr)
+	/// @param ioR1PlusU Vector from the center of mass of body 1 to the constraint point on body 2 (r1 + u = x2 + r2 - x1)
+	/// @param ioR2 Vector from the center of mass of body 2 to the constraint point on body 2 (r2)
+	static void		sApplyDeltaToLeverArms(const BodyPositionState *inState1, const BodyPositionState *inState2, Vec3 &ioR1PlusU, Vec3 &ioR2)
+	{
+		if (inState1 != nullptr)
+			ioR1PlusU -= inState1->mDeltaPosition;
+		if (inState2 != nullptr)
+		{
+			Vec3 r2 = inState2->mDeltaRotation * ioR2;
+			ioR1PlusU += inState2->mDeltaPosition + (r2 - ioR2);
+			ioR2 = r2;
+		}
+	}
+
 	Vec3			mDeltaPosition;												///< Change in center of mass position
 	Quat			mDeltaRotation;												///< Change in orientation
 };
@@ -79,6 +102,12 @@ public:
 /// State of a body, internally used during the simulation step to have a compact representation of the relevant properties
 class BodyState : public BodyMassState, public BodyVelocityState, public BodyPositionState
 {
+public:
+	/// Check the type of the body
+	static bool		sIsKinematic(const BodyState *inState)						{ return inState != nullptr && inState->mMotionType == EMotionType::Kinematic; }
+	static bool		sIsDynamic(const BodyState *inState)						{ return inState != nullptr && inState->mMotionType == EMotionType::Dynamic; }
+
+	EMotionType		mMotionType;												///< Motion type of the body
 };
 
 JPH_NAMESPACE_END

@@ -365,24 +365,35 @@ void SwingTwistConstraint::ResetWarmStart()
 	mPointConstraintPart.Deactivate();
 }
 
+void SwingTwistConstraint::UpdateMotorAxis(const BodyState *inState2)
+{
+	for (int i = 0; i < 3; ++i)
+		if (mMotorConstraintPart[i].IsActive())
+			mSubStepMotorAxis[i] = BodyPositionState::sApplyDeltaRotation(inState2, mWorldSpaceMotorAxis[i]);
+}
+
 void SwingTwistConstraint::WarmStartVelocityConstraint(BodyState *ioBodyStates, float inWarmStartImpulseRatio)
 {
 	BodyState *state1 = mBody1->GetBodyStateInternal(ioBodyStates);
 	BodyState *state2 = mBody2->GetBodyStateInternal(ioBodyStates);
 
+	UpdateMotorAxis(state2);
+
 	// Warm starting: Apply previous frame impulse
-	for (AngleConstraintPart &c : mMotorConstraintPart)
-		c.WarmStart(*mBody1, state1, *mBody2, state2, inWarmStartImpulseRatio);
-	mSwingTwistConstraintPart.WarmStart(*mBody1, state1, *mBody2, state2, inWarmStartImpulseRatio);
-	mPointConstraintPart.WarmStart(*mBody1, state1, *mBody2, state2, inWarmStartImpulseRatio);
+	for (int i = 0; i < 3; ++i)
+		if (mMotorConstraintPart[i].IsActive())
+			mMotorConstraintPart[i].WarmStart(state1, state2, mSubStepMotorAxis[i], inWarmStartImpulseRatio);
+	mSwingTwistConstraintPart.WarmStart(state1, state2, inWarmStartImpulseRatio);
+	mPointConstraintPart.WarmStart(state1, state2, inWarmStartImpulseRatio);
 }
 
-bool SwingTwistConstraint::SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime)
+void SwingTwistConstraint::SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime, bool inBodiesMoved)
 {
 	BodyState *state1 = mBody1->GetBodyStateInternal(ioBodyStates);
 	BodyState *state2 = mBody2->GetBodyStateInternal(ioBodyStates);
 
-	bool impulse = false;
+	if (inBodiesMoved)
+		UpdateMotorAxis(state2);
 
 	// Solve twist rotation motor
 	if (mMotorConstraintPart[0].IsActive())
@@ -400,7 +411,7 @@ bool SwingTwistConstraint::SolveVelocityConstraint(BodyState *ioBodyStates, floa
 			max_twist_limit = inDeltaTime * mTwistMotorSettings.mMaxTorqueLimit;
 		}
 
-		impulse |= mMotorConstraintPart[0].SolveVelocityConstraint(*mBody1, state1, *mBody2, state2, mWorldSpaceMotorAxis[0], min_twist_limit, max_twist_limit);
+		mMotorConstraintPart[0].SolveVelocityConstraint(state1, state2, mSubStepMotorAxis[0], min_twist_limit, max_twist_limit);
 	}
 
 	// Solve swing rotation motor
@@ -423,7 +434,7 @@ bool SwingTwistConstraint::SolveVelocityConstraint(BodyState *ioBodyStates, floa
 		}
 
 		for (int i = 1; i < 3; ++i)
-			impulse |= mMotorConstraintPart[i].SolveVelocityConstraint(*mBody1, state1, *mBody2, state2, mWorldSpaceMotorAxis[i], min_swing_limit, max_swing_limit);
+			mMotorConstraintPart[i].SolveVelocityConstraint(state1, state2, mSubStepMotorAxis[i], min_swing_limit, max_swing_limit);
 	}
 	else
 	{
@@ -432,12 +443,10 @@ bool SwingTwistConstraint::SolveVelocityConstraint(BodyState *ioBodyStates, floa
 	}
 
 	// Solve rotation limits
-	impulse |= mSwingTwistConstraintPart.SolveVelocityConstraint(*mBody1, state1, *mBody2, state2);
+	mSwingTwistConstraintPart.SolveVelocityConstraint(state1, state2, inBodiesMoved);
 
 	// Solve position constraint
-	impulse |= mPointConstraintPart.SolveVelocityConstraint(*mBody1, state1, *mBody2, state2);
-
-	return impulse;
+	mPointConstraintPart.SolveVelocityConstraint(state1, state2, inBodiesMoved);
 }
 
 #ifdef JPH_DEBUG_RENDERER

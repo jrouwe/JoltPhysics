@@ -112,10 +112,10 @@ public:
 	float					GetLateralLambda() const					{ return mLateralPart.GetTotalLambda(); }
 
 	/// Internal function that should only be called by the controller. Used to apply impulses in the forward direction of the vehicle.
-	bool					SolveLongitudinalConstraintPart(const VehicleConstraint &inConstraint, BodyState *ioBodyStates, float inMinImpulse, float inMaxImpulse);
+	void					SolveLongitudinalConstraintPart(const VehicleConstraint &inConstraint, BodyState *ioBodyStates, float inMinImpulse, float inMaxImpulse);
 
 	/// Internal function that should only be called by the controller. Used to apply impulses in the sideways direction of the vehicle.
-	bool					SolveLateralConstraintPart(const VehicleConstraint &inConstraint, BodyState *ioBodyStates, float inMinImpulse, float inMaxImpulse);
+	void					SolveLateralConstraintPart(const VehicleConstraint &inConstraint, BodyState *ioBodyStates, float inMinImpulse, float inMaxImpulse);
 
 protected:
 	friend class VehicleConstraint;
@@ -130,6 +130,8 @@ protected:
 	Vec3					mContactNormal;								///< Normal of the contact point between wheel and ground
 	Vec3					mContactLongitudinal;						///< Vector perpendicular to normal in the forward direction
 	Vec3					mContactLateral;							///< Vector perpendicular to normal and longitudinal direction in the right direction
+	Vec3					mR1PlusU;									///< Point where the wheel forces are applied relative to the center of mass of the vehicle (world space). Like the contact frame, this is constant during the step.
+	Vec3					mR2;										///< Point where the wheel forces are applied relative to the center of mass of mContactBody (world space)
 	Real					mAxlePlaneConstant;							///< Constant for the contact plane of the axle, defined as ContactNormal . (WorldSpaceSuspensionPoint + SuspensionLength * WorldSpaceSuspensionDirection)
 	float					mAntiRollBarForce = 0.0f;					///< Force (N) that the anti-rollbars add to the suspension spring, positive pushes the vehicle away from the ground
 

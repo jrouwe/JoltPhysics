@@ -90,7 +90,7 @@ protected:
 	// See: VehicleController
 	virtual void				PreCollide(float inDeltaTime, PhysicsSystem &inPhysicsSystem) override;
 	virtual void				PrepareSubStep() override;
-	virtual bool				SolveLongitudinalAndLateralConstraints(BodyState *ioBodyStates, float inDeltaTime) override;
+	virtual void				SolveLongitudinalAndLateralConstraints(BodyState *ioBodyStates, float inDeltaTime) override;
 	virtual void				SaveState(StateRecorder &inStream) const override;
 	virtual void				RestoreState(StateRecorder &inStream) override;
 #ifdef JPH_DEBUG_RENDERER

@@ -119,7 +119,7 @@ public:
 	virtual void				SetupVelocityConstraint(float inDeltaTime) override;
 	virtual void				ResetWarmStart() override;
 	virtual void				WarmStartVelocityConstraint(BodyState *ioBodyStates, float inWarmStartImpulseRatio) override;
-	virtual bool				SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime) override;
+	virtual void				SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime, bool inBodiesMoved) override;
 #ifdef JPH_DEBUG_RENDERER
 	virtual void				DrawConstraint(DebugRenderer *inRenderer) const override;
 	virtual void				DrawConstraintLimits(DebugRenderer *inRenderer) const override;
@@ -201,6 +201,9 @@ private:
 	// Calculate properties needed for the position constraint
 	inline void					GetPositionConstraintProperties(Vec3 &outR1PlusU, Vec3 &outR2, Vec3 &outU) const;
 
+	// Updates the lever arms and axis of the active constraint parts for the current position and rotation of the bodies
+	void						UpdateLeverArmsAndAxis(const BodyState *inState1, const BodyState *inState2);
+
 	// Sanitize the translation limits
 	inline void					UpdateTranslationLimits();
 
@@ -265,9 +268,19 @@ private:
 
 	// RUN TIME PROPERTIES FOLLOW
 
-	// Constraint space axis in world space
+	// Constraint space axis in world space at the start of the step
 	Vec3						mTranslationAxis[3];
 	Vec3						mRotationAxis[3];
+
+	// Lever arms in world space at the start of the step, see AxisConstraintPart (only valid when using the axis constraint parts)
+	Vec3						mR1PlusU { Vec3::sZero() };
+	Vec3						mR2 { Vec3::sZero() };
+
+	// Lever arms and constraint space axis for the current position and rotation of the bodies (only valid when the corresponding constraint parts are active)
+	Vec3						mSubStepR1PlusU;
+	Vec3						mSubStepR2;
+	Vec3						mSubStepTranslationAxis[3];
+	Vec3						mSubStepRotationAxis[3];
 
 	// Translation displacement (valid when translation axis has a range limit)
 	float						mDisplacement[3];

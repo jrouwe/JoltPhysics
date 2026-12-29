@@ -35,7 +35,7 @@ JPH_NAMESPACE_BEGIN
 class AngleConstraintPart
 {
 	/// Internal helper function to update velocities of bodies after Lagrange multiplier is calculated
-	JPH_INLINE bool				ApplyVelocityStep(const Body &inBody1, BodyState *ioState1, const Body &inBody2, BodyState *ioState2, float inLambda) const
+	JPH_INLINE void				ApplyVelocityStep(BodyState *ioState1, BodyState *ioState2, Vec3Arg inWorldSpaceAxis, float inLambda) const
 	{
 		// Apply impulse if delta is not zero
 		if (inLambda != 0.0f)
@@ -47,27 +47,25 @@ class AngleConstraintPart
 			//
 			// Euler velocity integration:
 			// v' = v + M^-1 P
-			if (inBody1.IsDynamic())
-				ioState1->mAngularVelocity -= inLambda * mInvI1_Axis;
-			if (inBody2.IsDynamic())
-				ioState2->mAngularVelocity += inLambda * mInvI2_Axis;
-			return true;
+			Vec3 impulse = inLambda * inWorldSpaceAxis;
+			if (BodyState::sIsDynamic(ioState1))
+				ioState1->mAngularVelocity -= ioState1->mInvInertia * impulse;
+			if (BodyState::sIsDynamic(ioState2))
+				ioState2->mAngularVelocity += ioState2->mInvInertia * impulse;
 		}
-
-		return false;
 	}
 
 	/// Internal helper function to calculate the inverse effective mass
-	JPH_INLINE float				CalculateInverseEffectiveMass(const Body &inBody1, const Body &inBody2, Vec3Arg inWorldSpaceAxis)
+	JPH_INLINE float				CalculateInverseEffectiveMass(const Body &inBody1, const Body &inBody2, Vec3Arg inWorldSpaceAxis) const
 	{
 		JPH_ASSERT(inWorldSpaceAxis.IsNormalized(1.0e-4f));
 
 		// Calculate properties used below
-		mInvI1_Axis = inBody1.IsDynamic()? inBody1.GetMotionProperties()->MultiplyWorldSpaceInverseInertiaByVector(inBody1.GetRotation(), inWorldSpaceAxis) : Vec3::sZero();
-		mInvI2_Axis = inBody2.IsDynamic()? inBody2.GetMotionProperties()->MultiplyWorldSpaceInverseInertiaByVector(inBody2.GetRotation(), inWorldSpaceAxis) : Vec3::sZero();
+		Vec3 invi1_axis = inBody1.IsDynamic()? inBody1.GetMotionProperties()->MultiplyWorldSpaceInverseInertiaByVector(inBody1.GetRotation(), inWorldSpaceAxis) : Vec3::sZero();
+		Vec3 invi2_axis = inBody2.IsDynamic()? inBody2.GetMotionProperties()->MultiplyWorldSpaceInverseInertiaByVector(inBody2.GetRotation(), inWorldSpaceAxis) : Vec3::sZero();
 
 		// Calculate inverse effective mass: K = J M^-1 J^T
-		return inWorldSpaceAxis.Dot(mInvI1_Axis + mInvI2_Axis);
+		return inWorldSpaceAxis.Dot(invi1_axis + invi2_axis);
 	}
 
 public:
@@ -183,26 +181,23 @@ public:
 	}
 
 	/// Must be called from the WarmStartVelocityConstraint call to apply the previous frame's impulses
-	/// @param inBody1 The first body that this constraint is attached to
 	/// @param ioState1 State of body 1, its velocity is updated (nullptr if the body is static or sleeping)
-	/// @param inBody2 The second body that this constraint is attached to
 	/// @param ioState2 State of body 2, its velocity is updated (nullptr if the body is static or sleeping)
+	/// @param inWorldSpaceAxis The axis of rotation along which the constraint acts for the current rotation of the bodies (normalized)
 	/// @param inWarmStartImpulseRatio Ratio of new step to old time step (dt_new / dt_old) for scaling the lagrange multiplier of the previous frame
-	inline void					WarmStart(const Body &inBody1, BodyState *ioState1, const Body &inBody2, BodyState *ioState2, float inWarmStartImpulseRatio)
+	inline void					WarmStart(BodyState *ioState1, BodyState *ioState2, Vec3Arg inWorldSpaceAxis, float inWarmStartImpulseRatio)
 	{
 		mTotalLambda *= inWarmStartImpulseRatio;
-		ApplyVelocityStep(inBody1, ioState1, inBody2, ioState2, mTotalLambda);
+		ApplyVelocityStep(ioState1, ioState2, inWorldSpaceAxis, mTotalLambda);
 	}
 
 	/// Iteratively update the velocity constraint. Makes sure d/dt C(...) = 0, where C is the constraint equation.
-	/// @param inBody1 The first body that this constraint is attached to
 	/// @param ioState1 State of body 1, its velocity is updated (nullptr if the body is static or sleeping)
-	/// @param inBody2 The second body that this constraint is attached to
 	/// @param ioState2 State of body 2, its velocity is updated (nullptr if the body is static or sleeping)
-	/// @param inWorldSpaceAxis The axis of rotation along which the constraint acts (normalized)
+	/// @param inWorldSpaceAxis The axis of rotation along which the constraint acts for the current rotation of the bodies (normalized)
 	/// @param inMinLambda Minimum angular impulse to apply (N m s)
 	/// @param inMaxLambda Maximum angular impulse to apply (N m s)
-	inline bool					SolveVelocityConstraint(const Body &inBody1, BodyState *ioState1, const Body &inBody2, BodyState *ioState2, Vec3Arg inWorldSpaceAxis, float inMinLambda, float inMaxLambda)
+	inline void					SolveVelocityConstraint(BodyState *ioState1, BodyState *ioState2, Vec3Arg inWorldSpaceAxis, float inMinLambda, float inMaxLambda)
 	{
 		// Lagrange multiplier is:
 		//
@@ -212,7 +207,7 @@ public:
 		lambda = new_lambda - mTotalLambda; // Lambda potentially got clamped, calculate the new impulse to apply
 		mTotalLambda = new_lambda; // Store accumulated impulse
 
-		return ApplyVelocityStep(inBody1, ioState1, inBody2, ioState2, lambda);
+		ApplyVelocityStep(ioState1, ioState2, inWorldSpaceAxis, lambda);
 	}
 
 	/// Return lagrange multiplier
@@ -234,8 +229,6 @@ public:
 	}
 
 private:
-	Vec3						mInvI1_Axis;
-	Vec3						mInvI2_Axis;
 	float						mEffectiveMass = 0.0f;
 	SpringPart					mSpringPart;
 	float						mTotalLambda = 0.0f;

@@ -108,15 +108,15 @@ void PointConstraint::WarmStartVelocityConstraint(BodyState *ioBodyStates, float
 	BodyState *state2 = mBody2->GetBodyStateInternal(ioBodyStates);
 
 	// Warm starting: Apply previous frame impulse
-	mPointConstraintPart.WarmStart(*mBody1, state1, *mBody2, state2, inWarmStartImpulseRatio);
+	mPointConstraintPart.WarmStart(state1, state2, inWarmStartImpulseRatio);
 }
 
-bool PointConstraint::SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime)
+void PointConstraint::SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime, bool inBodiesMoved)
 {
 	BodyState *state1 = mBody1->GetBodyStateInternal(ioBodyStates);
 	BodyState *state2 = mBody2->GetBodyStateInternal(ioBodyStates);
 
-	return mPointConstraintPart.SolveVelocityConstraint(*mBody1, state1, *mBody2, state2);
+	mPointConstraintPart.SolveVelocityConstraint(state1, state2, inBodiesMoved);
 }
 
 #ifdef JPH_DEBUG_RENDERER

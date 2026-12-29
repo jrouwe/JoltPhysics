@@ -38,7 +38,7 @@ JPH_NAMESPACE_BEGIN
 class GearConstraintPart
 {
 	/// Internal helper function to update velocities of bodies after Lagrange multiplier is calculated
-	JPH_INLINE bool				ApplyVelocityStep(BodyState *ioState1, BodyState *ioState2, float inLambda) const
+	JPH_INLINE void				ApplyVelocityStep(BodyState *ioState1, Vec3Arg inWorldSpaceHingeAxis1, BodyState *ioState2, Vec3Arg inWorldSpaceHingeAxis2, float inRatio, float inLambda) const
 	{
 		// Apply impulse if delta is not zero
 		if (inLambda != 0.0f)
@@ -50,12 +50,11 @@ class GearConstraintPart
 			//
 			// Euler velocity integration:
 			// v' = v + M^-1 P
-			ioState1->mAngularVelocity += inLambda * mInvI1_A;
-			ioState2->mAngularVelocity += inLambda * mRatio_InvI2_B;
-			return true;
+			if (BodyState::sIsDynamic(ioState1))
+				ioState1->mAngularVelocity += ioState1->mInvInertia * (inLambda * inWorldSpaceHingeAxis1);
+			if (BodyState::sIsDynamic(ioState2))
+				ioState2->mAngularVelocity += ioState2->mInvInertia * (inRatio * inLambda * inWorldSpaceHingeAxis2);
 		}
-
-		return false;
 	}
 
 public:
@@ -71,13 +70,13 @@ public:
 		JPH_ASSERT(inWorldSpaceHingeAxis2.IsNormalized(1.0e-4f));
 
 		// Calculate: I1^-1 a
-		mInvI1_A = inBody1.IsDynamic()? inBody1.GetMotionProperties()->MultiplyWorldSpaceInverseInertiaByVector(inBody1.GetRotation(), inWorldSpaceHingeAxis1) : Vec3::sZero();
+		Vec3 invi1_a = inBody1.IsDynamic()? inBody1.GetMotionProperties()->MultiplyWorldSpaceInverseInertiaByVector(inBody1.GetRotation(), inWorldSpaceHingeAxis1) : Vec3::sZero();
 
 		// Calculate: r * I2^-1 b
-		mRatio_InvI2_B = inBody2.IsDynamic()? inRatio * inBody2.GetMotionProperties()->MultiplyWorldSpaceInverseInertiaByVector(inBody2.GetRotation(), inWorldSpaceHingeAxis2) : Vec3::sZero();
+		Vec3 ratio_invi2_b = inBody2.IsDynamic()? inRatio * inBody2.GetMotionProperties()->MultiplyWorldSpaceInverseInertiaByVector(inBody2.GetRotation(), inWorldSpaceHingeAxis2) : Vec3::sZero();
 
 		// K^-1 = 1 / (J M^-1 J^T) = 1 / (a^T I1^-1 a + r^2 * b^T I2^-1 b)
-		float inv_effective_mass = inWorldSpaceHingeAxis1.Dot(mInvI1_A) + inWorldSpaceHingeAxis2.Dot(mRatio_InvI2_B) * inRatio;
+		float inv_effective_mass = inWorldSpaceHingeAxis1.Dot(invi1_a) + inWorldSpaceHingeAxis2.Dot(ratio_invi2_b) * inRatio;
 		if (inv_effective_mass < FLT_MIN)
 			Deactivate();
 		else
@@ -100,20 +99,23 @@ public:
 	/// Must be called from the WarmStartVelocityConstraint call to apply the previous frame's impulses
 	/// @param ioState1 State of body 1 (which must be dynamic), its velocity is updated
 	/// @param ioState2 State of body 2 (which must be dynamic), its velocity is updated
+	/// @param inWorldSpaceHingeAxis1 The axis around which body 1 rotates for the current rotation of body 1
+	/// @param inWorldSpaceHingeAxis2 The axis around which body 2 rotates for the current rotation of body 2
+	/// @param inRatio The ratio between rotation and translation
 	/// @param inWarmStartImpulseRatio Ratio of new step to old time step (dt_new / dt_old) for scaling the lagrange multiplier of the previous frame
-	inline void					WarmStart(BodyState *ioState1, BodyState *ioState2, float inWarmStartImpulseRatio)
+	inline void					WarmStart(BodyState *ioState1, Vec3Arg inWorldSpaceHingeAxis1, BodyState *ioState2, Vec3Arg inWorldSpaceHingeAxis2, float inRatio, float inWarmStartImpulseRatio)
 	{
 		mTotalLambda *= inWarmStartImpulseRatio;
-		ApplyVelocityStep(ioState1, ioState2, mTotalLambda);
+		ApplyVelocityStep(ioState1, inWorldSpaceHingeAxis1, ioState2, inWorldSpaceHingeAxis2, inRatio, mTotalLambda);
 	}
 
 	/// Iteratively update the velocity constraint. Makes sure d/dt C(...) = 0, where C is the constraint equation.
 	/// @param ioState1 State of body 1 (which must be dynamic), its velocity is updated
 	/// @param ioState2 State of body 2 (which must be dynamic), its velocity is updated
-	/// @param inWorldSpaceHingeAxis1 The axis around which body 1 rotates
-	/// @param inWorldSpaceHingeAxis2 The axis around which body 2 rotates
+	/// @param inWorldSpaceHingeAxis1 The axis around which body 1 rotates for the current rotation of body 1
+	/// @param inWorldSpaceHingeAxis2 The axis around which body 2 rotates for the current rotation of body 2
 	/// @param inRatio The ratio between rotation and translation
-	inline bool					SolveVelocityConstraint(BodyState *ioState1, Vec3Arg inWorldSpaceHingeAxis1, BodyState *ioState2, Vec3Arg inWorldSpaceHingeAxis2, float inRatio)
+	inline void					SolveVelocityConstraint(BodyState *ioState1, Vec3Arg inWorldSpaceHingeAxis1, BodyState *ioState2, Vec3Arg inWorldSpaceHingeAxis2, float inRatio)
 	{
 		// Lagrange multiplier is:
 		//
@@ -121,7 +123,7 @@ public:
 		float lambda = -mEffectiveMass * (inWorldSpaceHingeAxis1.Dot(ioState1->mAngularVelocity) + inRatio * inWorldSpaceHingeAxis2.Dot(ioState2->mAngularVelocity));
 		mTotalLambda += lambda; // Store accumulated impulse
 
-		return ApplyVelocityStep(ioState1, ioState2, lambda);
+		ApplyVelocityStep(ioState1, inWorldSpaceHingeAxis1, ioState2, inWorldSpaceHingeAxis2, inRatio, lambda);
 	}
 
 	/// Return lagrange multiplier
@@ -143,8 +145,6 @@ public:
 	}
 
 private:
-	Vec3						mInvI1_A;
-	Vec3						mRatio_InvI2_B;
 	float						mEffectiveMass = 0.0f;
 	float						mTotalLambda = 0.0f;
 };

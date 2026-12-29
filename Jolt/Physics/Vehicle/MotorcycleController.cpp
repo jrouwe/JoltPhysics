@@ -190,9 +190,9 @@ void MotorcycleController::PrepareSubStep()
 	mAppliedImpulse = 0.0f;
 }
 
-bool MotorcycleController::SolveLongitudinalAndLateralConstraints(BodyState *ioBodyStates, float inDeltaTime)
+void MotorcycleController::SolveLongitudinalAndLateralConstraints(BodyState *ioBodyStates, float inDeltaTime)
 {
-	bool impulse = WheeledVehicleController::SolveLongitudinalAndLateralConstraints(ioBodyStates, inDeltaTime);
+	WheeledVehicleController::SolveLongitudinalAndLateralConstraints(ioBodyStates, inDeltaTime);
 
 	if (mEnableLeanController)
 	{
@@ -248,9 +248,6 @@ bool MotorcycleController::SolveLongitudinalAndLateralConstraints(BodyState *ioB
 			// Apply linear impulse to COM to cancel the average velocity change on the wheels due to the angular impulse
 			Vec3 linear_impulse = -linear_acceleration / (total_lambda * mp->GetInverseMass());
 			body_state->mLinearVelocity = mp->LockTranslation(body_state->mLinearVelocity + linear_impulse * mp->GetInverseMass());
-
-			// Return true if we applied an impulse
-			impulse |= delta_impulse != 0.0f;
 		}
 		else
 		{
@@ -259,8 +256,6 @@ bool MotorcycleController::SolveLongitudinalAndLateralConstraints(BodyState *ioB
 			mLeanSpringIntegratedDeltaAngle *= max(0.0f, 1.0f - mLeanSpringIntegrationCoefficientDecay * inDeltaTime);
 		}
 	}
-
-	return impulse;
 }
 
 void MotorcycleController::SaveState(StateRecorder &inStream) const

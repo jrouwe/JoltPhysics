@@ -38,7 +38,8 @@ JPH_NAMESPACE_BEGIN
 /// E = identity matrix.
 class PointConstraintPart
 {
-	JPH_INLINE bool				ApplyVelocityStep(const Body &inBody1, BodyState *ioState1, const Body &inBody2, BodyState *ioState2, Vec3Arg inLambda) const
+	/// Internal helper function to update velocities of bodies after Lagrange multiplier is calculated
+	JPH_INLINE void				ApplyVelocityStep(BodyState *ioState1, BodyState *ioState2, Vec3Arg inLambda) const
 	{
 		// Apply impulse if delta is not zero
 		if (inLambda != Vec3::sZero())
@@ -50,20 +51,24 @@ class PointConstraintPart
 			//
 			// Euler velocity integration:
 			// v' = v + M^-1 P
-			if (inBody1.IsDynamic())
+			if (BodyState::sIsDynamic(ioState1))
 			{
 				ioState1->mLinearVelocity -= ioState1->GetInvMass() * inLambda;
-				ioState1->mAngularVelocity -= mInvI1_R1X * inLambda;
+				ioState1->mAngularVelocity -= ioState1->mInvInertia * mSubStepR1.Cross(inLambda);
 			}
-			if (inBody2.IsDynamic())
+			if (BodyState::sIsDynamic(ioState2))
 			{
 				ioState2->mLinearVelocity += ioState2->GetInvMass() * inLambda;
-				ioState2->mAngularVelocity += mInvI2_R2X * inLambda;
+				ioState2->mAngularVelocity += ioState2->mInvInertia * mSubStepR2.Cross(inLambda);
 			}
-			return true;
 		}
+	}
 
-		return false;
+	/// Internal helper function to update r1 and r2 for the current rotation of the bodies
+	JPH_INLINE void				UpdateR1R2(const BodyState *inState1, const BodyState *inState2)
+	{
+		mSubStepR1 = BodyPositionState::sApplyDeltaRotation(inState1, mR1);
+		mSubStepR2 = BodyPositionState::sApplyDeltaRotation(inState2, mR2);
 	}
 
 public:
@@ -91,13 +96,10 @@ public:
 			summed_inv_mass = mp1->GetInverseMass();
 
 			Mat44 r1x = Mat44::sCrossProduct(mR1);
-			mInvI1_R1X = inv_i1.Multiply3x3(r1x);
 			inv_effective_mass = r1x.Multiply3x3(inv_i1).Multiply3x3RightTransposed(r1x);
 		}
 		else
 		{
-			JPH_IF_DEBUG(mInvI1_R1X = Mat44::sNaN();)
-
 			summed_inv_mass = 0.0f;
 			inv_effective_mass = Mat44::sZero();
 		}
@@ -109,12 +111,7 @@ public:
 			summed_inv_mass += mp2->GetInverseMass();
 
 			Mat44 r2x = Mat44::sCrossProduct(mR2);
-			mInvI2_R2X = inv_i2.Multiply3x3(r2x);
 			inv_effective_mass += r2x.Multiply3x3(inv_i2).Multiply3x3RightTransposed(r2x);
-		}
-		else
-		{
-			JPH_IF_DEBUG(mInvI2_R2X = Mat44::sNaN();)
 		}
 
 		inv_effective_mass += Mat44::sScale(summed_inv_mass);
@@ -136,30 +133,32 @@ public:
 	}
 
 	/// Must be called from the WarmStartVelocityConstraint call to apply the previous frame's impulses
-	/// @param inBody1 The first body that this constraint is attached to
 	/// @param ioState1 State of body 1, its velocity is updated (nullptr if the body is static or sleeping)
-	/// @param inBody2 The second body that this constraint is attached to
 	/// @param ioState2 State of body 2, its velocity is updated (nullptr if the body is static or sleeping)
 	/// @param inWarmStartImpulseRatio Ratio of new step to old time step (dt_new / dt_old) for scaling the lagrange multiplier of the previous frame
-	inline void					WarmStart(const Body &inBody1, BodyState *ioState1, const Body &inBody2, BodyState *ioState2, float inWarmStartImpulseRatio)
+	inline void					WarmStart(BodyState *ioState1, BodyState *ioState2, float inWarmStartImpulseRatio)
 	{
 		mTotalLambda *= inWarmStartImpulseRatio;
-		ApplyVelocityStep(inBody1, ioState1, inBody2, ioState2, mTotalLambda);
+
+		UpdateR1R2(ioState1, ioState2);
+		ApplyVelocityStep(ioState1, ioState2, mTotalLambda);
 	}
 
 	/// Iteratively update the velocity constraint. Makes sure d/dt C(...) = 0, where C is the constraint equation.
-	/// @param inBody1 The first body that this constraint is attached to
 	/// @param ioState1 State of body 1, its velocity is updated (nullptr if the body is static or sleeping)
-	/// @param inBody2 The second body that this constraint is attached to
 	/// @param ioState2 State of body 2, its velocity is updated (nullptr if the body is static or sleeping)
-	inline bool					SolveVelocityConstraint(const Body &inBody1, BodyState *ioState1, const Body &inBody2, BodyState *ioState2)
+	/// @param inBodiesMoved If the bodies have moved since WarmStart was called
+	inline void					SolveVelocityConstraint(BodyState *ioState1, BodyState *ioState2, bool inBodiesMoved)
 	{
+		if (inBodiesMoved)
+			UpdateR1R2(ioState1, ioState2);
+
 		// Calculate lagrange multiplier:
 		//
 		// lambda = -K^-1 (J v + b)
-		Vec3 lambda = mEffectiveMass * (BodyState::sGetLinearVelocity(ioState1) - mR1.Cross(BodyState::sGetAngularVelocity(ioState1)) - BodyState::sGetLinearVelocity(ioState2) + mR2.Cross(BodyState::sGetAngularVelocity(ioState2)));
+		Vec3 lambda = mEffectiveMass * (BodyState::sGetLinearVelocity(ioState1) - mSubStepR1.Cross(BodyState::sGetAngularVelocity(ioState1)) - BodyState::sGetLinearVelocity(ioState2) + mSubStepR2.Cross(BodyState::sGetAngularVelocity(ioState2)));
 		mTotalLambda += lambda; // Store accumulated lambda
-		return ApplyVelocityStep(inBody1, ioState1, inBody2, ioState2, lambda);
+		ApplyVelocityStep(ioState1, ioState2, lambda);
 	}
 
 	/// Return lagrange multiplier
@@ -181,10 +180,10 @@ public:
 	}
 
 private:
-	Vec3						mR1;
-	Vec3						mR2;
-	Mat44						mInvI1_R1X;
-	Mat44						mInvI2_R2X;
+	Vec3						mR1;						///< World space vector from center of mass to constraint point for body 1 at the start of the step
+	Vec3						mR2;						///< World space vector from center of mass to constraint point for body 2 at the start of the step
+	Vec3						mSubStepR1;					///< mR1 for the current rotation of body 1
+	Vec3						mSubStepR2;					///< mR2 for the current rotation of body 2
 	Mat44						mEffectiveMass;
 	Vec3						mTotalLambda { Vec3::sZero() };
 };

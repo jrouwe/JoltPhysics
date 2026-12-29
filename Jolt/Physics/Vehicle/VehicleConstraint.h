@@ -186,7 +186,7 @@ public:
 	virtual void				SetupVelocityConstraint(float inDeltaTime) override;
 	virtual void				ResetWarmStart() override;
 	virtual void				WarmStartVelocityConstraint(BodyState *ioBodyStates, float inWarmStartImpulseRatio) override;
-	virtual bool				SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime) override;
+	virtual void				SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime, bool inBodiesMoved) override;
 	virtual void				BuildIslands(uint32 inConstraintIndex, IslandBuilder &ioBuilder, BodyManager &inBodyManager) override;
 	virtual uint				BuildIslandSplits(LargeIslandSplitter &ioSplitter) const override;
 #ifdef JPH_DEBUG_RENDERER
@@ -206,6 +206,12 @@ private:
 
 	// Calculate the constraint properties for mPitchRollPart
 	void						CalculatePitchRollConstraintProperties(RMat44Arg inBodyTransform);
+
+	// Calculate the rotation axis for mPitchRollPart given the world space up direction of the vehicle
+	void						CalculatePitchRollRotationAxis(Vec3Arg inVehicleUp);
+
+	// Update the rotation axis for mPitchRollPart for the current rotation of the vehicle
+	void						UpdatePitchRollRotationAxis(const BodyState *inBodyState);
 
 	// Gravity override
 	bool						mIsGravityOverridden = false;				///< If the gravity is currently overridden

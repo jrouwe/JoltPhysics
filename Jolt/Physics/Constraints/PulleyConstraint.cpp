@@ -108,34 +108,47 @@ void PulleyConstraint::NotifyShapeChanged(const BodyID &inBodyID, Vec3Arg inDelt
 		mLocalSpacePosition2 -= inDeltaCOM;
 }
 
+float PulleyConstraint::CalculateNormalsAndLength(Vec3Arg inDelta1, Vec3Arg inDelta2)
+{
+	// Calculate world space normals
+	float delta1_len = inDelta1.Length();
+	if (delta1_len > 0.0f)
+		mWorldSpaceNormal1 = inDelta1 / delta1_len;
+
+	float delta2_len = inDelta2.Length();
+	if (delta2_len > 0.0f)
+		mWorldSpaceNormal2 = inDelta2 / delta2_len;
+
+	// Calculate length
+	return delta1_len + mRatio * delta2_len;
+}
+
 float PulleyConstraint::CalculatePositionsNormalsAndLength()
 {
 	// Update world space positions (the bodies may have moved)
 	mWorldSpacePosition1 = mBody1->GetCenterOfMassTransform() * mLocalSpacePosition1;
 	mWorldSpacePosition2 = mBody2->GetCenterOfMassTransform() * mLocalSpacePosition2;
 
-	// Calculate world space normals
-	Vec3 delta1 = Vec3(mWorldSpacePosition1 - mFixedPosition1);
-	float delta1_len = delta1.Length();
-	if (delta1_len > 0.0f)
-		mWorldSpaceNormal1 = delta1 / delta1_len;
-
-	Vec3 delta2 = Vec3(mWorldSpacePosition2 - mFixedPosition2);
-	float delta2_len = delta2.Length();
-	if (delta2_len > 0.0f)
-		mWorldSpaceNormal2 = delta2 / delta2_len;
-
-	// Calculate length
-	return delta1_len + mRatio * delta2_len;
+	return CalculateNormalsAndLength(Vec3(mWorldSpacePosition1 - mFixedPosition1), Vec3(mWorldSpacePosition2 - mFixedPosition2));
 }
 
 void PulleyConstraint::CalculateConstraintProperties()
 {
 	// Calculate attachment points relative to COM
-	Vec3 r1 = Vec3(mWorldSpacePosition1 - mBody1->GetCenterOfMassPosition());
-	Vec3 r2 = Vec3(mWorldSpacePosition2 - mBody2->GetCenterOfMassPosition());
+	mR1 = Vec3(mWorldSpacePosition1 - mBody1->GetCenterOfMassPosition());
+	mR2 = Vec3(mWorldSpacePosition2 - mBody2->GetCenterOfMassPosition());
 
-	mIndependentAxisConstraintPart.CalculateConstraintProperties(*mBody1, *mBody2, r1, mWorldSpaceNormal1, r2, mWorldSpaceNormal2, mRatio);
+	mIndependentAxisConstraintPart.CalculateConstraintProperties(*mBody1, *mBody2, mR1, mWorldSpaceNormal1, mR2, mWorldSpaceNormal2, mRatio);
+}
+
+void PulleyConstraint::UpdatePositionsAndNormals(const BodyState *inState1, const BodyState *inState2)
+{
+	// Calculate attachment points relative to COM
+	mSubStepR1 = BodyPositionState::sApplyDeltaRotation(inState1, mR1);
+	mSubStepR2 = BodyPositionState::sApplyDeltaRotation(inState2, mR2);
+
+	// Calculate world space normals
+	CalculateNormalsAndLength(Vec3(mWorldSpacePosition1 - mFixedPosition1) + (BodyPositionState::sApplyDeltaTransform(inState1, mR1) - mR1), Vec3(mWorldSpacePosition2 - mFixedPosition2) + (BodyPositionState::sApplyDeltaTransform(inState2, mR2) - mR2));
 }
 
 void PulleyConstraint::SetupVelocityConstraint(float inDeltaTime)
@@ -166,18 +179,25 @@ void PulleyConstraint::WarmStartVelocityConstraint(BodyState *ioBodyStates, floa
 	BodyState *state1 = mBody1->GetBodyStateInternal(ioBodyStates);
 	BodyState *state2 = mBody2->GetBodyStateInternal(ioBodyStates);
 
-	mIndependentAxisConstraintPart.WarmStart(*mBody1, state1, *mBody2, state2, mWorldSpaceNormal1, mWorldSpaceNormal2, mRatio, inWarmStartImpulseRatio);
+	if (mIndependentAxisConstraintPart.IsActive())
+	{
+		UpdatePositionsAndNormals(state1, state2);
+		mIndependentAxisConstraintPart.WarmStart(state1, state2, mSubStepR1, mWorldSpaceNormal1, mSubStepR2, mWorldSpaceNormal2, mRatio, inWarmStartImpulseRatio);
+	}
 }
 
-bool PulleyConstraint::SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime)
+void PulleyConstraint::SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime, bool inBodiesMoved)
 {
 	BodyState *state1 = mBody1->GetBodyStateInternal(ioBodyStates);
 	BodyState *state2 = mBody2->GetBodyStateInternal(ioBodyStates);
 
 	if (mIndependentAxisConstraintPart.IsActive())
-		return mIndependentAxisConstraintPart.SolveVelocityConstraint(*mBody1, state1, *mBody2, state2, mWorldSpaceNormal1, mWorldSpaceNormal2, mRatio, mMinLambda, mMaxLambda);
-	else
-		return false;
+	{
+		if (inBodiesMoved)
+			UpdatePositionsAndNormals(state1, state2);
+
+		mIndependentAxisConstraintPart.SolveVelocityConstraint(state1, state2, mSubStepR1, mWorldSpaceNormal1, mSubStepR2, mWorldSpaceNormal2, mRatio, mMinLambda, mMaxLambda);
+	}
 }
 
 #ifdef JPH_DEBUG_RENDERER

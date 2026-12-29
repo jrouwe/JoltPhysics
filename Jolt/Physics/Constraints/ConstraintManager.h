@@ -62,8 +62,9 @@ public:
 	/// Apply last frame's impulses, must be called prior to SolveVelocityConstraints
 	static void				sWarmStartVelocityConstraints(Constraint **inActiveConstraints, const uint32 *inConstraintIdxBegin, const uint32 *inConstraintIdxEnd, BodyState *ioBodyStates, float inWarmStartImpulseRatio);
 
-	/// This function is called multiple times to iteratively come to a solution that meets all velocity constraints
-	static bool				sSolveVelocityConstraints(Constraint **inActiveConstraints, const uint32 *inConstraintIdxBegin, const uint32 *inConstraintIdxEnd, BodyState *ioBodyStates, float inDeltaTime);
+	/// This function is called multiple times to iteratively come to a solution that meets all velocity constraints.
+	/// inBodiesMoved indicates if the bodies have moved since sWarmStartVelocityConstraints was called.
+	static void				sSolveVelocityConstraints(Constraint **inActiveConstraints, const uint32 *inConstraintIdxBegin, const uint32 *inConstraintIdxEnd, BodyState *ioBodyStates, float inDeltaTime, bool inBodiesMoved);
 
 #ifdef JPH_DEBUG_RENDERER
 	/// Draw all constraints
