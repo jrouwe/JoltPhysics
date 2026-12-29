@@ -795,7 +795,7 @@ The physics simulation is deterministic provided that:
 
 If you want cross platform determinism then please turn on the CROSS_PLATFORM_DETERMINISTIC option in CMake. This will make the library approximately 8% slower but the simulation will be deterministic regardless of:
 
-* Compiler used to compile the library (tested MSVC2022, clang, gcc and emscripten)
+* Compiler used to compile the library (tested MSVC2026, clang, gcc and emscripten)
 * Configuration (Debug, Release or Distribution)
 * OS (tested Windows, macOS, Linux)
 * Architecture (x86, ARM, RISC-V, PowerPC, LoongArch)
@@ -810,12 +810,14 @@ Some caveats:
 * Various listener classes (BodyActivationListener, PhysicsStepListener, SoftBodyContactListener and ContactListener) are called from multiple threads. This means the order in which you receive callbacks is not deterministic. You may need to store and sort the information from these callbacks if your logic depends on information from multiple callbacks.
 * PhysicsSystem::GetActiveBodies will return the list of active bodies in a non-deterministic order (because bodies are activated from multiple threads).
 
-It is quite difficult to verify cross platform determinism, so this feature is less tested than other features. With every build, the following architectures are verified to produce the same results for a number of scenes:
+It is quite difficult to verify cross platform determinism, so this feature is less tested than other features. With every build, the unit tests are run and the following configurations are verified to produce the same results for a number of scenes (some of the emulated platforms run fewer scenes because they are slow):
 
 * Windows MSVC x86 64-bit with AVX2
 * Windows MSVC x86 32-bit with SSE2
+* Windows MSVC ARM 64-bit with NEON
 * macOS clang ARM 64-bit with NEON
 * Linux clang x86 64-bit with AVX2
+* Linux clang x86 64-bit with AVX512
 * Linux clang ARM 64-bit with NEON
 * Linux clang ARM 32-bit
 * Linux gcc x86 64-bit with AVX2
@@ -823,9 +825,15 @@ It is quite difficult to verify cross platform determinism, so this feature is l
 * Linux gcc RISC-V 64-bit
 * Linux clang RISC-V 64-bit with RVV
 * Linux gcc PowerPC (Little Endian) 64-bit
+* Linux gcc PowerPC (Little Endian) 64-bit with VSX
 * Linux gcc LoongArch 64-bit
 * WASM32 emscripten running in nodejs
 * WASM64 emscripten running in nodejs
+
+The following configurations are verified to produce the same results when compiling in double precision mode (JPH_DOUBLE_PRECISION):
+
+* macOS clang ARM 64-bit with NEON
+* Linux clang x86 64-bit with AVX2
 
 The most important things to look out for in your own application:
 
