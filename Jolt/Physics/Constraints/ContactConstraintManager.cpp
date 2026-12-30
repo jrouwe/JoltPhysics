@@ -804,10 +804,19 @@ void ContactConstraintManager::TemplatedGetContactsFromCache(ContactAllocator &i
 				wcp.mNonPenetrationLambda = ccp.mNonPenetrationLambda;
 			}
 
-			// Setup friction constraints
-			constraint->mFrictionLambda[0] = output_cm->mFrictionLambda[0];
-			constraint->mFrictionLambda[1] = output_cm->mFrictionLambda[1];
-			constraint->mAngularFrictionLambda = output_cm->mAngularFrictionLambda;
+			// Restore friction lambdas if there is friction, otherwise reset them to 0
+			if (constraint->mCombinedFriction > 0.0f)
+			{
+				constraint->mFrictionLambda[0] = output_cm->mFrictionLambda[0];
+				constraint->mFrictionLambda[1] = output_cm->mFrictionLambda[1];
+				constraint->mAngularFrictionLambda = output_cm->mAngularFrictionLambda;
+			}
+			else
+			{
+				constraint->mFrictionLambda[0] = 0.0f;
+				constraint->mFrictionLambda[1] = 0.0f;
+				constraint->mAngularFrictionLambda = 0.0f;
+			}
 
 			// Calculate initial normal velocity for restitution
 			sCalculateNormalVelocity<Type1, Type2>(*constraint);
@@ -1093,13 +1102,13 @@ void ContactConstraintManager::TemplatedAddContactConstraint(ContactAllocator &i
 			wcp.mPenetrationDepth = penetration;
 		}
 
-		// Setup friction constraint
-		if (old_manifold_kv != nullptr)
+		// Restore friction lambdas if there is friction, otherwise reset them to 0
+		if (old_manifold_kv != nullptr && constraint->mCombinedFriction > 0.0f)
 		{
-			const CachedManifold *old_manifold = &old_manifold_kv->GetValue();
-			constraint->mFrictionLambda[0] = old_manifold->mFrictionLambda[0];
-			constraint->mFrictionLambda[1] = old_manifold->mFrictionLambda[1];
-			constraint->mAngularFrictionLambda =  old_manifold->mAngularFrictionLambda;
+			const CachedManifold &old_manifold = old_manifold_kv->GetValue();
+			constraint->mFrictionLambda[0] = old_manifold.mFrictionLambda[0];
+			constraint->mFrictionLambda[1] = old_manifold.mFrictionLambda[1];
+			constraint->mAngularFrictionLambda =  old_manifold.mAngularFrictionLambda;
 		}
 		else
 		{
