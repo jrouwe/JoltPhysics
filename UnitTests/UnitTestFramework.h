@@ -31,7 +31,6 @@ inline void CHECK_APPROX_EQUAL(float inLHS, float inRHS, float inTolerance = 1.0
 	CAPTURE(inLHS);
 	CAPTURE(inRHS);
 	float diff = abs(inRHS - inLHS);
-	CAPTURE(diff);
 	CHECK(diff <= inTolerance);
 }
 
@@ -40,7 +39,6 @@ inline void CHECK_APPROX_EQUAL(double inLHS, double inRHS, double inTolerance = 
 	CAPTURE(inLHS);
 	CAPTURE(inRHS);
 	double diff = abs(inRHS - inLHS);
-	CAPTURE(diff);
 	CHECK(diff <= inTolerance);
 }
 
@@ -49,8 +47,6 @@ inline void CHECK_APPROX_EQUAL(Vec3Arg inLHS, Vec3Arg inRHS, float inTolerance =
 	CAPTURE(inLHS);
 	CAPTURE(inRHS);
 	float diff = (inLHS - inRHS).Length();
-	CAPTURE(diff);
-	CAPTURE(inTolerance);
 	CHECK(diff <= inTolerance);
 }
 
@@ -59,8 +55,6 @@ inline void CHECK_APPROX_EQUAL(Vec4Arg inLHS, Vec4Arg inRHS, float inTolerance =
 	CAPTURE(inLHS);
 	CAPTURE(inRHS);
 	float diff = (inLHS - inRHS).Length();
-	CAPTURE(diff);
-	CAPTURE(inTolerance);
 	CHECK(diff <= inTolerance);
 }
 
@@ -82,15 +76,16 @@ inline void CHECK_APPROX_EQUAL(QuatArg inLHS, QuatArg inRHS, float inTolerance =
 {
 	CAPTURE(inLHS);
 	CAPTURE(inRHS);
-	bool close = inLHS.IsClose(inRHS, inTolerance * inTolerance) || inLHS.IsClose(-inRHS, inTolerance * inTolerance);
-	CHECK(close);
+	float diff = min((inLHS.GetXYZW() - inRHS.GetXYZW()).Length(), (inLHS.GetXYZW() + inRHS.GetXYZW()).Length());
+	CHECK(diff <= inTolerance);
 }
 
 inline void CHECK_APPROX_EQUAL(DVec3Arg inLHS, DVec3Arg inRHS, double inTolerance = 1.0e-6)
 {
 	CAPTURE(inLHS);
 	CAPTURE(inRHS);
-	CHECK(inLHS.IsClose(inRHS, inTolerance * inTolerance));
+	double diff = (inRHS - inLHS).Length();
+	CHECK(diff <= inTolerance);
 }
 
 inline void CHECK_APPROX_EQUAL(const Float2 &inLHS, const Float2 &inRHS, float inTolerance = 1.0e-6f)
@@ -99,7 +94,6 @@ inline void CHECK_APPROX_EQUAL(const Float2 &inLHS, const Float2 &inRHS, float i
 	CAPTURE(inRHS);
 	Float2 vdiff(inLHS.x - inRHS.x, inLHS.y - inRHS.y);
 	float diff = sqrt(Square(vdiff.x) + Square(vdiff.y));
-	CAPTURE(diff);
 	CHECK(diff <= inTolerance);
 }
 

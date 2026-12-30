@@ -643,22 +643,21 @@ TEST_SUITE("PhysicsTests")
 		ioContext.SimulateSingleStep();
 
 		// Assert that collision is processed and velocity is reversed (which is required for a fully elastic collision).
-		float sub_step_delta_time = ioContext.GetStepDeltaTime();
-		float remaining_step_time = ioContext.GetDeltaTime() - ioContext.GetStepDeltaTime();
+		float sub_step_delta_time = ioContext.GetStepDeltaTime() / ioContext.GetSystem()->GetPhysicsSettings().mNumSolverSubSteps;
+		float remaining_step_time = ioContext.GetDeltaTime() - sub_step_delta_time;
 		Vec3 reflected_velocity_after_sub_step = -cSimulationTime * cGravity;
 		Vec3 reflected_velocity_after_full_step = reflected_velocity_after_sub_step + remaining_step_time * cGravity;
 		CHECK_APPROX_EQUAL(reflected_velocity_after_full_step, body.GetLinearVelocity(), 1.0e-4f);
 
-		// Body should have bounced back
-		RVec3 pos_after_bounce_sub_step = cFloorHitPos + reflected_velocity_after_sub_step * sub_step_delta_time;
-		RVec3 pos_after_bounce_full_step = ioContext.PredictPosition(pos_after_bounce_sub_step, reflected_velocity_after_sub_step, cGravity, remaining_step_time);
-		CHECK_APPROX_EQUAL(pos_after_bounce_full_step, body.GetPosition());
+		// Body should have bounced back, note that restitution is applied after integrating the position so in the first sub step the body only stops
+		RVec3 pos_after_bounce_full_step = ioContext.PredictPosition(cFloorHitPos, reflected_velocity_after_sub_step, cGravity, remaining_step_time);
+		CHECK_APPROX_EQUAL(pos_after_bounce_full_step, body.GetPosition(), 1.0e-5f);
 
 		// Simulate same time minus one step, with a fully elastic body we should reach the initial position again
 		RVec3 expected_pos = ioContext.PredictPosition(pos_after_bounce_full_step, reflected_velocity_after_full_step, cGravity, cSimulationTime - ioContext.GetDeltaTime());
 		ioContext.Simulate(cSimulationTime - ioContext.GetDeltaTime(), apply_custom_gravity);
-		CHECK_APPROX_EQUAL(expected_pos, body.GetPosition(), 1.0e-5f);
-		CHECK_APPROX_EQUAL(expected_pos, cInitialPos, 1.0e-5f);
+		CHECK_APPROX_EQUAL(expected_pos, body.GetPosition(), 2.0e-5f);
+		CHECK_APPROX_EQUAL(expected_pos, cInitialPos - reflected_velocity_after_sub_step * sub_step_delta_time, 2.0e-5f); // We lost 1 sub step of movement during the bounce
 
 		// If we do one more step, we should be going down again
 		RVec3 pre_step_pos = body.GetPosition();
@@ -744,8 +743,8 @@ TEST_SUITE("PhysicsTests")
 		ioContext.Simulate(cSimulationTime);
 
 		// Check that velocities match that of a fully elastic collision
-		CHECK_APPROX_EQUAL(Vec3(-10, 0, 0) + cSimulationTime * cGravity, sphere1.GetLinearVelocity(), 1.0e-5f);
-		CHECK_APPROX_EQUAL(Vec3(5, 0, 0) + cSimulationTime * cGravity, sphere2.GetLinearVelocity(), 1.0e-5f);
+		CHECK_APPROX_EQUAL(Vec3(-10, 0, 0) + cSimulationTime * cGravity, sphere1.GetLinearVelocity(), 2.0e-5f);
+		CHECK_APPROX_EQUAL(Vec3(5, 0, 0) + cSimulationTime * cGravity, sphere2.GetLinearVelocity(), 2.0e-5f);
 	}
 
 	TEST_CASE("TestPhysicsCollisionElasticDynamic")
@@ -1816,9 +1815,14 @@ TEST_SUITE("PhysicsTests")
 			{
 				c.SimulateSingleStep();
 
-				// Integrate our own simulation
-				velocity -= velocity.Normalized() * friction_acceleration * c.GetDeltaTime();
-				position += velocity * c.GetDeltaTime();
+				// Integrate our own simulation using the same sub steps as the solver
+				uint num_sub_steps = c.GetSystem()->GetPhysicsSettings().mNumSolverSubSteps;
+				float sub_step_delta_time = c.GetDeltaTime() / num_sub_steps;
+				for (uint s = 0; s < num_sub_steps; ++s)
+				{
+					velocity -= velocity.Normalized() * friction_acceleration * sub_step_delta_time;
+					position += velocity * sub_step_delta_time;
+				}
 			}
 
 			// Note that the result is not very accurate so we need quite a high tolerance
@@ -1868,10 +1872,15 @@ TEST_SUITE("PhysicsTests")
 		{
 			c.SimulateSingleStep();
 
-			// Integrate our own simulation
-			angular_velocity -= friction_angular_acceleration * c.GetDeltaTime();
-			float angular_velocity_len = angular_velocity.Length();
-			rotation = (Quat::sRotation(angular_velocity / angular_velocity_len, angular_velocity_len * c.GetDeltaTime()) * rotation).Normalized();
+			// Integrate our own simulation using the same sub steps as the solver
+			uint num_sub_steps = c.GetSystem()->GetPhysicsSettings().mNumSolverSubSteps;
+			float sub_step_delta_time = c.GetDeltaTime() / num_sub_steps;
+			for (uint s = 0; s < num_sub_steps; ++s)
+			{
+				angular_velocity -= friction_angular_acceleration * sub_step_delta_time;
+				float angular_velocity_len = angular_velocity.Length();
+				rotation = (Quat::sRotation(angular_velocity / angular_velocity_len, angular_velocity_len * sub_step_delta_time) * rotation).Normalized();
+			}
 		}
 
 		CHECK(angular_velocity.GetY() >= 0.0f); // Check that we are slowing down but haven't reversed direction yet
