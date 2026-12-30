@@ -120,7 +120,7 @@ public:
 		// Lagrange multiplier is:
 		//
 		// lambda = -K^-1 (J v + b)
-		float lambda = -mEffectiveMass * (inWorldSpaceHingeAxis1.Dot(ioState1->mAngularVelocity) + inRatio * inWorldSpaceHingeAxis2.Dot(ioState2->mAngularVelocity));
+		float lambda = -mEffectiveMass * (inWorldSpaceHingeAxis1.Dot(BodyVelocityState::sGetAngularVelocity(ioState1)) + inRatio * inWorldSpaceHingeAxis2.Dot(BodyVelocityState::sGetAngularVelocity(ioState2)));
 		mTotalLambda += lambda; // Store accumulated impulse
 
 		ApplyVelocityStep(ioState1, inWorldSpaceHingeAxis1, ioState2, inWorldSpaceHingeAxis2, inRatio, lambda);

@@ -220,7 +220,7 @@ public:
 	/// e = the restitution coefficient, v_n^- is the normal velocity prior to the collision
 	///
 	/// Restitution is only applied when v_n^- is large enough and the points are moving towards collision
-	void						SolveVelocityConstraints(const uint32 *inConstraintOffsetBegin, const uint32 *inConstraintOffsetEnd, BodyState *ioBodyStates, Vec3Arg inGravity, float inDeltaTime, bool inCorrectPosition);
+	void						SolveVelocityConstraints(const uint32 *inConstraintOffsetBegin, const uint32 *inConstraintOffsetEnd, BodyState *ioBodyStates, float inDeltaTime, bool inCorrectPosition);
 
 	/// Save back the lambdas to the contact cache for the next warm start
 	/// @return The number of constraints that need an OnContactSolved callback
@@ -546,7 +546,7 @@ private:
 
 	/// Internal helper function to solve a single velocity constraint. Templated to the motion type to reduce the amount of branches and calculations.
 	template <EMotionType Type1, EMotionType Type2>
-	static void					sSolveVelocityConstraint(ContactConstraint &ioConstraint, BodyState *ioBodyStates, const PhysicsSettings &inSettings, Vec3Arg inGravity, float inDeltaTime, bool inCorrectPosition);
+	static void					sSolveVelocityConstraint(ContactConstraint &ioConstraint, BodyState *ioBodyStates, const PhysicsSettings &inSettings, float inDeltaTime, bool inCorrectPosition);
 
 	/// Internal helper function to call ContactListener::OnContactSolved for a constraint.
 	static void					sReportContactSolved(const ContactConstraint &inConstraint, const ManifoldCache &inManifoldCache, ContactListener *inContactListener);

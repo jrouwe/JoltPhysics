@@ -1593,7 +1593,7 @@ void ContactConstraintManager::WarmStartVelocityConstraints(const uint32 *inCons
 }
 
 template <EMotionType Type1, EMotionType Type2>
-void ContactConstraintManager::sSolveVelocityConstraint(ContactConstraint &ioConstraint, BodyState *ioBodyStates, const PhysicsSettings &inSettings, Vec3Arg inGravity, float inDeltaTime, bool inCorrectPosition)
+void ContactConstraintManager::sSolveVelocityConstraint(ContactConstraint &ioConstraint, BodyState *ioBodyStates, const PhysicsSettings &inSettings, float inDeltaTime, bool inCorrectPosition)
 {
 	using ContactPart = ContactConstraintPart<Type1, Type2>;
 
@@ -1772,10 +1772,6 @@ void ContactConstraintManager::sSolveVelocityConstraint(ContactConstraint &ioCon
 		// Apply restitution
 		if (ioConstraint.mCombinedRestitution > 0.0f)
 		{
-			// Gravity factor and accumulated force are not part of the body state
-			const MotionProperties *mp1 = ioConstraint.mBody1->GetMotionPropertiesUnchecked();
-			const MotionProperties *mp2 = ioConstraint.mBody2->GetMotionPropertiesUnchecked();
-
 			// Restitution becomes unstable if we apply it sequentially, so we apply it multiple times to make it more stable
 			int num_iterations = ioConstraint.mNumContactPoints > 1? 2 : 1;
 			for (int iteration = 0; iteration < num_iterations; ++iteration)
@@ -1784,41 +1780,14 @@ void ContactConstraintManager::sSolveVelocityConstraint(ContactConstraint &ioCon
 					WorldContactPoint &wcp = ioConstraint.mContactPoints[i];
 
 					if (wcp.mNonPenetrationLambda > 0.0f // Determine if a contact impulse was applied
-						|| wcp.mNormalVelocity <= -inSettings.mMinVelocityForRestitution) // Determine if the velocity is big enough for restitution
+						&& wcp.mNormalVelocity <= -inSettings.mMinVelocityForRestitution) // Determine if the velocity is big enough for restitution
 					{
 						// Fetch world space contact points
 						Vec3 r1 = Vec3::sLoadFloat3Unsafe(wcp.mPosition1WS);
 						Vec3 r2 = Vec3::sLoadFloat3Unsafe(wcp.mPosition2WS);
 
-						// The gravity / constant forces are applied in the beginning of the time step.
-						// If we get here, there was a collision at the beginning of the time step, so we've applied too much force.
-						// This means that our calculated restitution can be too high resulting in an increase in energy.
-						// So, when we apply restitution, we cancel the added velocity due to these forces.
-						Vec3 relative_acceleration;
-
-						// Calculate effect of gravity
-						if constexpr (Type1 == EMotionType::Dynamic && Type2 == EMotionType::Dynamic)
-							relative_acceleration = inGravity * (mp2->GetGravityFactor() - mp1->GetGravityFactor());
-						else if constexpr (Type1 == EMotionType::Dynamic)
-							relative_acceleration = -inGravity * mp1->GetGravityFactor();
-						else if constexpr (Type2 == EMotionType::Dynamic)
-							relative_acceleration = inGravity * mp2->GetGravityFactor();
-						else
-						{
-							JPH_ASSERT(false, "At least one of the bodies must be dynamic");
-							relative_acceleration = Vec3::sZero();
-						}
-
-						// Calculate effect of accumulated forces
-						if constexpr (Type1 == EMotionType::Dynamic)
-							relative_acceleration -= mp1->GetAccumulatedForce() * state1->GetInvMass();
-						if constexpr (Type2 == EMotionType::Dynamic)
-							relative_acceleration += mp2->GetAccumulatedForce() * state2->GetInvMass();
-
-						// We only compensate forces towards the contact normal.
-						float force_delta_velocity = min(0.0f, relative_acceleration.Dot(ws_normal) * inDeltaTime);
-
-						float bias = ioConstraint.mCombinedRestitution * (wcp.mNormalVelocity - force_delta_velocity);
+						// Note that mNormalVelocity was calculated before gravity / constant forces were applied (this happens at the start of every sub step), so we don't need to compensate for these forces.
+						float bias = ioConstraint.mCombinedRestitution * wcp.mNormalVelocity;
 						float lambda = wcp.mNonPenetrationEffectiveMass * (ContactPart::sGetMinusJV(state1, state2, r1, r2, ws_normal) - bias);
 
 						// Contact constraints can only push and not pull
@@ -1856,12 +1825,12 @@ void ContactConstraintManager::sSolveVelocityConstraint(ContactConstraint &ioCon
 	}
 }
 
-void ContactConstraintManager::SolveVelocityConstraints(const uint32 *inConstraintOffsetBegin, const uint32 *inConstraintOffsetEnd, BodyState *ioBodyStates, Vec3Arg inGravity, float inDeltaTime, bool inCorrectPosition)
+void ContactConstraintManager::SolveVelocityConstraints(const uint32 *inConstraintOffsetBegin, const uint32 *inConstraintOffsetEnd, BodyState *ioBodyStates, float inDeltaTime, bool inCorrectPosition)
 {
 	JPH_PROFILE_FUNCTION();
 
 	// Build dispatch table
-	using DispatchFunc = void (*)(ContactConstraint &, BodyState *, const PhysicsSettings &, Vec3Arg, float, bool);
+	using DispatchFunc = void (*)(ContactConstraint &, BodyState *, const PhysicsSettings &, float, bool);
 	static const DispatchFunc table[] = {
 		nullptr, // Static vs static doesn't exist
 		nullptr, // Static vs kinematic doesn't exist
@@ -1892,7 +1861,7 @@ void ContactConstraintManager::SolveVelocityConstraints(const uint32 *inConstrai
 			next_constraint = nullptr;
 
 		// Dispatch to the correct templated form
-		table[constraint.mFunctionIdx](constraint, ioBodyStates, mPhysicsSettings, inGravity, inDeltaTime, inCorrectPosition);
+		table[constraint.mFunctionIdx](constraint, ioBodyStates, mPhysicsSettings, inDeltaTime, inCorrectPosition);
 	}
 }
 

@@ -195,6 +195,7 @@ void EstimateCollisionResponse(const Body &inBody1, const Body &inBody2, const C
 			Contact &contact = contact_constraints[c];
 
 			float lambda = contact.mNonPenetrationLambda + ContactPart::sGetImpulse(&velocity1, &velocity2, contact.mR1, contact.mR2, contact.mEffectiveMass, inManifold.mWorldSpaceNormal, contact.mBias);
+			lambda = max(lambda, 0.0f); // Contact constraints can only push and not pull
 			ContactPart::sApplyImpulse(&velocity1, &mass1, &velocity2, &mass2, contact.mR1, contact.mR2, lambda - contact.mNonPenetrationLambda, inManifold.mWorldSpaceNormal);
 			contact.mNonPenetrationLambda = lambda;
 		}

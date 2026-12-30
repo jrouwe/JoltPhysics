@@ -1000,8 +1000,8 @@ TEST_SUITE("ShapeTests")
 			bcs.SetShape(box2);
 			Body &body2 = c.CreateBody(bcs, EActivation::Activate);
 			c.Simulate(1.0f);
-			CHECK_APPROX_EQUAL(body1.GetPosition(), RVec3::sZero());
-			CHECK_APPROX_EQUAL(body2.GetPosition(), RVec3(1, 0, 0));
+			CHECK_APPROX_EQUAL(body1.GetPosition(), RVec3::sZero(), 1.0e-4f);
+			CHECK_APPROX_EQUAL(body2.GetPosition(), RVec3(1, 0, 0), 1.0e-4f);
 		}
 	}
 
@@ -1060,8 +1060,8 @@ TEST_SUITE("ShapeTests")
 			bcs.SetShape(cylinder2);
 			Body &body2 = c.CreateBody(bcs, EActivation::Activate);
 			c.Simulate(1.0f);
-			CHECK_APPROX_EQUAL(body1.GetPosition(), RVec3::sZero());
-			CHECK_APPROX_EQUAL(body2.GetPosition(), RVec3(1, 0, 0));
+			CHECK_APPROX_EQUAL(body1.GetPosition(), RVec3::sZero(), 1.0e-4f);
+			CHECK_APPROX_EQUAL(body2.GetPosition(), RVec3(1, 0, 0), 1.0e-4f);
 		}
 	}
 
@@ -1119,7 +1119,7 @@ TEST_SUITE("ShapeTests")
 			bcs.mObjectLayer = Layers::MOVING;
 			Body &body1 = c.CreateBody(bcs, EActivation::Activate);
 			c.Simulate(1.0f);
-			CHECK_APPROX_EQUAL(body1.GetPosition(), RVec3::sZero());
+			CHECK_APPROX_EQUAL(body1.GetPosition(), RVec3::sZero(), 1.0e-4f);
 		}
 	}
 

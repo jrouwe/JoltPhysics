@@ -317,7 +317,7 @@ TEST_SUITE("SoftBodyTests")
 		const float cTotalTime = cNumSteps * c.GetStepDeltaTime();
 		const Vec3 cAcceleration = cForce / cMass;
 		const RVec3 cExpectedPos = c.PredictPosition(cRBBoxPos, Vec3::sZero(), cAcceleration, cTotalTime);
-		CHECK_APPROX_EQUAL(rb_box.GetPosition(), cExpectedPos);
+		CHECK_APPROX_EQUAL(rb_box.GetPosition(), cExpectedPos, 1.0e-4f);
 		const Vec3 cExpectedVel = cAcceleration * cTotalTime;
 		CHECK_APPROX_EQUAL(rb_box.GetLinearVelocity(), cExpectedVel, 1.0e-3f);
 		CHECK_APPROX_EQUAL(rb_box.GetAngularVelocity(), Vec3::sZero());

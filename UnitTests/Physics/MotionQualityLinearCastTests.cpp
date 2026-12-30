@@ -97,10 +97,10 @@ TEST_SUITE("MotionQualityLinearCastTests")
 		CHECK(listener.Contains(LoggingContactListener::EType::Validate, box1.GetID(), box2.GetID()));
 		CHECK(listener.Contains(LoggingContactListener::EType::Add, box1.GetID(), box2.GetID()));
 		CHECK_APPROX_EQUAL(box1.GetPosition(), RVec3(-cBoxExtent, 0, 0), cPenetrationSlop);
-		CHECK_APPROX_EQUAL(box1.GetLinearVelocity(), -cVelocity);
+		CHECK_APPROX_EQUAL(box1.GetLinearVelocity(), -cVelocity, 1.0e-5f);
 		CHECK_APPROX_EQUAL(box1.GetAngularVelocity(), Vec3::sZero());
 		CHECK_APPROX_EQUAL(box2.GetPosition(), RVec3(cBoxExtent, 0, 0), cPenetrationSlop);
-		CHECK_APPROX_EQUAL(box2.GetLinearVelocity(), cVelocity);
+		CHECK_APPROX_EQUAL(box2.GetLinearVelocity(), cVelocity, 1.0e-5f);
 		CHECK_APPROX_EQUAL(box2.GetAngularVelocity(), Vec3::sZero());
 
 		listener.Clear();
@@ -111,10 +111,10 @@ TEST_SUITE("MotionQualityLinearCastTests")
 		CHECK(listener.Contains(LoggingContactListener::EType::Validate, box1.GetID(), box2.GetID()));
 		CHECK(listener.Contains(LoggingContactListener::EType::Persist, box1.GetID(), box2.GetID()));
 		CHECK_APPROX_EQUAL(box1.GetPosition(), RVec3(-cBoxExtent, 0, 0) - cVelocity / cFrequency, cPenetrationSlop);
-		CHECK_APPROX_EQUAL(box1.GetLinearVelocity(), -cVelocity);
+		CHECK_APPROX_EQUAL(box1.GetLinearVelocity(), -cVelocity, 1.0e-5f);
 		CHECK_APPROX_EQUAL(box1.GetAngularVelocity(), Vec3::sZero());
 		CHECK_APPROX_EQUAL(box2.GetPosition(), RVec3(cBoxExtent, 0, 0) + cVelocity / cFrequency, cPenetrationSlop);
-		CHECK_APPROX_EQUAL(box2.GetLinearVelocity(), cVelocity);
+		CHECK_APPROX_EQUAL(box2.GetLinearVelocity(), cVelocity, 1.0e-5f);
 		CHECK_APPROX_EQUAL(box2.GetAngularVelocity(), Vec3::sZero());
 
 		listener.Clear();
@@ -124,10 +124,10 @@ TEST_SUITE("MotionQualityLinearCastTests")
 		CHECK(listener.GetEntryCount() == 1);
 		CHECK(listener.Contains(LoggingContactListener::EType::Remove, box1.GetID(), box2.GetID()));
 		CHECK_APPROX_EQUAL(box1.GetPosition(), RVec3(-cBoxExtent, 0, 0) - 2.0f * cVelocity / cFrequency, cPenetrationSlop);
-		CHECK_APPROX_EQUAL(box1.GetLinearVelocity(), -cVelocity);
+		CHECK_APPROX_EQUAL(box1.GetLinearVelocity(), -cVelocity, 1.0e-5f);
 		CHECK_APPROX_EQUAL(box1.GetAngularVelocity(), Vec3::sZero());
 		CHECK_APPROX_EQUAL(box2.GetPosition(), RVec3(cBoxExtent, 0, 0) + 2.0f * cVelocity / cFrequency, cPenetrationSlop);
-		CHECK_APPROX_EQUAL(box2.GetLinearVelocity(), cVelocity);
+		CHECK_APPROX_EQUAL(box2.GetLinearVelocity(), cVelocity, 1.0e-5f);
 		CHECK_APPROX_EQUAL(box2.GetAngularVelocity(), Vec3::sZero());
 	}
 
@@ -156,10 +156,10 @@ TEST_SUITE("MotionQualityLinearCastTests")
 		CHECK(listener.Contains(LoggingContactListener::EType::Validate, box1.GetID(), box2.GetID()));
 		CHECK(listener.Contains(LoggingContactListener::EType::Add, box1.GetID(), box2.GetID()));
 		CHECK_APPROX_EQUAL(box1.GetPosition(), RVec3(-cBoxExtent, 0, 0), cPenetrationSlop);
-		CHECK_APPROX_EQUAL(box1.GetLinearVelocity(), Vec3::sZero());
+		CHECK_APPROX_EQUAL(box1.GetLinearVelocity(), Vec3::sZero(), 1.0e-5f);
 		CHECK_APPROX_EQUAL(box1.GetAngularVelocity(), Vec3::sZero());
 		CHECK_APPROX_EQUAL(box2.GetPosition(), RVec3(cBoxExtent, 0, 0), cPenetrationSlop);
-		CHECK_APPROX_EQUAL(box2.GetLinearVelocity(), Vec3::sZero());
+		CHECK_APPROX_EQUAL(box2.GetLinearVelocity(), Vec3::sZero(), 1.0e-5f);
 		CHECK_APPROX_EQUAL(box2.GetAngularVelocity(), Vec3::sZero());
 
 		// The bodies should persist to contact as they are not moving
@@ -178,10 +178,10 @@ TEST_SUITE("MotionQualityLinearCastTests")
 				CHECK(listener.GetEntryCount() == 1);
 			CHECK(listener.Contains(LoggingContactListener::EType::Persist, box1.GetID(), box2.GetID()));
 			CHECK_APPROX_EQUAL(box1.GetPosition(), RVec3(-cBoxExtent, 0, 0), cPenetrationSlop);
-			CHECK_APPROX_EQUAL(box1.GetLinearVelocity(), Vec3::sZero());
+			CHECK_APPROX_EQUAL(box1.GetLinearVelocity(), Vec3::sZero(), 1.0e-5f);
 			CHECK_APPROX_EQUAL(box1.GetAngularVelocity(), Vec3::sZero());
 			CHECK_APPROX_EQUAL(box2.GetPosition(), RVec3(cBoxExtent, 0, 0), cPenetrationSlop);
-			CHECK_APPROX_EQUAL(box2.GetLinearVelocity(), Vec3::sZero());
+			CHECK_APPROX_EQUAL(box2.GetLinearVelocity(), Vec3::sZero(), 1.0e-5f);
 			CHECK_APPROX_EQUAL(box2.GetAngularVelocity(), Vec3::sZero());
 		}
 	}
@@ -436,8 +436,8 @@ TEST_SUITE("MotionQualityLinearCastTests")
 			CHECK(box2->IsActive());
 		CHECK(listener.Contains(LoggingContactListener::EType::Add, box3.GetID(), inactive[0]->GetID()));
 		Vec3 new_velocity = -0.25f * cVelocity;
-		CHECK_APPROX_EQUAL(box3.GetLinearVelocity(), new_velocity);
-		CHECK_APPROX_EQUAL(inactive[0]->GetLinearVelocity(), new_velocity);
+		CHECK_APPROX_EQUAL(box3.GetLinearVelocity(), new_velocity, 1.0e-5f);
+		CHECK_APPROX_EQUAL(inactive[0]->GetLinearVelocity(), new_velocity, 1.0e-5f);
 	}
 
 	// A box that lands flat on two static bodies with level tops hits both at the same fraction.

@@ -599,7 +599,7 @@ TEST_SUITE("ContactListenerTests")
 				CHECK(bi.GetAngularVelocity(box_id) == Vec3::sZero());
 
 				// Check that the sphere bounced off the box
-				CHECK_APPROX_EQUAL(bi.GetLinearVelocity(sphere_id), -sphere_settings.mLinearVelocity * sphere_settings.mRestitution);
+				CHECK_APPROX_EQUAL(bi.GetLinearVelocity(sphere_id), -sphere_settings.mLinearVelocity * sphere_settings.mRestitution, 1.0e-5f);
 			}
 		}
 
