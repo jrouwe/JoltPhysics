@@ -631,6 +631,20 @@ TEST_SUITE("ArrayTest")
 		CHECK(arr == Array<int>({ 1, 2 }));
 	}
 
+	TEST_CASE("TestEraseEmptyRangeNonTriv")
+	{
+		Array<NonTriv> arr({ NonTriv(1), NonTriv(2), NonTriv(3) });
+		NonTriv::sReset();
+		auto it = arr.begin() + 1;
+		CHECK(arr.erase(it, it) == it);
+		CHECK(arr.size() == 3);
+		CHECK(NonTriv::sNumMoveConstructors == 0);
+		CHECK(NonTriv::sNumDestructors == 0);
+		CHECK(arr[0].Value() == 1);
+		CHECK(arr[1].Value() == 2);
+		CHECK(arr[2].Value() == 3);
+	}
+
 	TEST_CASE("TestEraseMultipleBegin")
 	{
 		Array<int> arr({ 1, 2, 3, 4, 5 });

@@ -475,7 +475,7 @@ public:
 		size_type n = size_type(inEnd - inBegin);
 		JPH_ASSERT(inEnd <= end());
 		destruct(p, p + n);
-		if (p + n < mSize)
+		if (n > 0 && p + n < mSize)
 			move(mElements + p, mElements + p + n, mSize - p - n);
 		mSize -= n;
 		return const_cast<iterator>(inBegin);

@@ -95,6 +95,7 @@ For breaking API changes see [this document](https://github.com/jrouwe/JoltPhysi
 * When two fast moving bodies with `EMotionQuality::LinearCast` collided, the impulse was applied to the second body as if it was still at the start of the time step, which gave it the wrong angular velocity.
 * Fixed determinism on MSVC ARM64 - it emitted FMA instructions in /fp:precise mode.
 * Fixed Release builds with MSVC for ARM64: `Vec3`/`Vec4` multiplied by a float, the `Vec3` constructors and `Sqrt` could use 0 instead of the Z or W component of another vector due to a compiler bug, and `Vec3`, `Vec4` and `Quat::IsNaN` always returned false when compiling with `/fp:fast`.
+* Fixed `Array::erase` moving and destroying non-trivially copyable elements when erasing an empty range.
 
 ## v5.7.0
 
