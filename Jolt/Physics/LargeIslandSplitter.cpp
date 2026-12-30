@@ -134,7 +134,7 @@ bool LargeIslandSplitter::Splits::MarkBatchProcessed(uint inNumProcessed)
 
 	// Add the number of items we processed to the total number of items processed
 	// Note: This needs to happen after we read the status as other threads may update the status after we mark items as processed
-	JPH_ASSERT(inNumProcessed > 0); // Logic will break if we mark a block of 0 items as processed
+	JPH_ASSERT(inNumProcessed > 0 || split_index == cNonParallelSplitIdx); // Logic will break if we mark a block of 0 items as processed. The non-parallel split can be empty for the stages that process the whole island (e.g. ApplyGravity), but it is always processed as a single batch.
 	uint total_items_processed = mItemsProcessed.fetch_add(inNumProcessed, memory_order_acq_rel) + inNumProcessed;
 
 	// Check if we're at the end of the split
