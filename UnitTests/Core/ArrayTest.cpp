@@ -631,6 +631,36 @@ TEST_SUITE("ArrayTest")
 		CHECK(arr == Array<int>({ 1, 2 }));
 	}
 
+	TEST_CASE("TestEraseEmptyRangeNonTriv")
+	{
+		Array<NonTriv> arr({ NonTriv(1), NonTriv(2), NonTriv(3) });
+		NonTriv::sReset();
+		auto it = arr.begin() + 1;
+		CHECK(arr.erase(it, it) == it);
+		CHECK(arr.size() == 3);
+		CHECK(NonTriv::sNumCopyConstructors == 0);
+		CHECK(NonTriv::sNumMoveConstructors == 0);
+		CHECK(NonTriv::sNumDestructors == 0);
+		CHECK(arr[0].Value() == 1);
+		CHECK(arr[1].Value() == 2);
+		CHECK(arr[2].Value() == 3);
+	}
+
+	TEST_CASE("TestEraseEmptyRangeEndNonTriv")
+	{
+		Array<NonTriv> arr({ NonTriv(1), NonTriv(2), NonTriv(3) });
+		NonTriv::sReset();
+		auto it = arr.end();
+		CHECK(arr.erase(it, it) == it);
+		CHECK(arr.size() == 3);
+		CHECK(NonTriv::sNumCopyConstructors == 0);
+		CHECK(NonTriv::sNumMoveConstructors == 0);
+		CHECK(NonTriv::sNumDestructors == 0);
+		CHECK(arr[0].Value() == 1);
+		CHECK(arr[1].Value() == 2);
+		CHECK(arr[2].Value() == 3);
+	}
+
 	TEST_CASE("TestEraseMultipleBegin")
 	{
 		Array<int> arr({ 1, 2, 3, 4, 5 });
@@ -650,6 +680,24 @@ TEST_SUITE("ArrayTest")
 		Array<int> arr({ 1, 2, 3, 4, 5 });
 		arr.erase(arr.begin() + 3, arr.begin() + 5);
 		CHECK(arr == Array<int>({ 1, 2, 3 }));
+	}
+
+	TEST_CASE("TestEraseAll")
+	{
+		Array<int> arr({ 1, 2, 3, 4, 5 });
+		arr.erase(arr.begin(), arr.begin() + 5);
+		CHECK(arr.empty());
+	}
+
+	TEST_CASE("TestEraseAllNonTriv")
+	{
+		Array<NonTriv> arr({ NonTriv(1), NonTriv(2), NonTriv(3), NonTriv(4), NonTriv(5) });
+		NonTriv::sReset();
+		arr.erase(arr.begin(), arr.begin() + 5);
+		CHECK(arr.empty());
+		CHECK(NonTriv::sNumCopyConstructors == 0);
+		CHECK(NonTriv::sNumMoveConstructors == 0);
+		CHECK(NonTriv::sNumDestructors == 5);
 	}
 
 	TEST_CASE("TestEquals")
