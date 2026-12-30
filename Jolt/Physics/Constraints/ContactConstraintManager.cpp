@@ -766,8 +766,11 @@ void ContactConstraintManager::TemplatedGetContactsFromCache(ContactAllocator &i
 			for (uint32 i = 0; i < output_cm->mNumContactPoints; ++i)
 			{
 				const CachedContactPoint &ccp = output_cm->mContactPoints[i];
-				manifold.mRelativeContactPointsOn1[i] = rotation1.Multiply3x3(Vec3::sLoadFloat3Unsafe(ccp.mPosition1));
-				manifold.mRelativeContactPointsOn2[i] = rotation2.Multiply3x3(Vec3::sLoadFloat3Unsafe(ccp.mPosition2)) - delta_com;
+
+				// Penetrating contact points were moved to the mid point between the surfaces when they were stored in the cache, undo this to get the points on the surface of the bodies
+				Vec3 shift = (0.5f * ccp.mPenetrationDepth) * world_space_normal;
+				manifold.mRelativeContactPointsOn1[i] = rotation1.Multiply3x3(Vec3::sLoadFloat3Unsafe(ccp.mPosition1)) + shift;
+				manifold.mRelativeContactPointsOn2[i] = rotation2.Multiply3x3(Vec3::sLoadFloat3Unsafe(ccp.mPosition2)) - delta_com - shift;
 				penetration_depth = max(penetration_depth, (manifold.mRelativeContactPointsOn1[i] - manifold.mRelativeContactPointsOn2[i]).Dot(world_space_normal));
 			}
 			manifold.mPenetrationDepth = penetration_depth; // We don't have the penetration depth anymore, estimate it
@@ -1433,6 +1436,8 @@ void ContactConstraintManager::sCalculateConstraintProperties(ContactConstraint 
 
 		// Calculate effective mass
 		wcp.mNonPenetrationEffectiveMass = ContactPart::sGetEffectiveMass(&mass1, &mass2, r1, r2, ws_normal);
+		if (wcp.mNonPenetrationEffectiveMass == 0.0f)
+			wcp.mNonPenetrationLambda = 0.0f; // Constraint is disabled, don't warm start
 	}
 
 	// Finalize friction points
@@ -1459,6 +1464,14 @@ void ContactConstraintManager::sCalculateConstraintProperties(ContactConstraint 
 	ioConstraint.mFrictionEffectiveMass[0] = ContactPart::sGetEffectiveMass(&mass1, &mass2, friction_r1, friction_r2, t1);
 	ioConstraint.mFrictionEffectiveMass[1] = ContactPart::sGetEffectiveMass(&mass1, &mass2, friction_r1, friction_r2, t2);
 	ioConstraint.mAngularFrictionEffectiveMass = AngularFrictionConstraintPart<Type1, Type2>::sGetEffectiveMass(&mass1, &mass2, ws_normal);
+
+	// Don't warm start friction constraints that are disabled
+	if (ioConstraint.mFrictionEffectiveMass[0] == 0.0f)
+		ioConstraint.mFrictionLambda[0] = 0.0f;
+	if (ioConstraint.mFrictionEffectiveMass[1] == 0.0f)
+		ioConstraint.mFrictionLambda[1] = 0.0f;
+	if (ioConstraint.mAngularFrictionEffectiveMass == 0.0f)
+		ioConstraint.mAngularFrictionLambda = 0.0f;
 }
 
 void ContactConstraintManager::CalculateConstraintProperties(const uint32 *inConstraintOffsetBegin, const uint32 *inConstraintOffsetEnd, const BodyState *inBodyStates)
@@ -1639,6 +1652,12 @@ void ContactConstraintManager::sSolveVelocityConstraint(ContactConstraint &ioCon
 		float penetration = Vec3(r1_rotated - r2_rotated - delta_pos).Dot(ws_normal) + wcp.mPenetrationDepth;
 		if (penetration < 0.0f)
 		{
+			// The relaxation pass runs after integrating the positions, so if we would apply a speculative contact here we would respond to a collision that happens in the next sub step.
+			// If the bodies collided during this sub step then the solve pass has already applied an impulse. If not, skip contacts with restitution so that
+			// the bodies don't bounce before they touch. The next sub step (or the next physics update) will handle the contact.
+			if (!inCorrectPosition && ioConstraint.mCombinedRestitution > 0.0f && wcp.mNonPenetrationLambda <= 0.0f)
+				continue;
+
 			// If there is no penetration, this is a speculative contact and we will apply a bias to the contact constraint
 			// so that the constraint becomes relative_velocity . contact normal > -penetration / delta_time
 			// instead of relative_velocity . contact normal > 0
