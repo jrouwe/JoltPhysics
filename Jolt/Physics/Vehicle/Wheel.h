@@ -132,7 +132,6 @@ protected:
 	Vec3					mContactLateral;							///< Vector perpendicular to normal and longitudinal direction in the right direction
 	Vec3					mR1PlusU;									///< Point where the wheel forces are applied relative to the center of mass of the vehicle (world space). Like the contact frame, this is constant during the step.
 	Vec3					mR2;										///< Point where the wheel forces are applied relative to the center of mass of mContactBody (world space)
-	Real					mAxlePlaneConstant;							///< Constant for the contact plane of the axle, defined as ContactNormal . (WorldSpaceSuspensionPoint + SuspensionLength * WorldSpaceSuspensionDirection)
 	float					mAntiRollBarForce = 0.0f;					///< Force (N) that the anti-rollbars add to the suspension spring, positive pushes the vehicle away from the ground
 
 	float					mSteerAngle = 0.0f;							///< Rotation around the suspension direction, positive is to the left

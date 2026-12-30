@@ -255,9 +255,6 @@ void VehicleConstraint::OnStep(const PhysicsStepListenerContext &inContext)
 			// Store contact velocity, cache this as the contact body may be removed
 			w->mContactPointVelocity = w->mContactBody->GetPointVelocity(w->mContactPosition);
 
-			// Determine plane constant for axle contact plane
-			w->mAxlePlaneConstant = RVec3(w->mContactNormal).Dot(ws_origin + w->mSuspensionLength * ws_direction);
-
 			// Check if body is active, if so the entire vehicle should be active
 			mIsActive |= w->mContactBody->IsActive();
 

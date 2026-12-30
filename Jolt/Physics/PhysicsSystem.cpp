@@ -1635,9 +1635,12 @@ void PhysicsSystem::JobPostSolve(PhysicsUpdateContext *ioContext, PhysicsUpdateC
 		MotionProperties *mp = body.GetMotionPropertiesUnchecked();
 		BodyState &state = ioStep->mBodyStates[active_body_idx];
 
-		// Write back new velocities
-		mp->SetLinearVelocityClamped(state.mLinearVelocity);
-		mp->SetAngularVelocityClamped(state.mAngularVelocity);
+		if (state.mMotionType == EMotionType::Dynamic)
+		{
+			// Write back new velocities for dynamic bodies (kinematic bodies don't change velocity)
+			mp->SetLinearVelocityClamped(state.mLinearVelocity);
+			mp->SetAngularVelocityClamped(state.mAngularVelocity);
+		}
 
 		// Update the rotation of the body according to the angular velocity
 		// For motion type discrete we need to do this anyway, for motion type linear cast we have multiple choices
