@@ -35,7 +35,8 @@ public:
 			inv_effective_mass += inMass2->GetInvMassScalar() + inv_i2_r2_cross_axis.Dot(r2_cross_axis);
 		}
 
-		return 1.0f / (inv_effective_mass + 1.0e-24f); // Prevent division by zero
+		// If the inverse effective mass is nearly zero, the impulse can't affect the bodies so we return 0 to disable the constraint.
+		return inv_effective_mass >= FLT_MIN? 1.0f / inv_effective_mass : 0.0f;
 	}
 
 	static inline float		sGetMinusJV(const BodyVelocityState *inVelocity1, const BodyVelocityState *inVelocity2, Vec3Arg inR1, Vec3Arg inR2, Vec3Arg inWorldSpaceAxis)
