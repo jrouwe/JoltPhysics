@@ -136,39 +136,44 @@ public:
 	/// @param inState2 State of body 2 (can be nullptr if the body is static)
 	inline void					CalculateConstraintProperties(const BodyState *inState1, const BodyState *inState2)
 	{
-		// Calculate properties used during constraint solving
-		SymMat33 inv_i1 = BodyState::sIsDynamic(inState1)? inState1->mInvInertia : SymMat33::sZero();
-		SymMat33 inv_i2 = BodyState::sIsDynamic(inState2)? inState2->mInvInertia : SymMat33::sZero();
-
 		// Calculate effective mass: K^-1 = (J M^-1 J^T)^-1
-		Mat44 inertia_sum(inv_i1 + inv_i2);
-		if (!mEffectiveMass.SetInversed3x3(inertia_sum))
+		SymMat33 inertia_sum;
+		bool body1_dynamic = BodyState::sIsDynamic(inState1);
+		bool body2_dynamic = BodyState::sIsDynamic(inState2);
+		if (body1_dynamic && body2_dynamic)
+			inertia_sum = inState1->mInvInertia + inState2->mInvInertia;
+		else if (body1_dynamic)
+			inertia_sum = inState1->mInvInertia;
+		else if (body2_dynamic)
+			inertia_sum = inState2->mInvInertia;
+		else
+		{
+			Deactivate();
+			return;
+		}
+		if (!mEffectiveMass.SetInversed(inertia_sum))
 		{
 			// If a column is zero, the axis is locked and we set the column to identity.
 			// This does not matter because any impulse will always be multiplied with the inverse inertia of body 1 or 2 which will result in zero for the locked coordinate.
-			Vec4 zero = Vec4::sZero();
-			if (inertia_sum.GetColumn4(0) == zero)
-				inertia_sum.SetColumn4(0, Vec4(1, 0, 0, 0));
-			if (inertia_sum.GetColumn4(1) == zero)
-				inertia_sum.SetColumn4(1, Vec4(0, 1, 0, 0));
-			if (inertia_sum.GetColumn4(2) == zero)
-				inertia_sum.SetColumn4(2, Vec4(0, 0, 1, 0));
-			if (!mEffectiveMass.SetInversed3x3(inertia_sum))
+			if (inertia_sum[0] == 0.0f && inertia_sum[3] == 0.0f && inertia_sum[4] == 0.0f)
+				inertia_sum[0] = 1.0f;
+			if (inertia_sum[1] == 0.0f && inertia_sum[3] == 0.0f && inertia_sum[5] == 0.0f)
+				inertia_sum[1] = 1.0f;
+			if (inertia_sum[2] == 0.0f && inertia_sum[4] == 0.0f && inertia_sum[5] == 0.0f)
+				inertia_sum[2] = 1.0f;
+			if (!mEffectiveMass.SetInversed(inertia_sum))
+			{
 				Deactivate();
+				return;
+			}
 		}
 	}
 
 	/// Deactivate this constraint
 	inline void					Deactivate()
 	{
-		mEffectiveMass = Mat44::sZero();
+		mEffectiveMass = SymMat33::sZero();
 		mTotalLambda = Vec3::sZero();
-	}
-
-	/// Check if constraint is active
-	inline bool					IsActive() const
-	{
-		return mEffectiveMass(3, 3) != 0.0f;
 	}
 
 	/// Must be called from the WarmStartConstraint call to apply the previous frame's impulses
@@ -184,7 +189,7 @@ public:
 		// Calculate lagrange multiplier:
 		//
 		// lambda = -K^-1 (J v + b)
-		Vec3 lambda = mEffectiveMass.Multiply3x3(BodyState::sGetAngularVelocity(ioState1) - BodyState::sGetAngularVelocity(ioState2));
+		Vec3 lambda = mEffectiveMass * (BodyState::sGetAngularVelocity(ioState1) - BodyState::sGetAngularVelocity(ioState2));
 		mTotalLambda += lambda;
 		ApplyVelocityStep(ioState1, ioState2, lambda);
 	}
@@ -208,7 +213,7 @@ public:
 	}
 
 private:
-	Mat44						mEffectiveMass;
+	SymMat33					mEffectiveMass;
 	Vec3						mTotalLambda { Vec3::sZero() };
 };
 
