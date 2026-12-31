@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "UnitTestFramework.h"
+#include "PhysicsTestContext.h"
 #include <Jolt/Physics/Collision/BroadPhase/BroadPhaseBruteForce.h>
 #include <Jolt/Physics/Collision/BroadPhase/BroadPhaseQuadTree.h>
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
@@ -273,6 +274,35 @@ TEST_SUITE("BroadPhaseTests")
 		CHECK(num_misses == 0);
 	}
 #endif // JPH_DOUBLE_PRECISION
+
+	TEST_CASE("TestOptimizeDeepQuadTree")
+	{
+		PhysicsTestContext c;
+		BodyIDVector body_ids;
+
+		// Successively smaller groups of boxes along the three axes produce a deep tree.
+		float distance = 1.0e6f;
+		for (int i = 0; i < 24; ++i)
+		{
+			for (uint axis = 0; axis < 3; ++axis)
+			{
+				RVec3 position = RVec3::sZero();
+				position.SetComponent(axis, distance);
+				Body &body = c.CreateBox(position, Quat::sIdentity(), EMotionType::Static, EMotionQuality::Discrete, Layers::NON_MOVING, Vec3::sReplicate(0.5f), EActivation::DontActivate);
+				body_ids.push_back(body.GetID());
+			}
+			distance /= 2.1f;
+		}
+
+		c.GetSystem()->OptimizeBroadPhase();
+
+		// Every body should still be reachable exactly once after the rebuild.
+		AllHitCollisionCollector<CollideShapeBodyCollector> collector;
+		c.GetSystem()->GetBroadPhaseQuery().CollideAABox(AABox::sBiggest(), collector);
+		std::sort(collector.mHits.begin(), collector.mHits.end());
+		std::sort(body_ids.begin(), body_ids.end());
+		CHECK(collector.mHits == body_ids);
+	}
 
 	// Test that adding / removing batches of bodies doesn't leak nodes when the broadphase is empty every time it is updated
 	TEST_CASE("TestAddRemoveBatchesEmptyTree")

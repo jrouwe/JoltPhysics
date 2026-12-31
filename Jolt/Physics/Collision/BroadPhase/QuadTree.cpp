@@ -558,10 +558,13 @@ QuadTree::NodeID QuadTree::BuildTree(const BodyVector &inBodies, TrackingVector 
 		Vec3			mNodeBoundsMax;
 	};
 	static_assert(sizeof(StackEntry) == 64);
-	StackEntry stack[cStackSize / 4]; // We don't process 4 at a time in this loop but 1, so the stack can be 4x as small
-	int top = 0;
+
+	// We process one child at a time. Keep the usual stack local and allow deeper trees to grow it.
+	Array<StackEntry, STLLocalAllocator<StackEntry, cStackSize / 4>> stack;
+	stack.reserve(cStackSize / 4);
 
 	// Create root node
+	stack.emplace_back();
 	stack[0].mNodeIdx = AllocateNode(inMaxDepthMarkChanged > 0);
 	stack[0].mChildIdx = -1;
 	stack[0].mDepth = 0;
@@ -571,7 +574,7 @@ QuadTree::NodeID QuadTree::BuildTree(const BodyVector &inBodies, TrackingVector 
 
 	for (;;)
 	{
-		StackEntry &cur_stack = stack[top];
+		StackEntry &cur_stack = stack.back();
 
 		// Next child
 		cur_stack.mChildIdx++;
@@ -580,11 +583,11 @@ QuadTree::NodeID QuadTree::BuildTree(const BodyVector &inBodies, TrackingVector 
 		if (cur_stack.mChildIdx >= 4)
 		{
 			// Terminate if there's nothing left to pop
-			if (top <= 0)
+			if (stack.size() == 1)
 				break;
 
 			// Add our bounds to our parents bounds
-			StackEntry &prev_stack = stack[top - 1];
+			StackEntry &prev_stack = stack[stack.size() - 2];
 			prev_stack.mNodeBoundsMin = Vec3::sMin(prev_stack.mNodeBoundsMin, cur_stack.mNodeBoundsMin);
 			prev_stack.mNodeBoundsMax = Vec3::sMax(prev_stack.mNodeBoundsMax, cur_stack.mNodeBoundsMax);
 
@@ -598,7 +601,7 @@ QuadTree::NodeID QuadTree::BuildTree(const BodyVector &inBodies, TrackingVector 
 			parent_node.SetChildBounds(prev_stack.mChildIdx, AABox(cur_stack.mNodeBoundsMin, cur_stack.mNodeBoundsMax));
 
 			// Pop entry from stack
-			--top;
+			stack.pop_back();
 		}
 		else
 		{
@@ -636,10 +639,9 @@ QuadTree::NodeID QuadTree::BuildTree(const BodyVector &inBodies, TrackingVector 
 			}
 			else if (num_bodies > 1)
 			{
-				// Allocate new node
-				StackEntry &new_stack = stack[++top];
-				JPH_ASSERT(top < cStackSize / 4);
+				// Growing the stack can invalidate cur_stack, so read the depth first
 				uint32 next_depth = cur_stack.mDepth + 1;
+				StackEntry &new_stack = stack.emplace_back();
 				new_stack.mNodeIdx = AllocateNode(inMaxDepthMarkChanged > next_depth);
 				new_stack.mChildIdx = -1;
 				new_stack.mDepth = next_depth;
