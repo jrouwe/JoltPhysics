@@ -121,7 +121,7 @@ void FixedConstraint::NotifyShapeChanged(const BodyID &inBodyID, Vec3Arg inDelta
 		mLocalSpacePosition2 -= inDeltaCOM;
 }
 
-void FixedConstraint::SetupVelocityConstraint(const BodyState *inBodyStates, float inDeltaTime)
+void FixedConstraint::SetupConstraint(const BodyState *inBodyStates, float inDeltaTime)
 {
 	const BodyState *state1 = mBody1->GetBodyStateInternal(inBodyStates);
 	const BodyState *state2 = mBody2->GetBodyStateInternal(inBodyStates);
@@ -139,7 +139,7 @@ void FixedConstraint::ResetWarmStart()
 	mPointConstraintPart.Deactivate();
 }
 
-void FixedConstraint::WarmStartVelocityConstraint(BodyState *ioBodyStates, float inWarmStartImpulseRatio)
+void FixedConstraint::WarmStartConstraint(BodyState *ioBodyStates, float inWarmStartImpulseRatio)
 {
 	BodyState *state1 = mBody1->GetBodyStateInternal(ioBodyStates);
 	BodyState *state2 = mBody2->GetBodyStateInternal(ioBodyStates);
@@ -149,16 +149,16 @@ void FixedConstraint::WarmStartVelocityConstraint(BodyState *ioBodyStates, float
 	mPointConstraintPart.WarmStart(state1, state2, inWarmStartImpulseRatio);
 }
 
-void FixedConstraint::SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime, bool inBodiesMoved)
+void FixedConstraint::SolveConstraint(BodyState *ioBodyStates, float inDeltaTime, bool inBodiesMoved)
 {
 	BodyState *state1 = mBody1->GetBodyStateInternal(ioBodyStates);
 	BodyState *state2 = mBody2->GetBodyStateInternal(ioBodyStates);
 
 	// Solve rotation constraint
-	mRotationConstraintPart.SolveVelocityConstraint(state1, state2);
+	mRotationConstraintPart.SolveConstraint(state1, state2);
 
 	// Solve position constraint
-	mPointConstraintPart.SolveVelocityConstraint(state1, state2, inBodiesMoved);
+	mPointConstraintPart.SolveConstraint(state1, state2, inBodiesMoved);
 }
 
 #ifdef JPH_DEBUG_RENDERER

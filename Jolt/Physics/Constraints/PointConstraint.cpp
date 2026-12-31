@@ -92,7 +92,7 @@ void PointConstraint::CalculateConstraintProperties(const BodyState *inState1, c
 	mPointConstraintPart.CalculateConstraintProperties(inState1, Mat44::sRotation(mBody1->GetRotation()), mLocalSpacePosition1, inState2, Mat44::sRotation(mBody2->GetRotation()), mLocalSpacePosition2);
 }
 
-void PointConstraint::SetupVelocityConstraint(const BodyState *inBodyStates, float inDeltaTime)
+void PointConstraint::SetupConstraint(const BodyState *inBodyStates, float inDeltaTime)
 {
 	const BodyState *state1 = mBody1->GetBodyStateInternal(inBodyStates);
 	const BodyState *state2 = mBody2->GetBodyStateInternal(inBodyStates);
@@ -105,7 +105,7 @@ void PointConstraint::ResetWarmStart()
 	mPointConstraintPart.Deactivate();
 }
 
-void PointConstraint::WarmStartVelocityConstraint(BodyState *ioBodyStates, float inWarmStartImpulseRatio)
+void PointConstraint::WarmStartConstraint(BodyState *ioBodyStates, float inWarmStartImpulseRatio)
 {
 	BodyState *state1 = mBody1->GetBodyStateInternal(ioBodyStates);
 	BodyState *state2 = mBody2->GetBodyStateInternal(ioBodyStates);
@@ -114,12 +114,12 @@ void PointConstraint::WarmStartVelocityConstraint(BodyState *ioBodyStates, float
 	mPointConstraintPart.WarmStart(state1, state2, inWarmStartImpulseRatio);
 }
 
-void PointConstraint::SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime, bool inBodiesMoved)
+void PointConstraint::SolveConstraint(BodyState *ioBodyStates, float inDeltaTime, bool inBodiesMoved)
 {
 	BodyState *state1 = mBody1->GetBodyStateInternal(ioBodyStates);
 	BodyState *state2 = mBody2->GetBodyStateInternal(ioBodyStates);
 
-	mPointConstraintPart.SolveVelocityConstraint(state1, state2, inBodiesMoved);
+	mPointConstraintPart.SolveConstraint(state1, state2, inBodiesMoved);
 }
 
 #ifdef JPH_DEBUG_RENDERER

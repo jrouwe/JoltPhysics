@@ -171,15 +171,15 @@ public:
 		return mEffectiveMass(3, 3) != 0.0f;
 	}
 
-	/// Must be called from the WarmStartVelocityConstraint call to apply the previous frame's impulses
+	/// Must be called from the WarmStartConstraint call to apply the previous frame's impulses
 	inline void					WarmStart(BodyState *ioState1, BodyState *ioState2, float inWarmStartImpulseRatio)
 	{
 		mTotalLambda *= inWarmStartImpulseRatio;
 		ApplyVelocityStep(ioState1, ioState2, mTotalLambda);
 	}
 
-	/// Iteratively update the velocity constraint. Makes sure d/dt C(...) = 0, where C is the constraint equation.
-	inline void					SolveVelocityConstraint(BodyState *ioState1, BodyState *ioState2)
+	/// Iteratively update the constraint. Makes sure d/dt C(...) = 0, where C is the constraint equation.
+	inline void					SolveConstraint(BodyState *ioState1, BodyState *ioState2)
 	{
 		// Calculate lagrange multiplier:
 		//

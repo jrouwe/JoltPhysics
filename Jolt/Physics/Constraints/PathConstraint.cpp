@@ -229,7 +229,7 @@ void PathConstraint::CalculateConstraintProperties(const BodyState *inState1, co
 	}
 }
 
-void PathConstraint::SetupVelocityConstraint(const BodyState *inBodyStates, float inDeltaTime)
+void PathConstraint::SetupConstraint(const BodyState *inBodyStates, float inDeltaTime)
 {
 	const BodyState *state1 = mBody1->GetBodyStateInternal(inBodyStates);
 	const BodyState *state2 = mBody2->GetBodyStateInternal(inBodyStates);
@@ -258,7 +258,7 @@ void PathConstraint::UpdateLeverArmsAndAxis(const BodyState *inState1, const Bod
 	mSubStepPathBinormal = BodyPositionState::sApplyDeltaRotation(inState1, mPathBinormal);
 }
 
-void PathConstraint::WarmStartVelocityConstraint(BodyState *ioBodyStates, float inWarmStartImpulseRatio)
+void PathConstraint::WarmStartConstraint(BodyState *ioBodyStates, float inWarmStartImpulseRatio)
 {
 	BodyState *state1 = mBody1->GetBodyStateInternal(ioBodyStates);
 	BodyState *state2 = mBody2->GetBodyStateInternal(ioBodyStates);
@@ -289,7 +289,7 @@ void PathConstraint::WarmStartVelocityConstraint(BodyState *ioBodyStates, float 
 	}
 }
 
-void PathConstraint::SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime, bool inBodiesMoved)
+void PathConstraint::SolveConstraint(BodyState *ioBodyStates, float inDeltaTime, bool inBodiesMoved)
 {
 	BodyState *state1 = mBody1->GetBodyStateInternal(ioBodyStates);
 	BodyState *state2 = mBody2->GetBodyStateInternal(ioBodyStates);
@@ -305,30 +305,30 @@ void PathConstraint::SolveVelocityConstraint(BodyState *ioBodyStates, float inDe
 		case EMotorState::Off:
 			{
 				float max_lambda = mMaxFrictionForce * inDeltaTime;
-				mPositionMotorConstraintPart.SolveVelocityConstraint(state1, state2, mSubStepR1PlusU, mSubStepR2, mSubStepPathTangent, -max_lambda, max_lambda);
+				mPositionMotorConstraintPart.SolveConstraint(state1, state2, mSubStepR1PlusU, mSubStepR2, mSubStepPathTangent, -max_lambda, max_lambda);
 				break;
 			}
 
 		case EMotorState::Velocity:
 		case EMotorState::Position:
 		case EMotorState::PositionAndVelocity:
-			mPositionMotorConstraintPart.SolveVelocityConstraint(state1, state2, mSubStepR1PlusU, mSubStepR2, mSubStepPathTangent, inDeltaTime * mPositionMotorSettings.mMinForceLimit, inDeltaTime * mPositionMotorSettings.mMaxForceLimit);
+			mPositionMotorConstraintPart.SolveConstraint(state1, state2, mSubStepR1PlusU, mSubStepR2, mSubStepPathTangent, inDeltaTime * mPositionMotorSettings.mMinForceLimit, inDeltaTime * mPositionMotorSettings.mMaxForceLimit);
 			break;
 		}
 	}
 
 	// Solve position constraint along 2 axis
-	mPositionConstraintPart.SolveVelocityConstraint(state1, state2, mSubStepR1PlusU, mSubStepR2, mSubStepPathNormal, mSubStepPathBinormal);
+	mPositionConstraintPart.SolveConstraint(state1, state2, mSubStepR1PlusU, mSubStepR2, mSubStepPathNormal, mSubStepPathBinormal);
 
 	// Solve limits along path axis
 	if (mPositionLimitsConstraintPart.IsActive())
 	{
 		if (mPathFraction <= 0.0f)
-			mPositionLimitsConstraintPart.SolveVelocityConstraint(state1, state2, mSubStepR1PlusU, mSubStepR2, mSubStepPathTangent, 0, FLT_MAX);
+			mPositionLimitsConstraintPart.SolveConstraint(state1, state2, mSubStepR1PlusU, mSubStepR2, mSubStepPathTangent, 0, FLT_MAX);
 		else
 		{
 			JPH_ASSERT(mPathFraction >= mPath->GetPathMaxFraction());
-			mPositionLimitsConstraintPart.SolveVelocityConstraint(state1, state2, mSubStepR1PlusU, mSubStepR2, mSubStepPathTangent, -FLT_MAX, 0);
+			mPositionLimitsConstraintPart.SolveConstraint(state1, state2, mSubStepR1PlusU, mSubStepR2, mSubStepPathTangent, -FLT_MAX, 0);
 		}
 	}
 
@@ -345,12 +345,12 @@ void PathConstraint::SolveVelocityConstraint(BodyState *ioBodyStates, float inDe
 	case EPathRotationConstraintType::ConstrainAroundTangent:
 	case EPathRotationConstraintType::ConstrainAroundNormal:
 	case EPathRotationConstraintType::ConstrainAroundBinormal:
-		mHingeConstraintPart.SolveVelocityConstraint(state1, state2, inBodiesMoved);
+		mHingeConstraintPart.SolveConstraint(state1, state2, inBodiesMoved);
 		break;
 
 	case EPathRotationConstraintType::ConstrainToPath:
 	case EPathRotationConstraintType::FullyConstrained:
-		mRotationConstraintPart.SolveVelocityConstraint(state1, state2);
+		mRotationConstraintPart.SolveConstraint(state1, state2);
 		break;
 	}
 }

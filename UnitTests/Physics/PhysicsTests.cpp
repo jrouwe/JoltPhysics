@@ -970,7 +970,7 @@ TEST_SUITE("PhysicsTests")
 		TestPhysicsPenetrationSlop2(c4);
 	}
 
-	// Let box intersect with floor with less than cPenetrationSlop. Body should not move because SolveVelocityConstraint should reset velocity.
+	// Let box intersect with floor with less than cPenetrationSlop. Body should not move because SolveConstraint should reset velocity.
 	static void TestPhysicsPenetrationSlop3(PhysicsTestContext &ioContext)
 	{
 		const float cPenetrationSlop = ioContext.GetSystem()->GetPhysicsSettings().mPenetrationSlop;

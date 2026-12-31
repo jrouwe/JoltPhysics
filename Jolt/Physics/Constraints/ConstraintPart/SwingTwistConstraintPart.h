@@ -457,7 +457,7 @@ public:
 		return mSwingLimitYConstraintPart.IsActive() || mSwingLimitZConstraintPart.IsActive() || mTwistLimitConstraintPart.IsActive();
 	}
 
-	/// Must be called from the WarmStartVelocityConstraint call to apply the previous frame's impulses
+	/// Must be called from the WarmStartConstraint call to apply the previous frame's impulses
 	inline void					WarmStart(BodyState *ioState1, BodyState *ioState2, float inWarmStartImpulseRatio)
 	{
 		UpdateRotationAxis(ioState1, ioState2);
@@ -470,23 +470,23 @@ public:
 			mTwistLimitConstraintPart.WarmStart(ioState1, ioState2, mSubStepTwistLimitRotationAxis, inWarmStartImpulseRatio);
 	}
 
-	/// Iteratively update the velocity constraint. Makes sure d/dt C(...) = 0, where C is the constraint equation.
+	/// Iteratively update the constraint. Makes sure d/dt C(...) = 0, where C is the constraint equation.
 	/// @param inBodiesMoved If the bodies have moved since WarmStart was called
-	inline void					SolveVelocityConstraint(BodyState *ioState1, BodyState *ioState2, bool inBodiesMoved)
+	inline void					SolveConstraint(BodyState *ioState1, BodyState *ioState2, bool inBodiesMoved)
 	{
 		if (inBodiesMoved)
 			UpdateRotationAxis(ioState1, ioState2);
 
 		// Solve swing constraint
 		if (mSwingLimitYConstraintPart.IsActive())
-			mSwingLimitYConstraintPart.SolveVelocityConstraint(ioState1, ioState2, mSubStepSwingLimitYRotationAxis, -FLT_MAX, mSinSwingYHalfMinAngle == mSinSwingYHalfMaxAngle? FLT_MAX : 0.0f);
+			mSwingLimitYConstraintPart.SolveConstraint(ioState1, ioState2, mSubStepSwingLimitYRotationAxis, -FLT_MAX, mSinSwingYHalfMinAngle == mSinSwingYHalfMaxAngle? FLT_MAX : 0.0f);
 
 		if (mSwingLimitZConstraintPart.IsActive())
-			mSwingLimitZConstraintPart.SolveVelocityConstraint(ioState1, ioState2, mSubStepSwingLimitZRotationAxis, -FLT_MAX, mSinSwingZHalfMinAngle == mSinSwingZHalfMaxAngle? FLT_MAX : 0.0f);
+			mSwingLimitZConstraintPart.SolveConstraint(ioState1, ioState2, mSubStepSwingLimitZRotationAxis, -FLT_MAX, mSinSwingZHalfMinAngle == mSinSwingZHalfMaxAngle? FLT_MAX : 0.0f);
 
 		// Solve twist constraint
 		if (mTwistLimitConstraintPart.IsActive())
-			mTwistLimitConstraintPart.SolveVelocityConstraint(ioState1, ioState2, mSubStepTwistLimitRotationAxis, -FLT_MAX, mSinTwistHalfMinAngle == mSinTwistHalfMaxAngle? FLT_MAX : 0.0f);
+			mTwistLimitConstraintPart.SolveConstraint(ioState1, ioState2, mSubStepTwistLimitRotationAxis, -FLT_MAX, mSinTwistHalfMinAngle == mSinTwistHalfMaxAngle? FLT_MAX : 0.0f);
 	}
 
 	/// Return lagrange multiplier for swing

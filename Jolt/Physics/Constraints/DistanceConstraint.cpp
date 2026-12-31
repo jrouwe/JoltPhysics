@@ -120,7 +120,7 @@ float DistanceConstraint::CalculateWorldSpaceNormalAndGetDistance(Vec3Arg inR2Mi
 	return delta_len;
 }
 
-void DistanceConstraint::SetupVelocityConstraint(const BodyState *inBodyStates, float inDeltaTime)
+void DistanceConstraint::SetupConstraint(const BodyState *inBodyStates, float inDeltaTime)
 {
 	const BodyState *state1 = mBody1->GetBodyStateInternal(inBodyStates);
 	const BodyState *state2 = mBody2->GetBodyStateInternal(inBodyStates);
@@ -178,7 +178,7 @@ void DistanceConstraint::UpdateLeverArmsAndNormal(const BodyState *inState1, con
 	CalculateWorldSpaceNormalAndGetDistance(mSubStepR1PlusU - BodyPositionState::sApplyDeltaRotation(inState1, mR1));
 }
 
-void DistanceConstraint::WarmStartVelocityConstraint(BodyState *ioBodyStates, float inWarmStartImpulseRatio)
+void DistanceConstraint::WarmStartConstraint(BodyState *ioBodyStates, float inWarmStartImpulseRatio)
 {
 	BodyState *state1 = mBody1->GetBodyStateInternal(ioBodyStates);
 	BodyState *state2 = mBody2->GetBodyStateInternal(ioBodyStates);
@@ -190,7 +190,7 @@ void DistanceConstraint::WarmStartVelocityConstraint(BodyState *ioBodyStates, fl
 	}
 }
 
-void DistanceConstraint::SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime, bool inBodiesMoved)
+void DistanceConstraint::SolveConstraint(BodyState *ioBodyStates, float inDeltaTime, bool inBodiesMoved)
 {
 	BodyState *state1 = mBody1->GetBodyStateInternal(ioBodyStates);
 	BodyState *state2 = mBody2->GetBodyStateInternal(ioBodyStates);
@@ -200,7 +200,7 @@ void DistanceConstraint::SolveVelocityConstraint(BodyState *ioBodyStates, float 
 		if (inBodiesMoved)
 			UpdateLeverArmsAndNormal(state1, state2);
 
-		mAxisConstraint.SolveVelocityConstraint(state1, state2, mSubStepR1PlusU, mSubStepR2, mWorldSpaceNormal, mMinLambda, mMaxLambda);
+		mAxisConstraint.SolveConstraint(state1, state2, mSubStepR1PlusU, mSubStepR2, mWorldSpaceNormal, mMinLambda, mMaxLambda);
 	}
 }
 

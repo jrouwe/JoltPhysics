@@ -116,10 +116,10 @@ public:
 	/// Generic interface of a constraint
 	virtual EConstraintSubType	GetSubType() const override									{ return EConstraintSubType::SixDOF; }
 	virtual void				NotifyShapeChanged(const BodyID &inBodyID, Vec3Arg inDeltaCOM) override;
-	virtual void				SetupVelocityConstraint(const BodyState *inBodyStates, float inDeltaTime) override;
+	virtual void				SetupConstraint(const BodyState *inBodyStates, float inDeltaTime) override;
 	virtual void				ResetWarmStart() override;
-	virtual void				WarmStartVelocityConstraint(BodyState *ioBodyStates, float inWarmStartImpulseRatio) override;
-	virtual void				SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime, bool inBodiesMoved) override;
+	virtual void				WarmStartConstraint(BodyState *ioBodyStates, float inWarmStartImpulseRatio) override;
+	virtual void				SolveConstraint(BodyState *ioBodyStates, float inDeltaTime, bool inBodiesMoved) override;
 #ifdef JPH_DEBUG_RENDERER
 	virtual void				DrawConstraint(DebugRenderer *inRenderer) const override;
 	virtual void				DrawConstraintLimits(DebugRenderer *inRenderer) const override;

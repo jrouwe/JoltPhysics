@@ -130,7 +130,7 @@ public:
 		mTotalLambda.SetZero();
 	}
 
-	/// Must be called from the WarmStartVelocityConstraint call to apply the previous frame's impulses
+	/// Must be called from the WarmStartConstraint call to apply the previous frame's impulses
 	inline void					WarmStart(BodyState *ioState1, BodyState *ioState2, float inWarmStartImpulseRatio)
 	{
 		mTotalLambda *= inWarmStartImpulseRatio;
@@ -139,9 +139,9 @@ public:
 		ApplyVelocityStep(ioState1, ioState2, mTotalLambda);
 	}
 
-	/// Iteratively update the velocity constraint. Makes sure d/dt C(...) = 0, where C is the constraint equation.
+	/// Iteratively update the constraint. Makes sure d/dt C(...) = 0, where C is the constraint equation.
 	/// @param inBodiesMoved If the bodies have moved since WarmStart was called
-	inline void					SolveVelocityConstraint(BodyState *ioState1, BodyState *ioState2, bool inBodiesMoved)
+	inline void					SolveConstraint(BodyState *ioState1, BodyState *ioState2, bool inBodiesMoved)
 	{
 		if (inBodiesMoved)
 			UpdateB2C2xA1(ioState1, ioState2);

@@ -150,7 +150,7 @@ public:
 		return !mEffectiveMass.IsZero();
 	}
 
-	/// Must be called from the WarmStartVelocityConstraint call to apply the previous frame's impulses
+	/// Must be called from the WarmStartConstraint call to apply the previous frame's impulses
 	/// All input vectors are in world space and should be calculated for the current position and rotation of the bodies
 	inline void					WarmStart(BodyState *ioState1, BodyState *ioState2, Vec3Arg inR1PlusU, Vec3Arg inR2, Vec3Arg inN1, Vec3Arg inN2, float inWarmStartImpulseRatio)
 	{
@@ -158,9 +158,9 @@ public:
 		ApplyVelocityStep(ioState1, ioState2, inR1PlusU, inR2, inN1, inN2, mTotalLambda);
 	}
 
-	/// Iteratively update the velocity constraint. Makes sure d/dt C(...) = 0, where C is the constraint equation.
+	/// Iteratively update the constraint. Makes sure d/dt C(...) = 0, where C is the constraint equation.
 	/// All input vectors are in world space and should be calculated for the current position and rotation of the bodies
-	inline void					SolveVelocityConstraint(BodyState *ioState1, BodyState *ioState2, Vec3Arg inR1PlusU, Vec3Arg inR2, Vec3Arg inN1, Vec3Arg inN2)
+	inline void					SolveConstraint(BodyState *ioState1, BodyState *ioState2, Vec3Arg inR1PlusU, Vec3Arg inR2, Vec3Arg inN1, Vec3Arg inN2)
 	{
 		Vec2 lambda;
 		CalculateLagrangeMultiplier(ioState1, ioState2, inR1PlusU, inR2, inN1, inN2, lambda);

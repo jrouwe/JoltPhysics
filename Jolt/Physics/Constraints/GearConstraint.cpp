@@ -74,7 +74,7 @@ void GearConstraint::CalculateConstraintProperties(const BodyState *inState1, co
 	mGearConstraintPart.CalculateConstraintProperties(inState1, mWorldSpaceHingeAxis1, inState2, mWorldSpaceHingeAxis2, mRatio);
 }
 
-void GearConstraint::SetupVelocityConstraint(const BodyState *inBodyStates, float inDeltaTime)
+void GearConstraint::SetupConstraint(const BodyState *inBodyStates, float inDeltaTime)
 {
 	const BodyState *state1 = mBody1->GetBodyStateInternal(inBodyStates);
 	const BodyState *state2 = mBody2->GetBodyStateInternal(inBodyStates);
@@ -96,7 +96,7 @@ void GearConstraint::UpdateAxis(const BodyState *inState1, const BodyState *inSt
 	mSubStepHingeAxis2 = BodyPositionState::sApplyDeltaRotation(inState2, mWorldSpaceHingeAxis2);
 }
 
-void GearConstraint::WarmStartVelocityConstraint(BodyState *ioBodyStates, float inWarmStartImpulseRatio)
+void GearConstraint::WarmStartConstraint(BodyState *ioBodyStates, float inWarmStartImpulseRatio)
 {
 	BodyState *state1 = mBody1->GetBodyStateInternal(ioBodyStates);
 	BodyState *state2 = mBody2->GetBodyStateInternal(ioBodyStates);
@@ -107,7 +107,7 @@ void GearConstraint::WarmStartVelocityConstraint(BodyState *ioBodyStates, float 
 	mGearConstraintPart.WarmStart(state1, mSubStepHingeAxis1, state2, mSubStepHingeAxis2, mRatio, inWarmStartImpulseRatio);
 }
 
-void GearConstraint::SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime, bool inBodiesMoved)
+void GearConstraint::SolveConstraint(BodyState *ioBodyStates, float inDeltaTime, bool inBodiesMoved)
 {
 	BodyState *state1 = mBody1->GetBodyStateInternal(ioBodyStates);
 	BodyState *state2 = mBody2->GetBodyStateInternal(ioBodyStates);
@@ -115,7 +115,7 @@ void GearConstraint::SolveVelocityConstraint(BodyState *ioBodyStates, float inDe
 	if (inBodiesMoved)
 		UpdateAxis(state1, state2);
 
-	mGearConstraintPart.SolveVelocityConstraint(state1, mSubStepHingeAxis1, state2, mSubStepHingeAxis2, mRatio);
+	mGearConstraintPart.SolveConstraint(state1, mSubStepHingeAxis1, state2, mSubStepHingeAxis2, mRatio);
 }
 
 #ifdef JPH_DEBUG_RENDERER

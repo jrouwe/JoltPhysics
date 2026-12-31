@@ -165,12 +165,14 @@ public:
 
 	///@name Solver interface
 	///@{
+	/// Check if this constraint is active
 	virtual bool				IsActive() const							{ return mEnabled; }
-	/// Calculate the properties that stay constant during the step (e.g. effective mass). Called once per step, before the first call to WarmStartVelocityConstraint. inBodyStates is the array of states of all active rigid bodies.
-	virtual void				SetupVelocityConstraint(const BodyState *inBodyStates, float inDeltaTime) = 0;
-	virtual void				WarmStartVelocityConstraint(BodyState *ioBodyStates, float inWarmStartImpulseRatio) = 0;
-	/// Solve the velocity constraint. inBodiesMoved is true if the bodies have moved since WarmStartVelocityConstraint was called, in this case values that depend on the position / rotation of the bodies need to be updated.
-	virtual void				SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime, bool inBodiesMoved) = 0;
+	/// Calculate the properties that stay constant during the step (e.g. effective mass). Called once per step, before the first call to WarmStartConstraint. inBodyStates is the array of states of all active rigid bodies.
+	virtual void				SetupConstraint(const BodyState *inBodyStates, float inDeltaTime) = 0;
+	/// Apply last sub step's impulses to warm start the constraint
+	virtual void				WarmStartConstraint(BodyState *ioBodyStates, float inWarmStartImpulseRatio) = 0;
+	/// Solve the constraint. inBodiesMoved is true if the bodies have moved since WarmStartConstraint was called, in this case values that depend on the position / rotation of the bodies need to be updated.
+	virtual void				SolveConstraint(BodyState *ioBodyStates, float inDeltaTime, bool inBodiesMoved) = 0;
 	///@}
 
 	/// Link bodies that are connected by this constraint in the island builder

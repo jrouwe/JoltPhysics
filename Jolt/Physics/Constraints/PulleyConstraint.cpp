@@ -151,7 +151,7 @@ void PulleyConstraint::UpdatePositionsAndNormals(const BodyState *inState1, cons
 	CalculateNormalsAndLength(Vec3(mWorldSpacePosition1 - mFixedPosition1) + (BodyPositionState::sApplyDeltaTransform(inState1, mR1) - mR1), Vec3(mWorldSpacePosition2 - mFixedPosition2) + (BodyPositionState::sApplyDeltaTransform(inState2, mR2) - mR2));
 }
 
-void PulleyConstraint::SetupVelocityConstraint(const BodyState *inBodyStates, float inDeltaTime)
+void PulleyConstraint::SetupConstraint(const BodyState *inBodyStates, float inDeltaTime)
 {
 	const BodyState *state1 = mBody1->GetBodyStateInternal(inBodyStates);
 	const BodyState *state2 = mBody2->GetBodyStateInternal(inBodyStates);
@@ -177,7 +177,7 @@ void PulleyConstraint::ResetWarmStart()
 	mIndependentAxisConstraintPart.Deactivate();
 }
 
-void PulleyConstraint::WarmStartVelocityConstraint(BodyState *ioBodyStates, float inWarmStartImpulseRatio)
+void PulleyConstraint::WarmStartConstraint(BodyState *ioBodyStates, float inWarmStartImpulseRatio)
 {
 	BodyState *state1 = mBody1->GetBodyStateInternal(ioBodyStates);
 	BodyState *state2 = mBody2->GetBodyStateInternal(ioBodyStates);
@@ -189,7 +189,7 @@ void PulleyConstraint::WarmStartVelocityConstraint(BodyState *ioBodyStates, floa
 	}
 }
 
-void PulleyConstraint::SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime, bool inBodiesMoved)
+void PulleyConstraint::SolveConstraint(BodyState *ioBodyStates, float inDeltaTime, bool inBodiesMoved)
 {
 	BodyState *state1 = mBody1->GetBodyStateInternal(ioBodyStates);
 	BodyState *state2 = mBody2->GetBodyStateInternal(ioBodyStates);
@@ -199,7 +199,7 @@ void PulleyConstraint::SolveVelocityConstraint(BodyState *ioBodyStates, float in
 		if (inBodiesMoved)
 			UpdatePositionsAndNormals(state1, state2);
 
-		mIndependentAxisConstraintPart.SolveVelocityConstraint(state1, state2, mSubStepR1, mWorldSpaceNormal1, mSubStepR2, mWorldSpaceNormal2, mRatio, mMinLambda, mMaxLambda);
+		mIndependentAxisConstraintPart.SolveConstraint(state1, state2, mSubStepR1, mWorldSpaceNormal1, mSubStepR2, mWorldSpaceNormal2, mRatio, mMinLambda, mMaxLambda);
 	}
 }
 

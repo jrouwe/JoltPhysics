@@ -440,7 +440,7 @@ void VehicleConstraint::UpdatePitchRollRotationAxis(const BodyState *inBodyState
 	CalculatePitchRollRotationAxis(BodyPositionState::sApplyDeltaRotation(inBodyState, mBody->GetRotation() * mUp));
 }
 
-void VehicleConstraint::SetupVelocityConstraint(const BodyState *inBodyStates, float inDeltaTime)
+void VehicleConstraint::SetupConstraint(const BodyState *inBodyStates, float inDeltaTime)
 {
 	const BodyState *body_state = mBody->GetBodyStateInternal(inBodyStates);
 
@@ -539,7 +539,7 @@ void VehicleConstraint::SetupVelocityConstraint(const BodyState *inBodyStates, f
 			else
 				w->mSuspensionPart.Deactivate();
 
-			// Check if we reached the 'max up' position and if so add a hard velocity constraint that stops any further movement in the normal direction
+			// Check if we reached the 'max up' position and if so add a hard constraint that stops any further movement in the normal direction
 			if (w->mSuspensionLength < settings->mSuspensionMinLength)
 				w->mSuspensionMaxUpPart.CalculateConstraintProperties(body_state, w->mR1PlusU, contact_body_state, w->mR2, neg_contact_normal);
 			else
@@ -574,7 +574,7 @@ void VehicleConstraint::ResetWarmStart()
 	mPitchRollPart.Deactivate();
 }
 
-void VehicleConstraint::WarmStartVelocityConstraint(BodyState *ioBodyStates, float inWarmStartImpulseRatio)
+void VehicleConstraint::WarmStartConstraint(BodyState *ioBodyStates, float inWarmStartImpulseRatio)
 {
 	BodyState *body_state = mBody->GetBodyStateInternal(ioBodyStates);
 
@@ -600,7 +600,7 @@ void VehicleConstraint::WarmStartVelocityConstraint(BodyState *ioBodyStates, flo
 	mController->PrepareSubStep();
 }
 
-void VehicleConstraint::SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime, bool inBodiesMoved)
+void VehicleConstraint::SolveConstraint(BodyState *ioBodyStates, float inDeltaTime, bool inBodiesMoved)
 {
 	BodyState *body_state = mBody->GetBodyStateInternal(ioBodyStates);
 
@@ -613,11 +613,11 @@ void VehicleConstraint::SolveVelocityConstraint(BodyState *ioBodyStates, float i
 
 			// Suspension spring, note that it can only push and not pull
 			if (w->mSuspensionPart.IsActive())
-				w->mSuspensionPart.SolveVelocityConstraint(body_state, contact_body_state, w->mR1PlusU, w->mR2, neg_contact_normal, 0.0f, FLT_MAX);
+				w->mSuspensionPart.SolveConstraint(body_state, contact_body_state, w->mR1PlusU, w->mR2, neg_contact_normal, 0.0f, FLT_MAX);
 
 			// When reaching the minimal suspension length only allow forces pushing the bodies away
 			if (w->mSuspensionMaxUpPart.IsActive())
-				w->mSuspensionMaxUpPart.SolveVelocityConstraint(body_state, contact_body_state, w->mR1PlusU, w->mR2, neg_contact_normal, 0.0f, FLT_MAX);
+				w->mSuspensionMaxUpPart.SolveConstraint(body_state, contact_body_state, w->mR1PlusU, w->mR2, neg_contact_normal, 0.0f, FLT_MAX);
 		}
 
 	// Solve the horizontal movement of the vehicle
@@ -628,7 +628,7 @@ void VehicleConstraint::SolveVelocityConstraint(BodyState *ioBodyStates, float i
 	{
 		if (inBodiesMoved)
 			UpdatePitchRollRotationAxis(body_state);
-		mPitchRollPart.SolveVelocityConstraint(body_state, nullptr, mPitchRollRotationAxis, 0, FLT_MAX);
+		mPitchRollPart.SolveConstraint(body_state, nullptr, mPitchRollRotationAxis, 0, FLT_MAX);
 	}
 }
 

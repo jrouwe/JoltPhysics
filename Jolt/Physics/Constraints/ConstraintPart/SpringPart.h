@@ -70,7 +70,7 @@ public:
 		//
 		// v2 = v1 + M^-1 * J^T * lambda
 		//
-		// Substitute this expression into the velocity constraint:
+		// Substitute this expression into the constraint:
 		//
 		// J * (v1 + M^-1 * J^T * lambda) + softness * lambda + b = 0
 		//

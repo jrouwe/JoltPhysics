@@ -1574,7 +1574,7 @@ void ContactConstraintManager::sWarmStartConstraint(ContactConstraint &ioConstra
 	}
 }
 
-void ContactConstraintManager::WarmStartVelocityConstraints(const uint32 *inConstraintOffsetBegin, const uint32 *inConstraintOffsetEnd, BodyState *ioBodyStates, float inWarmStartImpulseRatio)
+void ContactConstraintManager::WarmStartConstraints(const uint32 *inConstraintOffsetBegin, const uint32 *inConstraintOffsetEnd, BodyState *ioBodyStates, float inWarmStartImpulseRatio)
 {
 	JPH_PROFILE_FUNCTION();
 
@@ -1615,7 +1615,7 @@ void ContactConstraintManager::WarmStartVelocityConstraints(const uint32 *inCons
 }
 
 template <EMotionType Type1, EMotionType Type2>
-void ContactConstraintManager::sSolveVelocityConstraint(ContactConstraint &ioConstraint, BodyState *ioBodyStates, const PhysicsSettings &inSettings, float inDeltaTime, bool inCorrectPosition)
+void ContactConstraintManager::sSolveConstraint(ContactConstraint &ioConstraint, BodyState *ioBodyStates, const PhysicsSettings &inSettings, float inDeltaTime, bool inCorrectPosition)
 {
 	using ContactPart = ContactConstraintPart<Type1, Type2>;
 
@@ -1853,7 +1853,7 @@ void ContactConstraintManager::sSolveVelocityConstraint(ContactConstraint &ioCon
 	}
 }
 
-void ContactConstraintManager::SolveVelocityConstraints(const uint32 *inConstraintOffsetBegin, const uint32 *inConstraintOffsetEnd, BodyState *ioBodyStates, float inDeltaTime, bool inCorrectPosition)
+void ContactConstraintManager::SolveConstraints(const uint32 *inConstraintOffsetBegin, const uint32 *inConstraintOffsetEnd, BodyState *ioBodyStates, float inDeltaTime, bool inCorrectPosition)
 {
 	JPH_PROFILE_FUNCTION();
 
@@ -1862,15 +1862,15 @@ void ContactConstraintManager::SolveVelocityConstraints(const uint32 *inConstrai
 	static const DispatchFunc table[] = {
 		nullptr, // Static vs static doesn't exist
 		nullptr, // Static vs kinematic doesn't exist
-		sSolveVelocityConstraint<EMotionType::Static, EMotionType::Dynamic>,
+		sSolveConstraint<EMotionType::Static, EMotionType::Dynamic>,
 
 		nullptr, // Kinematic vs static doesn't exist
 		nullptr, // Kinematic vs kinematic doesn't exist
-		sSolveVelocityConstraint<EMotionType::Kinematic, EMotionType::Dynamic>,
+		sSolveConstraint<EMotionType::Kinematic, EMotionType::Dynamic>,
 
-		sSolveVelocityConstraint<EMotionType::Dynamic, EMotionType::Static>,
-		sSolveVelocityConstraint<EMotionType::Dynamic, EMotionType::Kinematic>,
-		sSolveVelocityConstraint<EMotionType::Dynamic, EMotionType::Dynamic>,
+		sSolveConstraint<EMotionType::Dynamic, EMotionType::Static>,
+		sSolveConstraint<EMotionType::Dynamic, EMotionType::Kinematic>,
+		sSolveConstraint<EMotionType::Dynamic, EMotionType::Dynamic>,
 	};
 
 	if (inConstraintOffsetBegin >= inConstraintOffsetEnd)

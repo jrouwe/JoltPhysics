@@ -208,7 +208,7 @@ public:
 		return mEffectiveMass != 0.0f;
 	}
 
-	/// Must be called from the WarmStartVelocityConstraint call to apply the previous frame's impulses
+	/// Must be called from the WarmStartConstraint call to apply the previous frame's impulses
 	/// @param ioState1 State of body 1, its velocity is updated (can be nullptr if the body is static)
 	/// @param ioState2 State of body 2, its velocity is updated (can be nullptr if the body is static)
 	/// @param inR1PlusU See equations above (r1 + u), for the current position and rotation of the bodies
@@ -222,7 +222,7 @@ public:
 		ApplyVelocityStep(ioState1, ioState2, inR1PlusU, inR2, inWorldSpaceAxis, mTotalLambda);
 	}
 
-	/// Iteratively update the velocity constraint. Makes sure d/dt C(...) = 0, where C is the constraint equation.
+	/// Iteratively update the constraint. Makes sure d/dt C(...) = 0, where C is the constraint equation.
 	/// @param ioState1 State of body 1, its velocity is updated (can be nullptr if the body is static)
 	/// @param ioState2 State of body 2, its velocity is updated (can be nullptr if the body is static)
 	/// @param inR1PlusU See equations above (r1 + u), for the current position and rotation of the bodies
@@ -230,7 +230,7 @@ public:
 	/// @param inWorldSpaceAxis Axis along which the constraint acts for the current rotation of the bodies (normalized)
 	/// @param inMinLambda Minimum value of constraint impulse to apply (N s)
 	/// @param inMaxLambda Maximum value of constraint impulse to apply (N s)
-	inline void					SolveVelocityConstraint(BodyState *ioState1, BodyState *ioState2, Vec3Arg inR1PlusU, Vec3Arg inR2, Vec3Arg inWorldSpaceAxis, float inMinLambda, float inMaxLambda)
+	inline void					SolveConstraint(BodyState *ioState1, BodyState *ioState2, Vec3Arg inR1PlusU, Vec3Arg inR2, Vec3Arg inWorldSpaceAxis, float inMinLambda, float inMaxLambda)
 	{
 		// Calculate jacobian multiplied by linear velocity
 		Vec3 acc;

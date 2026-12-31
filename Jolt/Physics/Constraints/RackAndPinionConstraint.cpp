@@ -75,7 +75,7 @@ void RackAndPinionConstraint::CalculateConstraintProperties(const BodyState *inS
 	mRackAndPinionConstraintPart.CalculateConstraintProperties(inState1, mWorldSpaceHingeAxis, inState2, mWorldSpaceSliderAxis, mRatio);
 }
 
-void RackAndPinionConstraint::SetupVelocityConstraint(const BodyState *inBodyStates, float inDeltaTime)
+void RackAndPinionConstraint::SetupConstraint(const BodyState *inBodyStates, float inDeltaTime)
 {
 	const BodyState *state1 = mBody1->GetBodyStateInternal(inBodyStates);
 	const BodyState *state2 = mBody2->GetBodyStateInternal(inBodyStates);
@@ -97,7 +97,7 @@ void RackAndPinionConstraint::UpdateAxis(const BodyState *inState1, const BodySt
 	mSubStepSliderAxis = BodyPositionState::sApplyDeltaRotation(inState2, mWorldSpaceSliderAxis);
 }
 
-void RackAndPinionConstraint::WarmStartVelocityConstraint(BodyState *ioBodyStates, float inWarmStartImpulseRatio)
+void RackAndPinionConstraint::WarmStartConstraint(BodyState *ioBodyStates, float inWarmStartImpulseRatio)
 {
 	BodyState *state1 = mBody1->GetBodyStateInternal(ioBodyStates);
 	BodyState *state2 = mBody2->GetBodyStateInternal(ioBodyStates);
@@ -108,7 +108,7 @@ void RackAndPinionConstraint::WarmStartVelocityConstraint(BodyState *ioBodyState
 	mRackAndPinionConstraintPart.WarmStart(state1, mSubStepHingeAxis, state2, mSubStepSliderAxis, mRatio, inWarmStartImpulseRatio);
 }
 
-void RackAndPinionConstraint::SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime, bool inBodiesMoved)
+void RackAndPinionConstraint::SolveConstraint(BodyState *ioBodyStates, float inDeltaTime, bool inBodiesMoved)
 {
 	BodyState *state1 = mBody1->GetBodyStateInternal(ioBodyStates);
 	BodyState *state2 = mBody2->GetBodyStateInternal(ioBodyStates);
@@ -116,7 +116,7 @@ void RackAndPinionConstraint::SolveVelocityConstraint(BodyState *ioBodyStates, f
 	if (inBodiesMoved)
 		UpdateAxis(state1, state2);
 
-	mRackAndPinionConstraintPart.SolveVelocityConstraint(state1, mSubStepHingeAxis, state2, mSubStepSliderAxis, mRatio);
+	mRackAndPinionConstraintPart.SolveConstraint(state1, mSubStepHingeAxis, state2, mSubStepSliderAxis, mRatio);
 }
 
 #ifdef JPH_DEBUG_RENDERER

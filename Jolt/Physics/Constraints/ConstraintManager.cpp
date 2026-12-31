@@ -114,36 +114,36 @@ void ConstraintManager::sSortConstraints(Constraint **inActiveConstraints, uint3
 	});
 }
 
-void ConstraintManager::sSetupVelocityConstraints(Constraint **inActiveConstraints, const uint32 *inConstraintIdxBegin, const uint32 *inConstraintIdxEnd, const BodyState *inBodyStates, float inDeltaTime)
+void ConstraintManager::sSetupConstraints(Constraint **inActiveConstraints, const uint32 *inConstraintIdxBegin, const uint32 *inConstraintIdxEnd, const BodyState *inBodyStates, float inDeltaTime)
 {
 	JPH_PROFILE_FUNCTION();
 
 	for (const uint32 *constraint_idx = inConstraintIdxBegin; constraint_idx < inConstraintIdxEnd; ++constraint_idx)
 	{
 		Constraint *c = inActiveConstraints[*constraint_idx];
-		c->SetupVelocityConstraint(inBodyStates, inDeltaTime);
+		c->SetupConstraint(inBodyStates, inDeltaTime);
 	}
 }
 
-void ConstraintManager::sWarmStartVelocityConstraints(Constraint **inActiveConstraints, const uint32 *inConstraintIdxBegin, const uint32 *inConstraintIdxEnd, BodyState *ioBodyStates, float inWarmStartImpulseRatio)
+void ConstraintManager::sWarmStartConstraints(Constraint **inActiveConstraints, const uint32 *inConstraintIdxBegin, const uint32 *inConstraintIdxEnd, BodyState *ioBodyStates, float inWarmStartImpulseRatio)
 {
 	JPH_PROFILE_FUNCTION();
 
 	for (const uint32 *constraint_idx = inConstraintIdxBegin; constraint_idx < inConstraintIdxEnd; ++constraint_idx)
 	{
 		Constraint *c = inActiveConstraints[*constraint_idx];
-		c->WarmStartVelocityConstraint(ioBodyStates, inWarmStartImpulseRatio);
+		c->WarmStartConstraint(ioBodyStates, inWarmStartImpulseRatio);
 	}
 }
 
-void ConstraintManager::sSolveVelocityConstraints(Constraint **inActiveConstraints, const uint32 *inConstraintIdxBegin, const uint32 *inConstraintIdxEnd, BodyState *ioBodyStates, float inDeltaTime, bool inBodiesMoved)
+void ConstraintManager::sSolveConstraints(Constraint **inActiveConstraints, const uint32 *inConstraintIdxBegin, const uint32 *inConstraintIdxEnd, BodyState *ioBodyStates, float inDeltaTime, bool inBodiesMoved)
 {
 	JPH_PROFILE_FUNCTION();
 
 	for (const uint32 *constraint_idx = inConstraintIdxBegin; constraint_idx < inConstraintIdxEnd; ++constraint_idx)
 	{
 		Constraint *c = inActiveConstraints[*constraint_idx];
-		c->SolveVelocityConstraint(ioBodyStates, inDeltaTime, inBodiesMoved);
+		c->SolveConstraint(ioBodyStates, inDeltaTime, inBodiesMoved);
 	}
 }
 

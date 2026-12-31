@@ -132,7 +132,7 @@ void ConeConstraint::CalculateRotationConstraintProperties(const BodyState *inSt
 		mAngleConstraintPart.Deactivate();
 }
 
-void ConeConstraint::SetupVelocityConstraint(const BodyState *inBodyStates, float inDeltaTime)
+void ConeConstraint::SetupConstraint(const BodyState *inBodyStates, float inDeltaTime)
 {
 	const BodyState *state1 = mBody1->GetBodyStateInternal(inBodyStates);
 	const BodyState *state2 = mBody2->GetBodyStateInternal(inBodyStates);
@@ -149,7 +149,7 @@ void ConeConstraint::ResetWarmStart()
 	mAngleConstraintPart.Deactivate();
 }
 
-void ConeConstraint::WarmStartVelocityConstraint(BodyState *ioBodyStates, float inWarmStartImpulseRatio)
+void ConeConstraint::WarmStartConstraint(BodyState *ioBodyStates, float inWarmStartImpulseRatio)
 {
 	BodyState *state1 = mBody1->GetBodyStateInternal(ioBodyStates);
 	BodyState *state2 = mBody2->GetBodyStateInternal(ioBodyStates);
@@ -163,18 +163,18 @@ void ConeConstraint::WarmStartVelocityConstraint(BodyState *ioBodyStates, float 
 	}
 }
 
-void ConeConstraint::SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime, bool inBodiesMoved)
+void ConeConstraint::SolveConstraint(BodyState *ioBodyStates, float inDeltaTime, bool inBodiesMoved)
 {
 	BodyState *state1 = mBody1->GetBodyStateInternal(ioBodyStates);
 	BodyState *state2 = mBody2->GetBodyStateInternal(ioBodyStates);
 
-	mPointConstraintPart.SolveVelocityConstraint(state1, state2, inBodiesMoved);
+	mPointConstraintPart.SolveConstraint(state1, state2, inBodiesMoved);
 
 	if (mAngleConstraintPart.IsActive())
 	{
 		if (inBodiesMoved)
 			CalculateWorldSpaceRotationAxis(state1, state2);
-		mAngleConstraintPart.SolveVelocityConstraint(state1, state2, mWorldSpaceRotationAxis, 0, FLT_MAX);
+		mAngleConstraintPart.SolveConstraint(state1, state2, mWorldSpaceRotationAxis, 0, FLT_MAX);
 	}
 }
 

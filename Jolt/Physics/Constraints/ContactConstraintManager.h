@@ -183,14 +183,14 @@ public:
 		return reinterpret_cast<const ContactConstraint *>(mConstraints + inConstraintOffset)->mReportContactSolved;
 	}
 
-	/// Calculate effective masses and friction points, needs to be called once per simulation step before WarmStartVelocityConstraints.
+	/// Calculate effective masses and friction points, needs to be called once per simulation step before WarmStartConstraints.
 	/// Uses only the mass and inertia from the body states so the result doesn't depend on the order in which constraints are processed.
 	void						CalculateConstraintProperties(const uint32 *inConstraintOffsetBegin, const uint32 *inConstraintOffsetEnd, const BodyState *inBodyStates);
 
 	/// Apply last frame's impulses as an initial guess for this frame's impulses
-	void						WarmStartVelocityConstraints(const uint32 *inConstraintOffsetBegin, const uint32 *inConstraintOffsetEnd, BodyState *ioBodyStates, float inWarmStartImpulseRatio);
+	void						WarmStartConstraints(const uint32 *inConstraintOffsetBegin, const uint32 *inConstraintOffsetEnd, BodyState *ioBodyStates, float inWarmStartImpulseRatio);
 
-	/// Solve velocity constraints, when almost nothing changes this should only apply very small impulses
+	/// Solve constraints, when almost nothing changes this should only apply very small impulses
 	/// since we're warm starting with the total impulse applied in the last frame above.
 	///
 	/// Friction wise we're using the Coulomb friction model which says that:
@@ -220,7 +220,7 @@ public:
 	/// e = the restitution coefficient, v_n^- is the normal velocity prior to the collision
 	///
 	/// Restitution is only applied when v_n^- is large enough and the points are moving towards collision
-	void						SolveVelocityConstraints(const uint32 *inConstraintOffsetBegin, const uint32 *inConstraintOffsetEnd, BodyState *ioBodyStates, float inDeltaTime, bool inCorrectPosition);
+	void						SolveConstraints(const uint32 *inConstraintOffsetBegin, const uint32 *inConstraintOffsetEnd, BodyState *ioBodyStates, float inDeltaTime, bool inCorrectPosition);
 
 	/// Save back the lambdas to the contact cache for the next warm start
 	/// @return The number of constraints that need an OnContactSolved callback
@@ -544,9 +544,9 @@ private:
 	template <EMotionType Type1, EMotionType Type2>
 	static void					sWarmStartConstraint(ContactConstraint &ioConstraint, BodyState *ioBodyStates, float inWarmStartImpulseRatio);
 
-	/// Internal helper function to solve a single velocity constraint. Templated to the motion type to reduce the amount of branches and calculations.
+	/// Internal helper function to solve a single constraint. Templated to the motion type to reduce the amount of branches and calculations.
 	template <EMotionType Type1, EMotionType Type2>
-	static void					sSolveVelocityConstraint(ContactConstraint &ioConstraint, BodyState *ioBodyStates, const PhysicsSettings &inSettings, float inDeltaTime, bool inCorrectPosition);
+	static void					sSolveConstraint(ContactConstraint &ioConstraint, BodyState *ioBodyStates, const PhysicsSettings &inSettings, float inDeltaTime, bool inCorrectPosition);
 
 	/// Internal helper function to call ContactListener::OnContactSolved for a constraint.
 	static void					sReportContactSolved(const ContactConstraint &inConstraint, const ManifoldCache &inManifoldCache, ContactListener *inContactListener);

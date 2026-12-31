@@ -83,13 +83,13 @@ Wheel::Wheel(const WheelSettings &inSettings) :
 void Wheel::SolveLongitudinalConstraintPart(const VehicleConstraint &inConstraint, BodyState *ioBodyStates, float inMinImpulse, float inMaxImpulse)
 {
 	const Body *body = inConstraint.GetVehicleBody();
-	mLongitudinalPart.SolveVelocityConstraint(body->GetBodyStateInternal(ioBodyStates), mContactBody->GetBodyStateInternal(ioBodyStates), mR1PlusU, mR2, -mContactLongitudinal, inMinImpulse, inMaxImpulse);
+	mLongitudinalPart.SolveConstraint(body->GetBodyStateInternal(ioBodyStates), mContactBody->GetBodyStateInternal(ioBodyStates), mR1PlusU, mR2, -mContactLongitudinal, inMinImpulse, inMaxImpulse);
 }
 
 void Wheel::SolveLateralConstraintPart(const VehicleConstraint &inConstraint, BodyState *ioBodyStates, float inMinImpulse, float inMaxImpulse)
 {
 	const Body *body = inConstraint.GetVehicleBody();
-	mLateralPart.SolveVelocityConstraint(body->GetBodyStateInternal(ioBodyStates), mContactBody->GetBodyStateInternal(ioBodyStates), mR1PlusU, mR2, -mContactLateral, inMinImpulse, inMaxImpulse);
+	mLateralPart.SolveConstraint(body->GetBodyStateInternal(ioBodyStates), mContactBody->GetBodyStateInternal(ioBodyStates), mR1PlusU, mR2, -mContactLateral, inMinImpulse, inMaxImpulse);
 }
 
 JPH_NAMESPACE_END

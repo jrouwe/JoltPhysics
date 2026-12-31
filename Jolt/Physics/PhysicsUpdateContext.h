@@ -88,7 +88,7 @@ public:
 		atomic<uint>		mNumBodyPairs { 0 };									///< The number of body pairs found in this step (used to size the contact cache in the next step)
 		atomic<uint>		mNumManifolds { 0 };									///< The number of manifolds found in this step (used to size the contact cache in the next step)
 
-		atomic<uint32>		mSolveConstraintsNextIsland { 0 };						///< Next island that needs to be processed for the solve velocity constraints step (doesn't need own cache line since it isn't used at the same time as mSleepAndUpdateBoundsNextIsland)
+		atomic<uint32>		mSolveConstraintsNextIsland { 0 };						///< Next island that needs to be processed for the solve constraints step (doesn't need own cache line since it isn't used at the same time as mSleepAndUpdateBoundsNextIsland)
 		atomic<uint32>		mSleepAndUpdateBoundsNextIsland { 0 };					///< Next island that needs to be processed for the sleep and update bounds step (doesn't need own cache line since it isn't used at the same time as mSolveConstraintsNextIsland)
 
 		BodyState *			mBodyStates = nullptr;									///< Body states for all bodies in the simulation

@@ -129,7 +129,7 @@ public:
 		return mEffectiveMass(3, 3) != 0.0f;
 	}
 
-	/// Must be called from the WarmStartVelocityConstraint call to apply the previous frame's impulses
+	/// Must be called from the WarmStartConstraint call to apply the previous frame's impulses
 	/// @param ioState1 State of body 1, its velocity is updated (can be nullptr if the body is static)
 	/// @param ioState2 State of body 2, its velocity is updated (can be nullptr if the body is static)
 	/// @param inWarmStartImpulseRatio Ratio of new step to old time step (dt_new / dt_old) for scaling the lagrange multiplier of the previous frame
@@ -141,11 +141,11 @@ public:
 		ApplyVelocityStep(ioState1, ioState2, mTotalLambda);
 	}
 
-	/// Iteratively update the velocity constraint. Makes sure d/dt C(...) = 0, where C is the constraint equation.
+	/// Iteratively update the constraint. Makes sure d/dt C(...) = 0, where C is the constraint equation.
 	/// @param ioState1 State of body 1, its velocity is updated (can be nullptr if the body is static)
 	/// @param ioState2 State of body 2, its velocity is updated (can be nullptr if the body is static)
 	/// @param inBodiesMoved If the bodies have moved since WarmStart was called
-	inline void					SolveVelocityConstraint(BodyState *ioState1, BodyState *ioState2, bool inBodiesMoved)
+	inline void					SolveConstraint(BodyState *ioState1, BodyState *ioState2, bool inBodiesMoved)
 	{
 		if (inBodiesMoved)
 			UpdateR1R2(ioState1, ioState2);

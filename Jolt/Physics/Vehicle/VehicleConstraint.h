@@ -183,10 +183,10 @@ public:
 	// Generic interface of a constraint
 	virtual bool				IsActive() const override					{ return mIsActive && mBody->IsInBroadPhase() && Constraint::IsActive(); }
 	virtual void				NotifyShapeChanged(const BodyID &inBodyID, Vec3Arg inDeltaCOM) override { /* Do nothing */ }
-	virtual void				SetupVelocityConstraint(const BodyState *inBodyStates, float inDeltaTime) override;
+	virtual void				SetupConstraint(const BodyState *inBodyStates, float inDeltaTime) override;
 	virtual void				ResetWarmStart() override;
-	virtual void				WarmStartVelocityConstraint(BodyState *ioBodyStates, float inWarmStartImpulseRatio) override;
-	virtual void				SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime, bool inBodiesMoved) override;
+	virtual void				WarmStartConstraint(BodyState *ioBodyStates, float inWarmStartImpulseRatio) override;
+	virtual void				SolveConstraint(BodyState *ioBodyStates, float inDeltaTime, bool inBodiesMoved) override;
 	virtual void				BuildIslands(uint32 inConstraintIndex, IslandBuilder &ioBuilder, BodyManager &inBodyManager) override;
 	virtual uint				BuildIslandSplits(LargeIslandSplitter &ioSplitter) const override;
 #ifdef JPH_DEBUG_RENDERER
