@@ -53,6 +53,11 @@ TEST_SUITE("SymMat33Tests")
 		CHECK(Mat44(SymMat33(mat)) == sCreateMat44());
 	}
 
+	TEST_CASE("TestSymMat33Add")
+	{
+		CHECK(SymMat33(1, 2, 3, 4, 5, 6) + SymMat33(10, 20, 30, 40, 50, 60) == SymMat33(11, 22, 33, 44, 55, 66));
+	}
+
 	TEST_CASE("TestSymMat33MultiplyFloat")
 	{
 		SymMat33 mat(1, 2, 3, 4, 5, 6);

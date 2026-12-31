@@ -60,7 +60,7 @@ public:
 	// Generic interface of a constraint
 	virtual EConstraintSubType	GetSubType() const override								{ return EConstraintSubType::Gear; }
 	virtual void				NotifyShapeChanged(const BodyID &inBodyID, Vec3Arg inDeltaCOM) override { /* Do nothing */ }
-	virtual void				SetupVelocityConstraint(float inDeltaTime) override;
+	virtual void				SetupVelocityConstraint(const BodyState *inBodyStates, float inDeltaTime) override;
 	virtual void				ResetWarmStart() override;
 	virtual void				WarmStartVelocityConstraint(BodyState *ioBodyStates, float inWarmStartImpulseRatio) override;
 	virtual void				SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime, bool inBodiesMoved) override;
@@ -83,7 +83,7 @@ public:
 
 private:
 	// Internal helper function to calculate the values below
-	void						CalculateConstraintProperties(Mat44Arg inRotation1, Mat44Arg inRotation2);
+	void						CalculateConstraintProperties(const BodyState *inState1, const BodyState *inState2, Mat44Arg inRotation1, Mat44Arg inRotation2);
 
 	// Updates the world space axis for the current rotation of the bodies
 	void						UpdateAxis(const BodyState *inState1, const BodyState *inState2);

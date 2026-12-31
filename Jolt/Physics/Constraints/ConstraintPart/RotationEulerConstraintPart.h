@@ -4,7 +4,7 @@
 
 #pragma once
 
-#include <Jolt/Physics/Body/Body.h>
+#include <Jolt/Physics/Body/BodyState.h>
 #include <Jolt/Physics/StateRecorder.h>
 
 JPH_NAMESPACE_BEGIN
@@ -56,7 +56,7 @@ private:
 
 public:
 	/// Return inverse of initial rotation from body 1 to body 2 in body 1 space
-	static Quat					sGetInvInitialOrientation(const Body &inBody1, const Body &inBody2)
+	static Quat					sGetInvInitialOrientation(QuatArg inBody1Rotation, QuatArg inBody2Rotation)
 	{
 		// q20 = q10 r0
 		// <=> r0 = q10^-1 q20
@@ -67,7 +67,7 @@ public:
 		// q20 = initial orientation of body 2
 		// q10 = initial orientation of body 1
 		// r0 = initial rotation from body 1 to body 2
-		return inBody2.GetRotation().Conjugated() * inBody1.GetRotation();
+		return inBody2Rotation.Conjugated() * inBody1Rotation;
 	}
 
 	/// @brief Return inverse of initial rotation from body 1 to body 2 in body 1 space
@@ -132,14 +132,16 @@ public:
 	}
 
 	/// Calculate properties used during the functions below
-	inline void					CalculateConstraintProperties(const Body &inBody1, Mat44Arg inRotation1, const Body &inBody2, Mat44Arg inRotation2)
+	/// @param inState1 State of body 1 (can be nullptr if the body is static)
+	/// @param inState2 State of body 2 (can be nullptr if the body is static)
+	inline void					CalculateConstraintProperties(const BodyState *inState1, const BodyState *inState2)
 	{
 		// Calculate properties used during constraint solving
-		Mat44 inv_i1 = inBody1.IsDynamic()? inBody1.GetMotionProperties()->GetInverseInertiaForRotation(inRotation1) : Mat44::sZero();
-		Mat44 inv_i2 = inBody2.IsDynamic()? inBody2.GetMotionProperties()->GetInverseInertiaForRotation(inRotation2) : Mat44::sZero();
+		SymMat33 inv_i1 = BodyState::sIsDynamic(inState1)? inState1->mInvInertia : SymMat33::sZero();
+		SymMat33 inv_i2 = BodyState::sIsDynamic(inState2)? inState2->mInvInertia : SymMat33::sZero();
 
 		// Calculate effective mass: K^-1 = (J M^-1 J^T)^-1
-		Mat44 inertia_sum = inv_i1 + inv_i2;
+		Mat44 inertia_sum(inv_i1 + inv_i2);
 		if (!mEffectiveMass.SetInversed3x3(inertia_sum))
 		{
 			// If a column is zero, the axis is locked and we set the column to identity.

@@ -65,21 +65,24 @@ GearConstraint::GearConstraint(Body &inBody1, Body &inBody2, const GearConstrain
 	}
 }
 
-void GearConstraint::CalculateConstraintProperties(Mat44Arg inRotation1, Mat44Arg inRotation2)
+void GearConstraint::CalculateConstraintProperties(const BodyState *inState1, const BodyState *inState2, Mat44Arg inRotation1, Mat44Arg inRotation2)
 {
 	// Calculate world space normals
 	mWorldSpaceHingeAxis1 = inRotation1 * mLocalSpaceHingeAxis1;
 	mWorldSpaceHingeAxis2 = inRotation2 * mLocalSpaceHingeAxis2;
 
-	mGearConstraintPart.CalculateConstraintProperties(*mBody1, mWorldSpaceHingeAxis1, *mBody2, mWorldSpaceHingeAxis2, mRatio);
+	mGearConstraintPart.CalculateConstraintProperties(inState1, mWorldSpaceHingeAxis1, inState2, mWorldSpaceHingeAxis2, mRatio);
 }
 
-void GearConstraint::SetupVelocityConstraint(float inDeltaTime)
+void GearConstraint::SetupVelocityConstraint(const BodyState *inBodyStates, float inDeltaTime)
 {
+	const BodyState *state1 = mBody1->GetBodyStateInternal(inBodyStates);
+	const BodyState *state2 = mBody2->GetBodyStateInternal(inBodyStates);
+
 	// Calculate constraint properties that are constant while bodies don't move
 	Mat44 rotation1 = Mat44::sRotation(mBody1->GetRotation());
 	Mat44 rotation2 = Mat44::sRotation(mBody2->GetRotation());
-	CalculateConstraintProperties(rotation1, rotation2);
+	CalculateConstraintProperties(state1, state2, rotation1, rotation2);
 }
 
 void GearConstraint::ResetWarmStart()

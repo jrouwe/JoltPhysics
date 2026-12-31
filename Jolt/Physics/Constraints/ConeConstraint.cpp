@@ -115,7 +115,7 @@ void ConeConstraint::CalculateWorldSpaceRotationAxis(const BodyState *inState1, 
 	CalculateWorldSpaceRotationAxis(twist1, twist2);
 }
 
-void ConeConstraint::CalculateRotationConstraintProperties(Mat44Arg inRotation1, Mat44Arg inRotation2)
+void ConeConstraint::CalculateRotationConstraintProperties(const BodyState *inState1, const BodyState *inState2, Mat44Arg inRotation1, Mat44Arg inRotation2)
 {
 	// Calculate world space twist axis
 	mWorldSpaceTwistAxis1 = inRotation1.Multiply3x3(mLocalSpaceTwistAxis1);
@@ -126,18 +126,21 @@ void ConeConstraint::CalculateRotationConstraintProperties(Mat44Arg inRotation1,
 	if (mCosTheta < mCosHalfConeAngle)
 	{
 		CalculateWorldSpaceRotationAxis(mWorldSpaceTwistAxis1, mWorldSpaceTwistAxis2);
-		mAngleConstraintPart.CalculateConstraintProperties(*mBody1, *mBody2, mWorldSpaceRotationAxis);
+		mAngleConstraintPart.CalculateConstraintProperties(inState1, inState2, mWorldSpaceRotationAxis);
 	}
 	else
 		mAngleConstraintPart.Deactivate();
 }
 
-void ConeConstraint::SetupVelocityConstraint(float inDeltaTime)
+void ConeConstraint::SetupVelocityConstraint(const BodyState *inBodyStates, float inDeltaTime)
 {
+	const BodyState *state1 = mBody1->GetBodyStateInternal(inBodyStates);
+	const BodyState *state2 = mBody2->GetBodyStateInternal(inBodyStates);
+
 	Mat44 rotation1 = Mat44::sRotation(mBody1->GetRotation());
 	Mat44 rotation2 = Mat44::sRotation(mBody2->GetRotation());
-	mPointConstraintPart.CalculateConstraintProperties(*mBody1, rotation1, mLocalSpacePosition1, *mBody2, rotation2, mLocalSpacePosition2);
-	CalculateRotationConstraintProperties(rotation1, rotation2);
+	mPointConstraintPart.CalculateConstraintProperties(state1, rotation1, mLocalSpacePosition1, state2, rotation2, mLocalSpacePosition2);
+	CalculateRotationConstraintProperties(state1, state2, rotation1, rotation2);
 }
 
 void ConeConstraint::ResetWarmStart()

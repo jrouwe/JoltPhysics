@@ -4,7 +4,7 @@
 
 #pragma once
 
-#include <Jolt/Physics/Body/Body.h>
+#include <Jolt/Physics/Body/BodyState.h>
 #include <Jolt/Physics/Constraints/ConstraintPart/SpringPart.h>
 #include <Jolt/Physics/Constraints/SpringSettings.h>
 #include <Jolt/Physics/StateRecorder.h>
@@ -56,13 +56,13 @@ class AngleConstraintPart
 	}
 
 	/// Internal helper function to calculate the inverse effective mass
-	JPH_INLINE float				CalculateInverseEffectiveMass(const Body &inBody1, const Body &inBody2, Vec3Arg inWorldSpaceAxis) const
+	JPH_INLINE float				CalculateInverseEffectiveMass(const BodyState *inState1, const BodyState *inState2, Vec3Arg inWorldSpaceAxis) const
 	{
 		JPH_ASSERT(inWorldSpaceAxis.IsNormalized(1.0e-4f));
 
 		// Calculate properties used below
-		Vec3 invi1_axis = inBody1.IsDynamic()? inBody1.GetMotionProperties()->MultiplyWorldSpaceInverseInertiaByVector(inBody1.GetRotation(), inWorldSpaceAxis) : Vec3::sZero();
-		Vec3 invi2_axis = inBody2.IsDynamic()? inBody2.GetMotionProperties()->MultiplyWorldSpaceInverseInertiaByVector(inBody2.GetRotation(), inWorldSpaceAxis) : Vec3::sZero();
+		Vec3 invi1_axis = BodyState::sIsDynamic(inState1)? inState1->mInvInertia * inWorldSpaceAxis : Vec3::sZero();
+		Vec3 invi2_axis = BodyState::sIsDynamic(inState2)? inState2->mInvInertia * inWorldSpaceAxis : Vec3::sZero();
 
 		// Calculate inverse effective mass: K = J M^-1 J^T
 		return inWorldSpaceAxis.Dot(invi1_axis + invi2_axis);
@@ -70,14 +70,14 @@ class AngleConstraintPart
 
 public:
 	/// Calculate properties used during the functions below. Creates a constraint without spring.
-	/// @param inBody1 The first body that this constraint is attached to
-	/// @param inBody2 The second body that this constraint is attached to
+	/// @param inState1 State of body 1 (can be nullptr if the body is static)
+	/// @param inState2 State of body 2 (can be nullptr if the body is static)
 	/// @param inWorldSpaceAxis The axis of rotation along which the constraint acts (normalized)
 	/// Set the following terms to zero if you don't want to drive the constraint to zero with a spring:
 	/// @param inBias Bias term (b) for the constraint impulse: lambda = -K^-1 (J v + b)
-	inline void					CalculateConstraintProperties(const Body &inBody1, const Body &inBody2, Vec3Arg inWorldSpaceAxis, float inBias = 0.0f)
+	inline void					CalculateConstraintProperties(const BodyState *inState1, const BodyState *inState2, Vec3Arg inWorldSpaceAxis, float inBias = 0.0f)
 	{
-		float inv_effective_mass = CalculateInverseEffectiveMass(inBody1, inBody2, inWorldSpaceAxis);
+		float inv_effective_mass = CalculateInverseEffectiveMass(inState1, inState2, inWorldSpaceAxis);
 
 		if (inv_effective_mass < FLT_MIN)
 			Deactivate();
@@ -90,16 +90,16 @@ public:
 
 	/// Calculate properties used during the functions below. Set inFrequency to zero if you don't want to drive using a spring.
 	/// @param inDeltaTime Time step
-	/// @param inBody1 The first body that this constraint is attached to
-	/// @param inBody2 The second body that this constraint is attached to
+	/// @param inState1 State of body 1 (can be nullptr if the body is static)
+	/// @param inState2 State of body 2 (can be nullptr if the body is static)
 	/// @param inWorldSpaceAxis The axis of rotation along which the constraint acts (normalized)
 	/// @param inBias Bias term (b) for the constraint impulse: lambda = -K^-1 (J v + b)
 	///	@param inC Value of the constraint equation (C)
 	///	@param inFrequency Oscillation frequency (Hz)
 	///	@param inDamping Damping factor (0 = no damping, 1 = critical damping)
-	inline void					CalculateConstraintPropertiesWithFrequencyAndDamping(float inDeltaTime, const Body &inBody1, const Body &inBody2, Vec3Arg inWorldSpaceAxis, float inBias, float inC, float inFrequency, float inDamping)
+	inline void					CalculateConstraintPropertiesWithFrequencyAndDamping(float inDeltaTime, const BodyState *inState1, const BodyState *inState2, Vec3Arg inWorldSpaceAxis, float inBias, float inC, float inFrequency, float inDamping)
 	{
-		float inv_effective_mass = CalculateInverseEffectiveMass(inBody1, inBody2, inWorldSpaceAxis);
+		float inv_effective_mass = CalculateInverseEffectiveMass(inState1, inState2, inWorldSpaceAxis);
 
 		if (inv_effective_mass < FLT_MIN)
 			Deactivate();
@@ -114,16 +114,16 @@ public:
 
 	/// Calculate properties used during the functions below. Set inStiffness and inDamping to zero if you don't want to drive using a spring.
 	/// @param inDeltaTime Time step
-	/// @param inBody1 The first body that this constraint is attached to
-	/// @param inBody2 The second body that this constraint is attached to
+	/// @param inState1 State of body 1 (can be nullptr if the body is static)
+	/// @param inState2 State of body 2 (can be nullptr if the body is static)
 	/// @param inWorldSpaceAxis The axis of rotation along which the constraint acts (normalized)
 	/// @param inBias Bias term (b) for the constraint impulse: lambda = -K^-1 (J v + b)
 	///	@param inC Value of the constraint equation (C)
 	///	@param inStiffness Spring stiffness k.
 	///	@param inDamping Spring damping coefficient c.
-	inline void					CalculateConstraintPropertiesWithStiffnessAndDamping(float inDeltaTime, const Body &inBody1, const Body &inBody2, Vec3Arg inWorldSpaceAxis, float inBias, float inC, float inStiffness, float inDamping)
+	inline void					CalculateConstraintPropertiesWithStiffnessAndDamping(float inDeltaTime, const BodyState *inState1, const BodyState *inState2, Vec3Arg inWorldSpaceAxis, float inBias, float inC, float inStiffness, float inDamping)
 	{
-		float inv_effective_mass = CalculateInverseEffectiveMass(inBody1, inBody2, inWorldSpaceAxis);
+		float inv_effective_mass = CalculateInverseEffectiveMass(inState1, inState2, inWorldSpaceAxis);
 
 		if (inv_effective_mass < FLT_MIN)
 			Deactivate();
@@ -138,9 +138,9 @@ public:
 
 	/// Calculate properties used during the functions below based on inSpringSettings.
 	/// Turns to a hard limit when inSpringSettings has stiffness / frequency = 0
-	inline void					CalculateConstraintPropertiesWithSettingsForLimit(float inDeltaTime, const Body &inBody1, const Body &inBody2, Vec3Arg inWorldSpaceAxis, float inBias, float inC, const SpringSettings &inSpringSettings)
+	inline void					CalculateConstraintPropertiesWithSettingsForLimit(float inDeltaTime, const BodyState *inState1, const BodyState *inState2, Vec3Arg inWorldSpaceAxis, float inBias, float inC, const SpringSettings &inSpringSettings)
 	{
-		float inv_effective_mass = CalculateInverseEffectiveMass(inBody1, inBody2, inWorldSpaceAxis);
+		float inv_effective_mass = CalculateInverseEffectiveMass(inState1, inState2, inWorldSpaceAxis);
 
 		if (inv_effective_mass < FLT_MIN)
 			Deactivate();
@@ -155,11 +155,11 @@ public:
 
 	/// Calculate properties used during the functions below based on inSpringSettings.
 	/// Assumes the spring has either stiffness or damping.
-	inline void					CalculateConstraintPropertiesWithSettingsForMotor(float inDeltaTime, const Body &inBody1, const Body &inBody2, Vec3Arg inWorldSpaceAxis, float inBias, float inC, const SpringSettings &inSpringSettings)
+	inline void					CalculateConstraintPropertiesWithSettingsForMotor(float inDeltaTime, const BodyState *inState1, const BodyState *inState2, Vec3Arg inWorldSpaceAxis, float inBias, float inC, const SpringSettings &inSpringSettings)
 	{
 		JPH_ASSERT(inSpringSettings.HasStiffnessOrDamping());
 
-		float inv_effective_mass = CalculateInverseEffectiveMass(inBody1, inBody2, inWorldSpaceAxis);
+		float inv_effective_mass = CalculateInverseEffectiveMass(inState1, inState2, inWorldSpaceAxis);
 
 		if (inv_effective_mass < FLT_MIN)
 			Deactivate();
@@ -181,8 +181,8 @@ public:
 	}
 
 	/// Must be called from the WarmStartVelocityConstraint call to apply the previous frame's impulses
-	/// @param ioState1 State of body 1, its velocity is updated (nullptr if the body is static or sleeping)
-	/// @param ioState2 State of body 2, its velocity is updated (nullptr if the body is static or sleeping)
+	/// @param ioState1 State of body 1, its velocity is updated (can be nullptr if the body is static)
+	/// @param ioState2 State of body 2, its velocity is updated (can be nullptr if the body is static)
 	/// @param inWorldSpaceAxis The axis of rotation along which the constraint acts for the current rotation of the bodies (normalized)
 	/// @param inWarmStartImpulseRatio Ratio of new step to old time step (dt_new / dt_old) for scaling the lagrange multiplier of the previous frame
 	inline void					WarmStart(BodyState *ioState1, BodyState *ioState2, Vec3Arg inWorldSpaceAxis, float inWarmStartImpulseRatio)
@@ -192,8 +192,8 @@ public:
 	}
 
 	/// Iteratively update the velocity constraint. Makes sure d/dt C(...) = 0, where C is the constraint equation.
-	/// @param ioState1 State of body 1, its velocity is updated (nullptr if the body is static or sleeping)
-	/// @param ioState2 State of body 2, its velocity is updated (nullptr if the body is static or sleeping)
+	/// @param ioState1 State of body 1, its velocity is updated (can be nullptr if the body is static)
+	/// @param ioState2 State of body 2, its velocity is updated (can be nullptr if the body is static)
 	/// @param inWorldSpaceAxis The axis of rotation along which the constraint acts for the current rotation of the bodies (normalized)
 	/// @param inMinLambda Minimum angular impulse to apply (N m s)
 	/// @param inMaxLambda Maximum angular impulse to apply (N m s)

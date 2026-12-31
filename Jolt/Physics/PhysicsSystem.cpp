@@ -49,7 +49,6 @@ bool PhysicsSystem::sDrawMotionQualityLinearCast = false;
 static const Color cColorUpdateBroadPhaseFinalize = Color::sGetDistinctColor(1);
 static const Color cColorUpdateBroadPhasePrepare = Color::sGetDistinctColor(2);
 static const Color cColorFindCollisions = Color::sGetDistinctColor(3);
-static const Color cColorSetupVelocityConstraints = Color::sGetDistinctColor(5);
 static const Color cColorBuildIslandsFromConstraints = Color::sGetDistinctColor(6);
 static const Color cColorDetermineActiveConstraints = Color::sGetDistinctColor(7);
 static const Color cColorFinalizeIslands = Color::sGetDistinctColor(8);
@@ -249,9 +248,6 @@ EPhysicsUpdateError PhysicsSystem::Update(float inDeltaTime, int inCollisionStep
 	// Leave 1 thread for update broadphase prepare and 1 for apply gravity
 	int num_determine_active_constraints_jobs = max(1, min(((int)mConstraintManager.GetNumConstraints() + cDetermineActiveConstraintsBatchSize - 1) / cDetermineActiveConstraintsBatchSize, max_concurrency - 2));
 
-	// Number of setup velocity constraints jobs to run depends on number of constraints.
-	int num_setup_velocity_constraints_jobs = max(1, min(((int)mConstraintManager.GetNumConstraints() + cSetupVelocityConstraintsBatchSize - 1) / cSetupVelocityConstraintsBatchSize, max_concurrency));
-
 	// Number of find collisions jobs to run depends on number of active bodies.
 	// Note that when we have more than 1 thread, we always spawn at least 2 find collisions jobs so that the first job can wait for build islands from constraints
 	// (which may activate additional bodies that need to be processed) while the second job can start processing collision work.
@@ -339,17 +335,6 @@ EPhysicsUpdateError PhysicsSystem::Update(float inDeltaTime, int inCollisionStep
 				mIslandBuilder.PrepareContactConstraints(mContactManager.GetMaxConstraints(), context.mTempAllocator);
 			}
 
-			// This job will setup velocity constraints for non-collision constraints
-			step.mSetupVelocityConstraints.resize(num_setup_velocity_constraints_jobs);
-			inJobSystem->CreateJobs("SetupVelocityConstraints", cColorSetupVelocityConstraints, [&context, &step]()
-				{
-					context.mPhysicsSystem->JobSetupVelocityConstraints(context.mStepDeltaTime, &step);
-
-					step.mPreSolve.RemoveDependency();
-				},
-				step.mSetupVelocityConstraints.data(), num_setup_velocity_constraints_jobs,
-				num_determine_active_constraints_jobs + 1); // depends on: determine active constraints, finish building jobs
-
 			// This job will build islands from constraints
 			step.mBuildIslandsFromConstraints = inJobSystem->CreateJob("BuildIslandsFromConstraints", cColorBuildIslandsFromConstraints, [&context, &step]()
 				{
@@ -367,8 +352,7 @@ EPhysicsUpdateError PhysicsSystem::Update(float inDeltaTime, int inCollisionStep
 
 					step.mBuildIslandsFromConstraints.RemoveDependency();
 
-					// Kick these jobs last as they will use up all CPU cores leaving no space for the previous job, we prefer setup velocity constraints to finish first so we kick it first
-					JobHandle::sRemoveDependencies(step.mSetupVelocityConstraints);
+					// Kick these jobs last as they will use up all CPU cores leaving no space for the previous job
 					JobHandle::sRemoveDependencies(step.mFindCollisions);
 				},
 				step.mDetermineActiveConstraints.data(), num_determine_active_constraints_jobs,
@@ -404,8 +388,8 @@ EPhysicsUpdateError PhysicsSystem::Update(float inDeltaTime, int inCollisionStep
 				}, num_find_collisions_jobs + 2); // depends on: find collisions, build islands from constraints, finish building jobs
 
 			// Unblock previous job
-			// Note: technically we could release find collisions here but we don't want to because that could make them run before 'setup velocity constraints' which means that job won't have a thread left
 			step.mBuildIslandsFromConstraints.RemoveDependency();
+			JobHandle::sRemoveDependencies(step.mFindCollisions);
 
 			// This job will call the contact removed callbacks
 			step.mContactRemovedCallbacks = inJobSystem->CreateJob("ContactRemovedCallbacks", cColorContactRemovedCallbacks, [&context, &step]()
@@ -478,11 +462,9 @@ EPhysicsUpdateError PhysicsSystem::Update(float inDeltaTime, int inCollisionStep
 					context.mPhysicsSystem->JobPreSolve(&context, &step);
 
 					JobHandle::sRemoveDependencies(step.mSolve);
-				}, num_setup_velocity_constraints_jobs + 3); // depends on: setup velocity constraints, broadphase update finalize, finalize islands, finish building jobs.
+				}, 3); // depends on: broadphase update finalize, finalize islands, finish building jobs.
 
-			// We prefer setup velocity constraints to finish first so we kick it first
-			JobHandle::sRemoveDependencies(step.mSetupVelocityConstraints);
-			JobHandle::sRemoveDependencies(step.mFindCollisions);
+			// Unblock previous jobs
 			step.mFinalizeIslands.RemoveDependency();
 			step.mUpdateBroadphaseFinalize.RemoveDependency();
 
@@ -568,8 +550,6 @@ EPhysicsUpdateError PhysicsSystem::Update(float inDeltaTime, int inCollisionStep
 				handles.push_back(h);
 			if (step.mUpdateBroadphaseFinalize.IsValid())
 				handles.push_back(step.mUpdateBroadphaseFinalize);
-			for (const JobHandle &h : step.mSetupVelocityConstraints)
-				handles.push_back(h);
 			handles.push_back(step.mBuildIslandsFromConstraints);
 			handles.push_back(step.mFinalizeIslands);
 			handles.push_back(step.mBodySetIslandIndex);
@@ -709,26 +689,6 @@ void PhysicsSystem::JobDetermineActiveConstraints(PhysicsUpdateContext::Step *io
 			uint32 active_constraint_idx = ioStep->mNumActiveConstraints.fetch_add(num_active_constraints);
 			memcpy(ioStep->mContext->mActiveConstraints + active_constraint_idx, active_constraints, num_active_constraints * sizeof(Constraint *));
 		}
-	}
-}
-
-void PhysicsSystem::JobSetupVelocityConstraints(float inDeltaTime, PhysicsUpdateContext::Step *ioStep) const
-{
-#ifdef JPH_ENABLE_ASSERTS
-	// We only read positions
-	BodyAccess::Grant grant(BodyAccess::EAccess::None, BodyAccess::EAccess::Read);
-#endif
-
-	uint32 num_constraints = ioStep->mNumActiveConstraints;
-
-	for (;;)
-	{
-		// Atomically fetch a batch of constraints
-		uint32 constraint_idx = ioStep->mSetupVelocityConstraintsReadIdx.fetch_add(cSetupVelocityConstraintsBatchSize);
-		if (constraint_idx >= num_constraints)
-			break;
-
-		ConstraintManager::sSetupVelocityConstraints(ioStep->mContext->mActiveConstraints + constraint_idx, min<uint32>(cSetupVelocityConstraintsBatchSize, num_constraints - constraint_idx), inDeltaTime);
 	}
 }
 
@@ -1426,7 +1386,10 @@ void PhysicsSystem::JobSolve(const PhysicsUpdateContext *ioContext, PhysicsUpdat
 	
 							// Effective masses only need to be calculated once
 							if (sub_step == 0)
+							{
+								ConstraintManager::sSetupVelocityConstraints(active_constraints, constraints_begin, constraints_end, ioStep->mBodyStates, delta_time);
 								mContactManager.CalculateConstraintProperties(contacts_begin, contacts_end, ioStep->mBodyStates);
+							}
 
 							ConstraintManager::sWarmStartVelocityConstraints(active_constraints, constraints_begin, constraints_end, ioStep->mBodyStates, sub_step_warm_start_impulse_ratio);
 	 						mContactManager.WarmStartVelocityConstraints(contacts_begin, contacts_end, ioStep->mBodyStates, sub_step_warm_start_impulse_ratio);
@@ -1574,7 +1537,10 @@ void PhysicsSystem::JobSolve(const PhysicsUpdateContext *ioContext, PhysicsUpdat
 			
 					// Effective masses only need to be calculated once
 					if (sub_step == 0)
+					{
+						ConstraintManager::sSetupVelocityConstraints(active_constraints, constraints_begin, constraints_end, ioStep->mBodyStates, delta_time);
 						mContactManager.CalculateConstraintProperties(contacts_begin, contacts_end, ioStep->mBodyStates);
+					}
 
 					ConstraintManager::sWarmStartVelocityConstraints(active_constraints, constraints_begin, constraints_end, ioStep->mBodyStates, sub_step_warm_start_impulse_ratio);
 					mContactManager.WarmStartVelocityConstraints(contacts_begin, contacts_end, ioStep->mBodyStates, sub_step_warm_start_impulse_ratio);

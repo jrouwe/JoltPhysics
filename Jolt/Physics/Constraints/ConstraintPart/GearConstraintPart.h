@@ -4,7 +4,7 @@
 
 #pragma once
 
-#include <Jolt/Physics/Body/Body.h>
+#include <Jolt/Physics/Body/BodyState.h>
 #include <Jolt/Physics/StateRecorder.h>
 
 JPH_NAMESPACE_BEGIN
@@ -59,21 +59,21 @@ class GearConstraintPart
 
 public:
 	/// Calculate properties used during the functions below
-	/// @param inBody1 The first body that this constraint is attached to
-	/// @param inBody2 The second body that this constraint is attached to
+	/// @param inState1 State of body 1 (can be nullptr if the body is static)
+	/// @param inState2 State of body 2 (can be nullptr if the body is static)
 	/// @param inWorldSpaceHingeAxis1 The axis around which body 1 rotates
 	/// @param inWorldSpaceHingeAxis2 The axis around which body 2 rotates
 	/// @param inRatio The ratio between rotation and translation
-	inline void					CalculateConstraintProperties(const Body &inBody1, Vec3Arg inWorldSpaceHingeAxis1, const Body &inBody2, Vec3Arg inWorldSpaceHingeAxis2, float inRatio)
+	inline void					CalculateConstraintProperties(const BodyState *inState1, Vec3Arg inWorldSpaceHingeAxis1, const BodyState *inState2, Vec3Arg inWorldSpaceHingeAxis2, float inRatio)
 	{
 		JPH_ASSERT(inWorldSpaceHingeAxis1.IsNormalized(1.0e-4f));
 		JPH_ASSERT(inWorldSpaceHingeAxis2.IsNormalized(1.0e-4f));
 
 		// Calculate: I1^-1 a
-		Vec3 invi1_a = inBody1.IsDynamic()? inBody1.GetMotionProperties()->MultiplyWorldSpaceInverseInertiaByVector(inBody1.GetRotation(), inWorldSpaceHingeAxis1) : Vec3::sZero();
+		Vec3 invi1_a = BodyState::sIsDynamic(inState1)? inState1->mInvInertia * inWorldSpaceHingeAxis1 : Vec3::sZero();
 
 		// Calculate: r * I2^-1 b
-		Vec3 ratio_invi2_b = inBody2.IsDynamic()? inRatio * inBody2.GetMotionProperties()->MultiplyWorldSpaceInverseInertiaByVector(inBody2.GetRotation(), inWorldSpaceHingeAxis2) : Vec3::sZero();
+		Vec3 ratio_invi2_b = BodyState::sIsDynamic(inState2)? inRatio * (inState2->mInvInertia * inWorldSpaceHingeAxis2) : Vec3::sZero();
 
 		// K^-1 = 1 / (J M^-1 J^T) = 1 / (a^T I1^-1 a + r^2 * b^T I2^-1 b)
 		float inv_effective_mass = inWorldSpaceHingeAxis1.Dot(invi1_a) + inWorldSpaceHingeAxis2.Dot(ratio_invi2_b) * inRatio;

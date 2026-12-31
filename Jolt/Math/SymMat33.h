@@ -41,6 +41,15 @@ public:
 		return SymMat33 { 1, 1, 1, 0, 0, 0 };
 	}
 
+	/// Add two matrices
+	JPH_INLINE SymMat33			operator + (const SymMat33 &inM2) const
+	{
+		SymMat33 result;
+		for (int i = 0; i < 6; ++i)
+			result.mElements[i] = mElements[i] + inM2.mElements[i];
+		return result;
+	}
+
 	JPH_INLINE SymMat33			operator * (float inScalar) const
 	{
 		SymMat33 result;

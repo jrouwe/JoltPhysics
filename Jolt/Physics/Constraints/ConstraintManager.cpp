@@ -114,12 +114,15 @@ void ConstraintManager::sSortConstraints(Constraint **inActiveConstraints, uint3
 	});
 }
 
-void ConstraintManager::sSetupVelocityConstraints(Constraint **inActiveConstraints, uint32 inNumActiveConstraints, float inDeltaTime)
+void ConstraintManager::sSetupVelocityConstraints(Constraint **inActiveConstraints, const uint32 *inConstraintIdxBegin, const uint32 *inConstraintIdxEnd, const BodyState *inBodyStates, float inDeltaTime)
 {
 	JPH_PROFILE_FUNCTION();
 
-	for (Constraint **c = inActiveConstraints, **c_end = inActiveConstraints + inNumActiveConstraints; c < c_end; ++c)
-		(*c)->SetupVelocityConstraint(inDeltaTime);
+	for (const uint32 *constraint_idx = inConstraintIdxBegin; constraint_idx < inConstraintIdxEnd; ++constraint_idx)
+	{
+		Constraint *c = inActiveConstraints[*constraint_idx];
+		c->SetupVelocityConstraint(inBodyStates, inDeltaTime);
+	}
 }
 
 void ConstraintManager::sWarmStartVelocityConstraints(Constraint **inActiveConstraints, const uint32 *inConstraintIdxBegin, const uint32 *inConstraintIdxEnd, BodyState *ioBodyStates, float inWarmStartImpulseRatio)

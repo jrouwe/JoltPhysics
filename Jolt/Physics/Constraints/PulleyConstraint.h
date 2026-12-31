@@ -67,7 +67,7 @@ public:
 	// Generic interface of a constraint
 	virtual EConstraintSubType	GetSubType() const override									{ return EConstraintSubType::Pulley; }
 	virtual void				NotifyShapeChanged(const BodyID &inBodyID, Vec3Arg inDeltaCOM) override;
-	virtual void				SetupVelocityConstraint(float inDeltaTime) override;
+	virtual void				SetupVelocityConstraint(const BodyState *inBodyStates, float inDeltaTime) override;
 	virtual void				ResetWarmStart() override;
 	virtual void				WarmStartVelocityConstraint(BodyState *ioBodyStates, float inWarmStartImpulseRatio) override;
 	virtual void				SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime, bool inBodiesMoved) override;
@@ -101,7 +101,7 @@ private:
 	float						CalculateNormalsAndLength(Vec3Arg inDelta1, Vec3Arg inDelta2);
 
 	// Internal helper function to calculate the values below
-	void						CalculateConstraintProperties();
+	void						CalculateConstraintProperties(const BodyState *inState1, const BodyState *inState2);
 
 	// Updates the attachment points relative to the center of mass and the world space normals for the current position and rotation of the bodies
 	void						UpdatePositionsAndNormals(const BodyState *inState1, const BodyState *inState2);

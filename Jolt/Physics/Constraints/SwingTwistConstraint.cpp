@@ -197,12 +197,15 @@ void SwingTwistConstraint::SetTargetOrientationCS(QuatArg inOrientation)
 		mTargetOrientation = inOrientation;
 }
 
-void SwingTwistConstraint::SetupVelocityConstraint(float inDeltaTime)
+void SwingTwistConstraint::SetupVelocityConstraint(const BodyState *inBodyStates, float inDeltaTime)
 {
+	const BodyState *state1 = mBody1->GetBodyStateInternal(inBodyStates);
+	const BodyState *state2 = mBody2->GetBodyStateInternal(inBodyStates);
+
 	// Setup point constraint
 	Mat44 rotation1 = Mat44::sRotation(mBody1->GetRotation());
 	Mat44 rotation2 = Mat44::sRotation(mBody2->GetRotation());
-	mPointConstraintPart.CalculateConstraintProperties(*mBody1, rotation1, mLocalSpacePosition1, *mBody2, rotation2, mLocalSpacePosition2);
+	mPointConstraintPart.CalculateConstraintProperties(state1, rotation1, mLocalSpacePosition1, state2, rotation2, mLocalSpacePosition2);
 
 	// GetRotationInConstraintSpace written out since we reuse the sub expressions
 	Quat constraint_body1_to_world = mBody1->GetRotation() * mConstraintToBody1;
@@ -210,7 +213,7 @@ void SwingTwistConstraint::SetupVelocityConstraint(float inDeltaTime)
 	Quat q = constraint_body1_to_world.Conjugated() * constraint_body2_to_world;
 
 	// Calculate constraint properties for the swing twist limit
-	mSwingTwistConstraintPart.CalculateConstraintProperties(*mBody1, *mBody2, q, constraint_body1_to_world);
+	mSwingTwistConstraintPart.CalculateConstraintProperties(state1, state2, q, constraint_body1_to_world);
 
 	if (mSwingMotorState != EMotorState::Off || mTwistMotorState != EMotorState::Off || mMaxFrictionTorque > 0.0f)
 	{
@@ -266,7 +269,7 @@ void SwingTwistConstraint::SetupVelocityConstraint(float inDeltaTime)
 			{
 				// Enable friction
 				for (int i = 1; i < 3; ++i)
-					mMotorConstraintPart[i].CalculateConstraintProperties(*mBody1, *mBody2, mWorldSpaceMotorAxis[i], 0.0f);
+					mMotorConstraintPart[i].CalculateConstraintProperties(state1, state2, mWorldSpaceMotorAxis[i], 0.0f);
 			}
 			else
 			{
@@ -279,7 +282,7 @@ void SwingTwistConstraint::SetupVelocityConstraint(float inDeltaTime)
 		case EMotorState::Velocity:
 			// Use motor to create angular velocity around desired axis
 			for (int i = 1; i < 3; ++i)
-				mMotorConstraintPart[i].CalculateConstraintProperties(*mBody1, *mBody2, mWorldSpaceMotorAxis[i], -mTargetAngularVelocity[i]);
+				mMotorConstraintPart[i].CalculateConstraintProperties(state1, state2, mWorldSpaceMotorAxis[i], -mTargetAngularVelocity[i]);
 			break;
 
 		case EMotorState::Position:
@@ -287,7 +290,7 @@ void SwingTwistConstraint::SetupVelocityConstraint(float inDeltaTime)
 			if (mSwingMotorSettings.mSpringSettings.HasStiffness())
 			{
 				for (int i = 1; i < 3; ++i)
-					mMotorConstraintPart[i].CalculateConstraintPropertiesWithSettingsForMotor(inDeltaTime, *mBody1, *mBody2, mWorldSpaceMotorAxis[i], 0.0f, rotation_error[i], mSwingMotorSettings.mSpringSettings);
+					mMotorConstraintPart[i].CalculateConstraintPropertiesWithSettingsForMotor(inDeltaTime, state1, state2, mWorldSpaceMotorAxis[i], 0.0f, rotation_error[i], mSwingMotorSettings.mSpringSettings);
 			}
 			else
 			{
@@ -301,7 +304,7 @@ void SwingTwistConstraint::SetupVelocityConstraint(float inDeltaTime)
 			if (mSwingMotorSettings.mSpringSettings.HasStiffnessOrDamping())
 			{
 				for (int i = 1; i < 3; ++i)
-					mMotorConstraintPart[i].CalculateConstraintPropertiesWithSettingsForMotor(inDeltaTime, *mBody1, *mBody2, mWorldSpaceMotorAxis[i], -mTargetAngularVelocity[i], rotation_error[i], mSwingMotorSettings.mSpringSettings);
+					mMotorConstraintPart[i].CalculateConstraintPropertiesWithSettingsForMotor(inDeltaTime, state1, state2, mWorldSpaceMotorAxis[i], -mTargetAngularVelocity[i], rotation_error[i], mSwingMotorSettings.mSpringSettings);
 			}
 			else
 			{
@@ -318,7 +321,7 @@ void SwingTwistConstraint::SetupVelocityConstraint(float inDeltaTime)
 			if (mMaxFrictionTorque > 0.0f)
 			{
 				// Enable friction
-				mMotorConstraintPart[0].CalculateConstraintProperties(*mBody1, *mBody2, mWorldSpaceMotorAxis[0], 0.0f);
+				mMotorConstraintPart[0].CalculateConstraintProperties(state1, state2, mWorldSpaceMotorAxis[0], 0.0f);
 			}
 			else
 			{
@@ -329,13 +332,13 @@ void SwingTwistConstraint::SetupVelocityConstraint(float inDeltaTime)
 
 		case EMotorState::Velocity:
 			// Use motor to create angular velocity around desired axis
-			mMotorConstraintPart[0].CalculateConstraintProperties(*mBody1, *mBody2, mWorldSpaceMotorAxis[0], -mTargetAngularVelocity[0]);
+			mMotorConstraintPart[0].CalculateConstraintProperties(state1, state2, mWorldSpaceMotorAxis[0], -mTargetAngularVelocity[0]);
 			break;
 
 		case EMotorState::Position:
 			// Use motor to drive rotation error to zero
 			if (mTwistMotorSettings.mSpringSettings.HasStiffness())
-				mMotorConstraintPart[0].CalculateConstraintPropertiesWithSettingsForMotor(inDeltaTime, *mBody1, *mBody2, mWorldSpaceMotorAxis[0], 0.0f, rotation_error[0], mTwistMotorSettings.mSpringSettings);
+				mMotorConstraintPart[0].CalculateConstraintPropertiesWithSettingsForMotor(inDeltaTime, state1, state2, mWorldSpaceMotorAxis[0], 0.0f, rotation_error[0], mTwistMotorSettings.mSpringSettings);
 			else
 				mMotorConstraintPart[0].Deactivate();
 			break;
@@ -343,7 +346,7 @@ void SwingTwistConstraint::SetupVelocityConstraint(float inDeltaTime)
 		case EMotorState::PositionAndVelocity:
 			// Use motor to drive rotation error to zero
 			if (mTwistMotorSettings.mSpringSettings.HasStiffnessOrDamping())
-				mMotorConstraintPart[0].CalculateConstraintPropertiesWithSettingsForMotor(inDeltaTime, *mBody1, *mBody2, mWorldSpaceMotorAxis[0], -mTargetAngularVelocity[0], rotation_error[0], mTwistMotorSettings.mSpringSettings);
+				mMotorConstraintPart[0].CalculateConstraintPropertiesWithSettingsForMotor(inDeltaTime, state1, state2, mWorldSpaceMotorAxis[0], -mTargetAngularVelocity[0], rotation_error[0], mTwistMotorSettings.mSpringSettings);
 			else
 				mMotorConstraintPart[0].Deactivate();
 			break;

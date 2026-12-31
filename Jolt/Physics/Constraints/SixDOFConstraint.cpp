@@ -354,8 +354,11 @@ void SixDOFConstraint::SetTargetOrientationCS(QuatArg inOrientation)
 		mTargetOrientation = inOrientation;
 }
 
-void SixDOFConstraint::SetupVelocityConstraint(float inDeltaTime)
+void SixDOFConstraint::SetupVelocityConstraint(const BodyState *inBodyStates, float inDeltaTime)
 {
+	const BodyState *state1 = mBody1->GetBodyStateInternal(inBodyStates);
+	const BodyState *state2 = mBody2->GetBodyStateInternal(inBodyStates);
+
 	// Get body rotations
 	Quat rotation1 = mBody1->GetRotation();
 	Quat rotation2 = mBody2->GetRotation();
@@ -372,7 +375,7 @@ void SixDOFConstraint::SetupVelocityConstraint(float inDeltaTime)
 	{
 		// All translation locked: Setup point constraint (note that the translation can be locked at an offset)
 		Vec3 local_space_position1 = mLocalSpacePosition1 + mConstraintToBody1 * GetTranslationLimitsMin();
-		mPointConstraintPart.CalculateConstraintProperties(*mBody1, Mat44::sRotation(rotation1), local_space_position1, *mBody2, Mat44::sRotation(rotation2), mLocalSpacePosition2);
+		mPointConstraintPart.CalculateConstraintProperties(state1, Mat44::sRotation(rotation1), local_space_position1, state2, Mat44::sRotation(rotation2), mLocalSpacePosition2);
 	}
 	else if (IsTranslationConstrained() || mTranslationMotorActive)
 	{
@@ -416,7 +419,7 @@ void SixDOFConstraint::SetupVelocityConstraint(float inDeltaTime)
 			}
 
 			if (constraint_active)
-				mTranslationConstraintPart[i].CalculateConstraintPropertiesWithSettingsForLimit(inDeltaTime, *mBody1, mR1PlusU, *mBody2, mR2, translation_axis, 0.0f, constraint_value, mLimitsSpringSettings[i]);
+				mTranslationConstraintPart[i].CalculateConstraintPropertiesWithSettingsForLimit(inDeltaTime, state1, mR1PlusU, state2, mR2, translation_axis, 0.0f, constraint_value, mLimitsSpringSettings[i]);
 			else
 				mTranslationConstraintPart[i].Deactivate();
 
@@ -425,20 +428,20 @@ void SixDOFConstraint::SetupVelocityConstraint(float inDeltaTime)
 			{
 			case EMotorState::Off:
 				if (HasFriction(axis))
-					mMotorTranslationConstraintPart[i].CalculateConstraintProperties(*mBody1, mR1PlusU, *mBody2, mR2, translation_axis);
+					mMotorTranslationConstraintPart[i].CalculateConstraintProperties(state1, mR1PlusU, state2, mR2, translation_axis);
 				else
 					mMotorTranslationConstraintPart[i].Deactivate();
 				break;
 
 			case EMotorState::Velocity:
-				mMotorTranslationConstraintPart[i].CalculateConstraintProperties(*mBody1, mR1PlusU, *mBody2, mR2, translation_axis, -mTargetVelocity[i]);
+				mMotorTranslationConstraintPart[i].CalculateConstraintProperties(state1, mR1PlusU, state2, mR2, translation_axis, -mTargetVelocity[i]);
 				break;
 
 			case EMotorState::Position:
 				{
 					const SpringSettings &spring_settings = mMotorSettings[i].mSpringSettings;
 					if (spring_settings.HasStiffness())
-						mMotorTranslationConstraintPart[i].CalculateConstraintPropertiesWithSettingsForMotor(inDeltaTime, *mBody1, mR1PlusU, *mBody2, mR2, translation_axis, 0.0f, translation_axis.Dot(u) - mTargetPosition[i], spring_settings);
+						mMotorTranslationConstraintPart[i].CalculateConstraintPropertiesWithSettingsForMotor(inDeltaTime, state1, mR1PlusU, state2, mR2, translation_axis, 0.0f, translation_axis.Dot(u) - mTargetPosition[i], spring_settings);
 					else
 						mMotorTranslationConstraintPart[i].Deactivate();
 					break;
@@ -448,7 +451,7 @@ void SixDOFConstraint::SetupVelocityConstraint(float inDeltaTime)
 				{
 					const SpringSettings &spring_settings = mMotorSettings[i].mSpringSettings;
 					if (spring_settings.HasStiffnessOrDamping())
-						mMotorTranslationConstraintPart[i].CalculateConstraintPropertiesWithSettingsForMotor(inDeltaTime, *mBody1, mR1PlusU, *mBody2, mR2, translation_axis, -mTargetVelocity[i], translation_axis.Dot(u) - mTargetPosition[i], spring_settings);
+						mMotorTranslationConstraintPart[i].CalculateConstraintPropertiesWithSettingsForMotor(inDeltaTime, state1, mR1PlusU, state2, mR2, translation_axis, -mTargetVelocity[i], translation_axis.Dot(u) - mTargetPosition[i], spring_settings);
 					else
 						mMotorTranslationConstraintPart[i].Deactivate();
 					break;
@@ -461,7 +464,7 @@ void SixDOFConstraint::SetupVelocityConstraint(float inDeltaTime)
 	if (IsRotationFullyConstrained())
 	{
 		// All rotation locked: Setup rotation constraint
-		mRotationConstraintPart.CalculateConstraintProperties(*mBody1, Mat44::sRotation(rotation1), *mBody2, Mat44::sRotation(rotation2));
+		mRotationConstraintPart.CalculateConstraintProperties(state1, state2);
 	}
 	else if (IsRotationConstrained() || mRotationMotorActive)
 	{
@@ -471,7 +474,7 @@ void SixDOFConstraint::SetupVelocityConstraint(float inDeltaTime)
 
 		// Use swing twist constraint part
 		if (IsRotationConstrained())
-			mSwingTwistConstraintPart.CalculateConstraintProperties(*mBody1, *mBody2, q, constraint_body1_to_world);
+			mSwingTwistConstraintPart.CalculateConstraintProperties(state1, state2, q, constraint_body1_to_world);
 		else
 			mSwingTwistConstraintPart.Deactivate();
 
@@ -566,20 +569,20 @@ void SixDOFConstraint::SetupVelocityConstraint(float inDeltaTime)
 				{
 				case EMotorState::Off:
 					if (HasFriction(axis))
-						mMotorRotationConstraintPart[i].CalculateConstraintProperties(*mBody1, *mBody2, rotation_axis);
+						mMotorRotationConstraintPart[i].CalculateConstraintProperties(state1, state2, rotation_axis);
 					else
 						mMotorRotationConstraintPart[i].Deactivate();
 					break;
 
 				case EMotorState::Velocity:
-					mMotorRotationConstraintPart[i].CalculateConstraintProperties(*mBody1, *mBody2, rotation_axis, -mTargetAngularVelocity[i]);
+					mMotorRotationConstraintPart[i].CalculateConstraintProperties(state1, state2, rotation_axis, -mTargetAngularVelocity[i]);
 					break;
 
 				case EMotorState::Position:
 					{
 						const SpringSettings &spring_settings = mMotorSettings[axis].mSpringSettings;
 						if (spring_settings.HasStiffness())
-							mMotorRotationConstraintPart[i].CalculateConstraintPropertiesWithSettingsForMotor(inDeltaTime, *mBody1, *mBody2, rotation_axis, 0.0f, rotation_error[i], spring_settings);
+							mMotorRotationConstraintPart[i].CalculateConstraintPropertiesWithSettingsForMotor(inDeltaTime, state1, state2, rotation_axis, 0.0f, rotation_error[i], spring_settings);
 						else
 							mMotorRotationConstraintPart[i].Deactivate();
 						break;
@@ -589,7 +592,7 @@ void SixDOFConstraint::SetupVelocityConstraint(float inDeltaTime)
 					{
 						const SpringSettings &spring_settings = mMotorSettings[axis].mSpringSettings;
 						if (spring_settings.HasStiffnessOrDamping())
-							mMotorRotationConstraintPart[i].CalculateConstraintPropertiesWithSettingsForMotor(inDeltaTime, *mBody1, *mBody2, rotation_axis, -mTargetAngularVelocity[i], rotation_error[i], spring_settings);
+							mMotorRotationConstraintPart[i].CalculateConstraintPropertiesWithSettingsForMotor(inDeltaTime, state1, state2, rotation_axis, -mTargetAngularVelocity[i], rotation_error[i], spring_settings);
 						else
 							mMotorRotationConstraintPart[i].Deactivate();
 						break;

@@ -330,11 +330,11 @@ public:
 	}
 
 	/// Calculate properties used during the functions below
-	/// @param inBody1 The first body that this constraint is attached to
-	/// @param inBody2 The second body that this constraint is attached to
+	/// @param inState1 State of body 1 (can be nullptr if the body is static)
+	/// @param inState2 State of body 2 (can be nullptr if the body is static)
 	/// @param inConstraintRotation The current rotation of the constraint in constraint space
 	/// @param inConstraintToWorld Rotates from constraint space into world space
-	inline void					CalculateConstraintProperties(const Body &inBody1, const Body &inBody2, QuatArg inConstraintRotation, QuatArg inConstraintToWorld)
+	inline void					CalculateConstraintProperties(const BodyState *inState1, const BodyState *inState2, QuatArg inConstraintRotation, QuatArg inConstraintToWorld)
 	{
 		// Decompose into swing and twist
 		Quat q_swing, q_twist;
@@ -354,18 +354,18 @@ public:
 			if (mRotationFlags & SwingZLocked)
 			{
 				// Swing fully locked
-				mSwingLimitYConstraintPart.CalculateConstraintProperties(inBody1, inBody2, mWorldSpaceSwingLimitYRotationAxis);
-				mSwingLimitZConstraintPart.CalculateConstraintProperties(inBody1, inBody2, mWorldSpaceSwingLimitZRotationAxis);
+				mSwingLimitYConstraintPart.CalculateConstraintProperties(inState1, inState2, mWorldSpaceSwingLimitYRotationAxis);
+				mSwingLimitZConstraintPart.CalculateConstraintProperties(inState1, inState2, mWorldSpaceSwingLimitZRotationAxis);
 			}
 			else
 			{
 				// Swing only locked around Y
-				mSwingLimitYConstraintPart.CalculateConstraintProperties(inBody1, inBody2, mWorldSpaceSwingLimitYRotationAxis);
+				mSwingLimitYConstraintPart.CalculateConstraintProperties(inState1, inState2, mWorldSpaceSwingLimitYRotationAxis);
 				if ((clamped_axis & (cClampedSwingZMin | cClampedSwingZMax)) != 0)
 				{
 					if ((clamped_axis & cClampedSwingZMin) != 0)
 						mWorldSpaceSwingLimitZRotationAxis = -mWorldSpaceSwingLimitZRotationAxis; // Flip axis if hitting min limit because the impulse limit is going to be between [-FLT_MAX, 0]
-					mSwingLimitZConstraintPart.CalculateConstraintProperties(inBody1, inBody2, mWorldSpaceSwingLimitZRotationAxis);
+					mSwingLimitZConstraintPart.CalculateConstraintProperties(inState1, inState2, mWorldSpaceSwingLimitZRotationAxis);
 				}
 				else
 					mSwingLimitZConstraintPart.Deactivate();
@@ -382,11 +382,11 @@ public:
 			{
 				if ((clamped_axis & cClampedSwingYMin) != 0)
 					mWorldSpaceSwingLimitYRotationAxis = -mWorldSpaceSwingLimitYRotationAxis; // Flip axis if hitting min limit because the impulse limit is going to be between [-FLT_MAX, 0]
-				mSwingLimitYConstraintPart.CalculateConstraintProperties(inBody1, inBody2, mWorldSpaceSwingLimitYRotationAxis);
+				mSwingLimitYConstraintPart.CalculateConstraintProperties(inState1, inState2, mWorldSpaceSwingLimitYRotationAxis);
 			}
 			else
 				mSwingLimitYConstraintPart.Deactivate();
-			mSwingLimitZConstraintPart.CalculateConstraintProperties(inBody1, inBody2, mWorldSpaceSwingLimitZRotationAxis);
+			mSwingLimitZConstraintPart.CalculateConstraintProperties(inState1, inState2, mWorldSpaceSwingLimitZRotationAxis);
 		}
 		else if ((mRotationFlags & SwingYZFree) != SwingYZFree)
 		{
@@ -401,7 +401,7 @@ public:
 				if (len != 0.0f)
 				{
 					mWorldSpaceSwingLimitYRotationAxis /= len;
-					mSwingLimitYConstraintPart.CalculateConstraintProperties(inBody1, inBody2, mWorldSpaceSwingLimitYRotationAxis);
+					mSwingLimitYConstraintPart.CalculateConstraintProperties(inState1, inState2, mWorldSpaceSwingLimitYRotationAxis);
 				}
 				else
 					mSwingLimitYConstraintPart.Deactivate();
@@ -421,7 +421,7 @@ public:
 		{
 			// Twist locked, always activate constraint
 			mWorldSpaceTwistLimitRotationAxis = (inConstraintToWorld * q_swing).RotateAxisX();
-			mTwistLimitConstraintPart.CalculateConstraintProperties(inBody1, inBody2, mWorldSpaceTwistLimitRotationAxis);
+			mTwistLimitConstraintPart.CalculateConstraintProperties(inState1, inState2, mWorldSpaceTwistLimitRotationAxis);
 		}
 		else if ((mRotationFlags & TwistXFree) == 0)
 		{
@@ -431,7 +431,7 @@ public:
 				mWorldSpaceTwistLimitRotationAxis = (inConstraintToWorld * q_swing).RotateAxisX();
 				if ((clamped_axis & cClampedTwistMin) != 0)
 					mWorldSpaceTwistLimitRotationAxis = -mWorldSpaceTwistLimitRotationAxis; // Flip axis if hitting min limit because the impulse limit is going to be between [-FLT_MAX, 0]
-				mTwistLimitConstraintPart.CalculateConstraintProperties(inBody1, inBody2, mWorldSpaceTwistLimitRotationAxis);
+				mTwistLimitConstraintPart.CalculateConstraintProperties(inState1, inState2, mWorldSpaceTwistLimitRotationAxis);
 			}
 			else
 				mTwistLimitConstraintPart.Deactivate();

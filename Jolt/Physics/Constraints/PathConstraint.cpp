@@ -100,7 +100,7 @@ void PathConstraint::SetPath(const PathConstraintPath *inPath, float inPathFract
 
 		// Calculate initial orientation
 		if (mRotationConstraintType == EPathRotationConstraintType::FullyConstrained)
-			mInvInitialOrientation = RotationEulerConstraintPart::sGetInvInitialOrientation(*mBody1, *mBody2);
+			mInvInitialOrientation = RotationEulerConstraintPart::sGetInvInitialOrientation(mBody1->GetRotation(), mBody2->GetRotation());
 	}
 }
 
@@ -122,7 +122,7 @@ float PathConstraint::CalculateConstraintValue() const
 	return c;
 }
 
-void PathConstraint::CalculateConstraintProperties(float inDeltaTime)
+void PathConstraint::CalculateConstraintProperties(const BodyState *inState1, const BodyState *inState2, float inDeltaTime)
 {
 	// Get transforms of body 1 and 2
 	RMat44 transform1 = mBody1->GetCenterOfMassTransform();
@@ -159,11 +159,11 @@ void PathConstraint::CalculateConstraintProperties(float inDeltaTime)
 	mPathTangent = path_to_world_1.Multiply3x3(path_tangent);
 
 	// Prepare constraint part for position constraint to slide along the path
-	mPositionConstraintPart.CalculateConstraintProperties(*mBody1, transform1.GetRotation(), mR1 + mU, *mBody2, transform2.GetRotation(), mR2, mPathNormal, mPathBinormal);
+	mPositionConstraintPart.CalculateConstraintProperties(inState1, mR1 + mU, inState2, mR2, mPathNormal, mPathBinormal);
 
 	// Check if closest point is on the boundary of the path and if so apply limit
 	if (!mPath->IsLooping() && (mPathFraction <= 0.0f || mPathFraction >= mPath->GetPathMaxFraction()))
-		mPositionLimitsConstraintPart.CalculateConstraintProperties(*mBody1, mR1 + mU, *mBody2, mR2, mPathTangent);
+		mPositionLimitsConstraintPart.CalculateConstraintProperties(inState1, mR1 + mU, inState2, mR2, mPathTangent);
 	else
 		mPositionLimitsConstraintPart.Deactivate();
 
@@ -175,15 +175,15 @@ void PathConstraint::CalculateConstraintProperties(float inDeltaTime)
 		break;
 
 	case EPathRotationConstraintType::ConstrainAroundTangent:
-		mHingeConstraintPart.CalculateConstraintProperties(*mBody1, transform1.GetRotation(), mPathTangent, *mBody2, transform2.GetRotation(), path_to_world_2.GetAxisX());
+		mHingeConstraintPart.CalculateConstraintProperties(inState1, mPathTangent, inState2, path_to_world_2.GetAxisX());
 		break;
 
 	case EPathRotationConstraintType::ConstrainAroundNormal:
-		mHingeConstraintPart.CalculateConstraintProperties(*mBody1, transform1.GetRotation(), mPathNormal, *mBody2, transform2.GetRotation(), path_to_world_2.GetAxisZ());
+		mHingeConstraintPart.CalculateConstraintProperties(inState1, mPathNormal, inState2, path_to_world_2.GetAxisZ());
 		break;
 
 	case EPathRotationConstraintType::ConstrainAroundBinormal:
-		mHingeConstraintPart.CalculateConstraintProperties(*mBody1, transform1.GetRotation(), mPathBinormal, *mBody2, transform2.GetRotation(), path_to_world_2.GetAxisY());
+		mHingeConstraintPart.CalculateConstraintProperties(inState1, mPathBinormal, inState2, path_to_world_2.GetAxisY());
 		break;
 
 	case EPathRotationConstraintType::ConstrainToPath:
@@ -195,7 +195,7 @@ void PathConstraint::CalculateConstraintProperties(float inDeltaTime)
 		[[fallthrough]];
 
 	case EPathRotationConstraintType::FullyConstrained:
-		mRotationConstraintPart.CalculateConstraintProperties(*mBody1, transform1.GetRotation(), *mBody2, transform2.GetRotation());
+		mRotationConstraintPart.CalculateConstraintProperties(inState1, inState2);
 		break;
 	}
 
@@ -204,34 +204,37 @@ void PathConstraint::CalculateConstraintProperties(float inDeltaTime)
 	{
 	case EMotorState::Off:
 		if (mMaxFrictionForce > 0.0f)
-			mPositionMotorConstraintPart.CalculateConstraintProperties(*mBody1, mR1 + mU, *mBody2, mR2, mPathTangent);
+			mPositionMotorConstraintPart.CalculateConstraintProperties(inState1, mR1 + mU, inState2, mR2, mPathTangent);
 		else
 			mPositionMotorConstraintPart.Deactivate();
 		break;
 
 	case EMotorState::Velocity:
-		mPositionMotorConstraintPart.CalculateConstraintProperties(*mBody1, mR1 + mU, *mBody2, mR2, mPathTangent, -mTargetVelocity);
+		mPositionMotorConstraintPart.CalculateConstraintProperties(inState1, mR1 + mU, inState2, mR2, mPathTangent, -mTargetVelocity);
 		break;
 
 	case EMotorState::Position:
 		if (mPositionMotorSettings.mSpringSettings.HasStiffness())
-			mPositionMotorConstraintPart.CalculateConstraintPropertiesWithSettingsForMotor(inDeltaTime, *mBody1, mR1 + mU, *mBody2, mR2, mPathTangent, 0.0f, CalculateConstraintValue(), mPositionMotorSettings.mSpringSettings);
+			mPositionMotorConstraintPart.CalculateConstraintPropertiesWithSettingsForMotor(inDeltaTime, inState1, mR1 + mU, inState2, mR2, mPathTangent, 0.0f, CalculateConstraintValue(), mPositionMotorSettings.mSpringSettings);
 		else
 			mPositionMotorConstraintPart.Deactivate();
 		break;
 
 	case EMotorState::PositionAndVelocity:
 		if (mPositionMotorSettings.mSpringSettings.HasStiffnessOrDamping())
-			mPositionMotorConstraintPart.CalculateConstraintPropertiesWithSettingsForMotor(inDeltaTime, *mBody1, mR1 + mU, *mBody2, mR2, mPathTangent, -mTargetVelocity, CalculateConstraintValue(), mPositionMotorSettings.mSpringSettings);
+			mPositionMotorConstraintPart.CalculateConstraintPropertiesWithSettingsForMotor(inDeltaTime, inState1, mR1 + mU, inState2, mR2, mPathTangent, -mTargetVelocity, CalculateConstraintValue(), mPositionMotorSettings.mSpringSettings);
 		else
 			mPositionMotorConstraintPart.Deactivate();
 		break;
 	}
 }
 
-void PathConstraint::SetupVelocityConstraint(float inDeltaTime)
+void PathConstraint::SetupVelocityConstraint(const BodyState *inBodyStates, float inDeltaTime)
 {
-	CalculateConstraintProperties(inDeltaTime);
+	const BodyState *state1 = mBody1->GetBodyStateInternal(inBodyStates);
+	const BodyState *state2 = mBody2->GetBodyStateInternal(inBodyStates);
+
+	CalculateConstraintProperties(state1, state2, inDeltaTime);
 }
 
 void PathConstraint::ResetWarmStart()

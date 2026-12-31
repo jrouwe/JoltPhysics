@@ -183,7 +183,7 @@ public:
 	// Generic interface of a constraint
 	virtual bool				IsActive() const override					{ return mIsActive && mBody->IsInBroadPhase() && Constraint::IsActive(); }
 	virtual void				NotifyShapeChanged(const BodyID &inBodyID, Vec3Arg inDeltaCOM) override { /* Do nothing */ }
-	virtual void				SetupVelocityConstraint(float inDeltaTime) override;
+	virtual void				SetupVelocityConstraint(const BodyState *inBodyStates, float inDeltaTime) override;
 	virtual void				ResetWarmStart() override;
 	virtual void				WarmStartVelocityConstraint(BodyState *ioBodyStates, float inWarmStartImpulseRatio) override;
 	virtual void				SolveVelocityConstraint(BodyState *ioBodyStates, float inDeltaTime, bool inBodiesMoved) override;
@@ -205,7 +205,7 @@ private:
 	void						CalculateSuspensionForcePoint(const Wheel &inWheel, Vec3 &outR1PlusU, Vec3 &outR2) const;
 
 	// Calculate the constraint properties for mPitchRollPart
-	void						CalculatePitchRollConstraintProperties(RMat44Arg inBodyTransform);
+	void						CalculatePitchRollConstraintProperties(const BodyState *inBodyState, RMat44Arg inBodyTransform);
 
 	// Calculate the rotation axis for mPitchRollPart given the world space up direction of the vehicle
 	void						CalculatePitchRollRotationAxis(Vec3Arg inVehicleUp);

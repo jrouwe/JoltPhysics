@@ -87,14 +87,17 @@ void PointConstraint::SetPoint2(EConstraintSpace inSpace, RVec3Arg inPoint2)
 		mLocalSpacePosition2 = Vec3(inPoint2);
 }
 
-void PointConstraint::CalculateConstraintProperties()
+void PointConstraint::CalculateConstraintProperties(const BodyState *inState1, const BodyState *inState2)
 {
-	mPointConstraintPart.CalculateConstraintProperties(*mBody1, Mat44::sRotation(mBody1->GetRotation()), mLocalSpacePosition1, *mBody2, Mat44::sRotation(mBody2->GetRotation()), mLocalSpacePosition2);
+	mPointConstraintPart.CalculateConstraintProperties(inState1, Mat44::sRotation(mBody1->GetRotation()), mLocalSpacePosition1, inState2, Mat44::sRotation(mBody2->GetRotation()), mLocalSpacePosition2);
 }
 
-void PointConstraint::SetupVelocityConstraint(float inDeltaTime)
+void PointConstraint::SetupVelocityConstraint(const BodyState *inBodyStates, float inDeltaTime)
 {
-	CalculateConstraintProperties();
+	const BodyState *state1 = mBody1->GetBodyStateInternal(inBodyStates);
+	const BodyState *state2 = mBody2->GetBodyStateInternal(inBodyStates);
+
+	CalculateConstraintProperties(state1, state2);
 }
 
 void PointConstraint::ResetWarmStart()

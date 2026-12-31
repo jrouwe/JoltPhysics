@@ -4,7 +4,7 @@
 
 #pragma once
 
-#include <Jolt/Physics/Body/Body.h>
+#include <Jolt/Physics/Body/BodyState.h>
 #include <Jolt/Physics/StateRecorder.h>
 #include <Jolt/Math/Vector.h>
 #include <Jolt/Math/Matrix.h>
@@ -77,7 +77,11 @@ private:
 
 public:
 	/// Calculate properties used during the functions below
-	inline void					CalculateConstraintProperties(const Body &inBody1, Mat44Arg inRotation1, Vec3Arg inWorldSpaceHingeAxis1, const Body &inBody2, Mat44Arg inRotation2, Vec3Arg inWorldSpaceHingeAxis2)
+	/// @param inState1 State of body 1 (can be nullptr if the body is static)
+	/// @param inWorldSpaceHingeAxis1 The hinge axis of body 1 in world space
+	/// @param inState2 State of body 2 (can be nullptr if the body is static)
+	/// @param inWorldSpaceHingeAxis2 The hinge axis of body 2 in world space
+	inline void					CalculateConstraintProperties(const BodyState *inState1, Vec3Arg inWorldSpaceHingeAxis1, const BodyState *inState2, Vec3Arg inWorldSpaceHingeAxis2)
 	{
 		JPH_ASSERT(inWorldSpaceHingeAxis1.IsNormalized(1.0e-5f));
 		JPH_ASSERT(inWorldSpaceHingeAxis2.IsNormalized(1.0e-5f));
@@ -103,18 +107,18 @@ public:
 		mC2 = a2.Cross(mB2);
 
 		// Calculate properties used during constraint solving
-		Mat44 inv_i1 = inBody1.IsDynamic()? inBody1.GetMotionProperties()->GetInverseInertiaForRotation(inRotation1) : Mat44::sZero();
-		Mat44 inv_i2 = inBody2.IsDynamic()? inBody2.GetMotionProperties()->GetInverseInertiaForRotation(inRotation2) : Mat44::sZero();
 		mB2xA1 = mB2.Cross(mA1);
 		mC2xA1 = mC2.Cross(mA1);
 
 		// Calculate effective mass: K^-1 = (J M^-1 J^T)^-1
-		Mat44 summed_inv_inertia = inv_i1 + inv_i2;
+		SymMat33 inv_i1 = BodyState::sIsDynamic(inState1)? inState1->mInvInertia : SymMat33::sZero();
+		SymMat33 inv_i2 = BodyState::sIsDynamic(inState2)? inState2->mInvInertia : SymMat33::sZero();
+		SymMat33 summed_inv_inertia = inv_i1 + inv_i2;
 		Mat22 inv_effective_mass;
-		inv_effective_mass(0, 0) = mB2xA1.Dot(summed_inv_inertia.Multiply3x3(mB2xA1));
-		inv_effective_mass(0, 1) = mB2xA1.Dot(summed_inv_inertia.Multiply3x3(mC2xA1));
-		inv_effective_mass(1, 0) = mC2xA1.Dot(summed_inv_inertia.Multiply3x3(mB2xA1));
-		inv_effective_mass(1, 1) = mC2xA1.Dot(summed_inv_inertia.Multiply3x3(mC2xA1));
+		inv_effective_mass(0, 0) = mB2xA1.Dot(summed_inv_inertia * mB2xA1);
+		inv_effective_mass(0, 1) = mB2xA1.Dot(summed_inv_inertia * mC2xA1);
+		inv_effective_mass(1, 0) = mC2xA1.Dot(summed_inv_inertia * mB2xA1);
+		inv_effective_mass(1, 1) = mC2xA1.Dot(summed_inv_inertia * mC2xA1);
 		if (!mEffectiveMass.SetInversed(inv_effective_mass))
 			Deactivate();
 	}

@@ -199,13 +199,13 @@ void SliderConstraint::CalculateR1R2U(Mat44Arg inRotation1, Mat44Arg inRotation2
 	mU = Vec3(mBody2->GetCenterOfMassPosition() - mBody1->GetCenterOfMassPosition()) + mR2 - mR1;
 }
 
-void SliderConstraint::CalculatePositionConstraintProperties(Mat44Arg inRotation1, Mat44Arg inRotation2)
+void SliderConstraint::CalculatePositionConstraintProperties(const BodyState *inState1, const BodyState *inState2, Mat44Arg inRotation1, Mat44Arg inRotation2)
 {
 	// Calculate world space normals
 	mN1 = inRotation1 * mLocalSpaceNormal1;
 	mN2 = inRotation1 * mLocalSpaceNormal2;
 
-	mPositionConstraintPart.CalculateConstraintProperties(*mBody1, inRotation1, mR1 + mU, *mBody2, inRotation2, mR2, mN1, mN2);
+	mPositionConstraintPart.CalculateConstraintProperties(inState1, mR1 + mU, inState2, mR2, mN1, mN2);
 }
 
 void SliderConstraint::CalculateSlidingAxisAndPosition(Mat44Arg inRotation1)
@@ -220,58 +220,61 @@ void SliderConstraint::CalculateSlidingAxisAndPosition(Mat44Arg inRotation1)
 	}
 }
 
-void SliderConstraint::CalculatePositionLimitsConstraintProperties(float inDeltaTime)
+void SliderConstraint::CalculatePositionLimitsConstraintProperties(const BodyState *inState1, const BodyState *inState2, float inDeltaTime)
 {
 	// Check if distance is within limits
 	bool below_min = mD <= mLimitsMin;
 	if (mHasLimits && (below_min || mD >= mLimitsMax))
-		mPositionLimitsConstraintPart.CalculateConstraintPropertiesWithSettingsForLimit(inDeltaTime, *mBody1, mR1 + mU, *mBody2, mR2, mWorldSpaceSliderAxis, 0.0f, mD - (below_min? mLimitsMin : mLimitsMax), mLimitsSpringSettings);
+		mPositionLimitsConstraintPart.CalculateConstraintPropertiesWithSettingsForLimit(inDeltaTime, inState1, mR1 + mU, inState2, mR2, mWorldSpaceSliderAxis, 0.0f, mD - (below_min? mLimitsMin : mLimitsMax), mLimitsSpringSettings);
 	else
 		mPositionLimitsConstraintPart.Deactivate();
 }
 
-void SliderConstraint::CalculateMotorConstraintProperties(float inDeltaTime)
+void SliderConstraint::CalculateMotorConstraintProperties(const BodyState *inState1, const BodyState *inState2, float inDeltaTime)
 {
 	switch (mMotorState)
 	{
 	case EMotorState::Off:
 		if (mMaxFrictionForce > 0.0f)
-			mMotorConstraintPart.CalculateConstraintProperties(*mBody1, mR1 + mU, *mBody2, mR2, mWorldSpaceSliderAxis);
+			mMotorConstraintPart.CalculateConstraintProperties(inState1, mR1 + mU, inState2, mR2, mWorldSpaceSliderAxis);
 		else
 			mMotorConstraintPart.Deactivate();
 		break;
 
 	case EMotorState::Velocity:
-		mMotorConstraintPart.CalculateConstraintProperties(*mBody1, mR1 + mU, *mBody2, mR2, mWorldSpaceSliderAxis, -mTargetVelocity);
+		mMotorConstraintPart.CalculateConstraintProperties(inState1, mR1 + mU, inState2, mR2, mWorldSpaceSliderAxis, -mTargetVelocity);
 		break;
 
 	case EMotorState::Position:
 		if (mMotorSettings.mSpringSettings.HasStiffness())
-			mMotorConstraintPart.CalculateConstraintPropertiesWithSettingsForMotor(inDeltaTime, *mBody1, mR1 + mU, *mBody2, mR2, mWorldSpaceSliderAxis, 0.0f, mD - mTargetPosition, mMotorSettings.mSpringSettings);
+			mMotorConstraintPart.CalculateConstraintPropertiesWithSettingsForMotor(inDeltaTime, inState1, mR1 + mU, inState2, mR2, mWorldSpaceSliderAxis, 0.0f, mD - mTargetPosition, mMotorSettings.mSpringSettings);
 		else
 			mMotorConstraintPart.Deactivate();
 		break;
 
 	case EMotorState::PositionAndVelocity:
 		if (mMotorSettings.mSpringSettings.HasStiffnessOrDamping())
-			mMotorConstraintPart.CalculateConstraintPropertiesWithSettingsForMotor(inDeltaTime, *mBody1, mR1 + mU, *mBody2, mR2, mWorldSpaceSliderAxis, -mTargetVelocity, mD - mTargetPosition, mMotorSettings.mSpringSettings);
+			mMotorConstraintPart.CalculateConstraintPropertiesWithSettingsForMotor(inDeltaTime, inState1, mR1 + mU, inState2, mR2, mWorldSpaceSliderAxis, -mTargetVelocity, mD - mTargetPosition, mMotorSettings.mSpringSettings);
 		else
 			mMotorConstraintPart.Deactivate();
 		break;
 	}
 }
 
-void SliderConstraint::SetupVelocityConstraint(float inDeltaTime)
+void SliderConstraint::SetupVelocityConstraint(const BodyState *inBodyStates, float inDeltaTime)
 {
+	const BodyState *state1 = mBody1->GetBodyStateInternal(inBodyStates);
+	const BodyState *state2 = mBody2->GetBodyStateInternal(inBodyStates);
+
 	// Calculate constraint properties that are constant while bodies don't move
 	Mat44 rotation1 = Mat44::sRotation(mBody1->GetRotation());
 	Mat44 rotation2 = Mat44::sRotation(mBody2->GetRotation());
 	CalculateR1R2U(rotation1, rotation2);
-	CalculatePositionConstraintProperties(rotation1, rotation2);
-	mRotationConstraintPart.CalculateConstraintProperties(*mBody1, rotation1, *mBody2, rotation2);
+	CalculatePositionConstraintProperties(state1, state2, rotation1, rotation2);
+	mRotationConstraintPart.CalculateConstraintProperties(state1, state2);
 	CalculateSlidingAxisAndPosition(rotation1);
-	CalculatePositionLimitsConstraintProperties(inDeltaTime);
-	CalculateMotorConstraintProperties(inDeltaTime);
+	CalculatePositionLimitsConstraintProperties(state1, state2, inDeltaTime);
+	CalculateMotorConstraintProperties(state1, state2, inDeltaTime);
 }
 
 void SliderConstraint::ResetWarmStart()

@@ -121,13 +121,16 @@ void FixedConstraint::NotifyShapeChanged(const BodyID &inBodyID, Vec3Arg inDelta
 		mLocalSpacePosition2 -= inDeltaCOM;
 }
 
-void FixedConstraint::SetupVelocityConstraint(float inDeltaTime)
+void FixedConstraint::SetupVelocityConstraint(const BodyState *inBodyStates, float inDeltaTime)
 {
+	const BodyState *state1 = mBody1->GetBodyStateInternal(inBodyStates);
+	const BodyState *state2 = mBody2->GetBodyStateInternal(inBodyStates);
+
 	// Calculate constraint values that don't change when the bodies don't change position
 	Mat44 rotation1 = Mat44::sRotation(mBody1->GetRotation());
 	Mat44 rotation2 = Mat44::sRotation(mBody2->GetRotation());
-	mRotationConstraintPart.CalculateConstraintProperties(*mBody1, rotation1, *mBody2, rotation2);
-	mPointConstraintPart.CalculateConstraintProperties(*mBody1, rotation1, mLocalSpacePosition1, *mBody2, rotation2, mLocalSpacePosition2);
+	mRotationConstraintPart.CalculateConstraintProperties(state1, state2);
+	mPointConstraintPart.CalculateConstraintProperties(state1, rotation1, mLocalSpacePosition1, state2, rotation2, mLocalSpacePosition2);
 }
 
 void FixedConstraint::ResetWarmStart()

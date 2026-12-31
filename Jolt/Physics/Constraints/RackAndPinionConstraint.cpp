@@ -66,21 +66,24 @@ RackAndPinionConstraint::RackAndPinionConstraint(Body &inBody1, Body &inBody2, c
 	}
 }
 
-void RackAndPinionConstraint::CalculateConstraintProperties(Mat44Arg inRotation1, Mat44Arg inRotation2)
+void RackAndPinionConstraint::CalculateConstraintProperties(const BodyState *inState1, const BodyState *inState2, Mat44Arg inRotation1, Mat44Arg inRotation2)
 {
 	// Calculate world space normals
 	mWorldSpaceHingeAxis = inRotation1 * mLocalSpaceHingeAxis;
 	mWorldSpaceSliderAxis = inRotation2 * mLocalSpaceSliderAxis;
 
-	mRackAndPinionConstraintPart.CalculateConstraintProperties(*mBody1, mWorldSpaceHingeAxis, *mBody2, mWorldSpaceSliderAxis, mRatio);
+	mRackAndPinionConstraintPart.CalculateConstraintProperties(inState1, mWorldSpaceHingeAxis, inState2, mWorldSpaceSliderAxis, mRatio);
 }
 
-void RackAndPinionConstraint::SetupVelocityConstraint(float inDeltaTime)
+void RackAndPinionConstraint::SetupVelocityConstraint(const BodyState *inBodyStates, float inDeltaTime)
 {
+	const BodyState *state1 = mBody1->GetBodyStateInternal(inBodyStates);
+	const BodyState *state2 = mBody2->GetBodyStateInternal(inBodyStates);
+
 	// Calculate constraint properties that are constant while bodies don't move
 	Mat44 rotation1 = Mat44::sRotation(mBody1->GetRotation());
 	Mat44 rotation2 = Mat44::sRotation(mBody2->GetRotation());
-	CalculateConstraintProperties(rotation1, rotation2);
+	CalculateConstraintProperties(state1, state2, rotation1, rotation2);
 }
 
 void RackAndPinionConstraint::ResetWarmStart()

@@ -4,7 +4,7 @@
 
 #pragma once
 
-#include <Jolt/Physics/Body/Body.h>
+#include <Jolt/Physics/Body/BodyState.h>
 #include <Jolt/Physics/StateRecorder.h>
 
 JPH_NAMESPACE_BEGIN
@@ -59,21 +59,21 @@ class RackAndPinionConstraintPart
 
 public:
 	/// Calculate properties used during the functions below
-	/// @param inBody1 The first body that this constraint is attached to
-	/// @param inBody2 The second body that this constraint is attached to
+	/// @param inState1 State of body 1 (can be nullptr if the body is static)
+	/// @param inState2 State of body 2 (can be nullptr if the body is static)
 	/// @param inWorldSpaceHingeAxis The axis around which body 1 rotates
 	/// @param inWorldSpaceSliderAxis The axis along which body 2 slides
 	/// @param inRatio The ratio between rotation and translation
-	inline void					CalculateConstraintProperties(const Body &inBody1, Vec3Arg inWorldSpaceHingeAxis, const Body &inBody2, Vec3Arg inWorldSpaceSliderAxis, float inRatio)
+	inline void					CalculateConstraintProperties(const BodyState *inState1, Vec3Arg inWorldSpaceHingeAxis, const BodyState *inState2, Vec3Arg inWorldSpaceSliderAxis, float inRatio)
 	{
 		JPH_ASSERT(inWorldSpaceHingeAxis.IsNormalized(1.0e-4f));
 		JPH_ASSERT(inWorldSpaceSliderAxis.IsNormalized(1.0e-4f));
 
 		// Calculate: I1^-1 a
-		Vec3 invi1_a = inBody1.IsDynamic()? inBody1.GetMotionProperties()->MultiplyWorldSpaceInverseInertiaByVector(inBody1.GetRotation(), inWorldSpaceHingeAxis) : Vec3::sZero();
+		Vec3 invi1_a = BodyState::sIsDynamic(inState1)? inState1->mInvInertia * inWorldSpaceHingeAxis : Vec3::sZero();
 
 		// Calculate: r/m2
-		float ratio_inv_m2 = inBody2.IsDynamic()? inRatio * inBody2.GetMotionProperties()->GetInverseMass() : 0.0f;
+		float ratio_inv_m2 = BodyState::sIsDynamic(inState2)? inRatio * inState2->GetInvMassScalar() : 0.0f;
 
 		// K^-1 = 1 / (J M^-1 J^T) = 1 / (a^T I1^-1 a + 1/m2 * r^2 * b . b)
 		float inv_effective_mass = inWorldSpaceHingeAxis.Dot(invi1_a) + ratio_inv_m2 * inRatio;

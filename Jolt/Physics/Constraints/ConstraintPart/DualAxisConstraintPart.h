@@ -4,7 +4,7 @@
 
 #pragma once
 
-#include <Jolt/Physics/Body/Body.h>
+#include <Jolt/Physics/Body/BodyState.h>
 #include <Jolt/Physics/StateRecorder.h>
 #include <Jolt/Math/Vector.h>
 #include <Jolt/Math/Matrix.h>
@@ -93,44 +93,44 @@ private:
 
 public:
 	/// Calculate properties used during the functions below
+	/// @param inState1 State of body 1 (can be nullptr if the body is static)
+	/// @param inState2 State of body 2 (can be nullptr if the body is static)
 	/// All input vectors are in world space
-	inline void					CalculateConstraintProperties(const Body &inBody1, Mat44Arg inRotation1, Vec3Arg inR1PlusU, const Body &inBody2, Mat44Arg inRotation2, Vec3Arg inR2, Vec3Arg inN1, Vec3Arg inN2)
+	inline void					CalculateConstraintProperties(const BodyState *inState1, Vec3Arg inR1PlusU, const BodyState *inState2, Vec3Arg inR2, Vec3Arg inN1, Vec3Arg inN2)
 	{
 		JPH_ASSERT(inN1.IsNormalized(1.0e-5f));
 		JPH_ASSERT(inN2.IsNormalized(1.0e-5f));
 
 		// Calculate effective mass: K^-1 = (J M^-1 J^T)^-1, eq 59
 		Mat22 inv_effective_mass;
-		if (inBody1.IsDynamic())
+		if (BodyState::sIsDynamic(inState1))
 		{
-			const MotionProperties *mp1 = inBody1.GetMotionProperties();
-			Mat44 inv_i1 = mp1->GetInverseInertiaForRotation(inRotation1);
+			float inv_m1 = inState1->GetInvMassScalar();
 			Vec3 r1_plus_u_x_n1 = inR1PlusU.Cross(inN1);
 			Vec3 r1_plus_u_x_n2 = inR1PlusU.Cross(inN2);
-			Vec3 invi1_r1_plus_u_x_n1 = inv_i1.Multiply3x3(r1_plus_u_x_n1);
-			Vec3 invi1_r1_plus_u_x_n2 = inv_i1.Multiply3x3(r1_plus_u_x_n2);
+			Vec3 invi1_r1_plus_u_x_n1 = inState1->mInvInertia * r1_plus_u_x_n1;
+			Vec3 invi1_r1_plus_u_x_n2 = inState1->mInvInertia * r1_plus_u_x_n2;
 
-			inv_effective_mass(0, 0) = mp1->GetInverseMass() + r1_plus_u_x_n1.Dot(invi1_r1_plus_u_x_n1);
+			inv_effective_mass(0, 0) = inv_m1 + r1_plus_u_x_n1.Dot(invi1_r1_plus_u_x_n1);
 			inv_effective_mass(0, 1) = r1_plus_u_x_n1.Dot(invi1_r1_plus_u_x_n2);
 			inv_effective_mass(1, 0) = r1_plus_u_x_n2.Dot(invi1_r1_plus_u_x_n1);
-			inv_effective_mass(1, 1) = mp1->GetInverseMass() + r1_plus_u_x_n2.Dot(invi1_r1_plus_u_x_n2);
+			inv_effective_mass(1, 1) = inv_m1 + r1_plus_u_x_n2.Dot(invi1_r1_plus_u_x_n2);
 		}
 		else
 			inv_effective_mass = Mat22::sZero();
 
-		if (inBody2.IsDynamic())
+		if (BodyState::sIsDynamic(inState2))
 		{
-			const MotionProperties *mp2 = inBody2.GetMotionProperties();
-			Mat44 inv_i2 = mp2->GetInverseInertiaForRotation(inRotation2);
+			float inv_m2 = inState2->GetInvMassScalar();
 			Vec3 r2_x_n1 = inR2.Cross(inN1);
 			Vec3 r2_x_n2 = inR2.Cross(inN2);
-			Vec3 invi2_r2_x_n1 = inv_i2.Multiply3x3(r2_x_n1);
-			Vec3 invi2_r2_x_n2 = inv_i2.Multiply3x3(r2_x_n2);
+			Vec3 invi2_r2_x_n1 = inState2->mInvInertia * r2_x_n1;
+			Vec3 invi2_r2_x_n2 = inState2->mInvInertia * r2_x_n2;
 
-			inv_effective_mass(0, 0) += mp2->GetInverseMass() + r2_x_n1.Dot(invi2_r2_x_n1);
+			inv_effective_mass(0, 0) += inv_m2 + r2_x_n1.Dot(invi2_r2_x_n1);
 			inv_effective_mass(0, 1) += r2_x_n1.Dot(invi2_r2_x_n2);
 			inv_effective_mass(1, 0) += r2_x_n2.Dot(invi2_r2_x_n1);
-			inv_effective_mass(1, 1) += mp2->GetInverseMass() + r2_x_n2.Dot(invi2_r2_x_n2);
+			inv_effective_mass(1, 1) += inv_m2 + r2_x_n2.Dot(invi2_r2_x_n2);
 		}
 
 		if (!mEffectiveMass.SetInversed(inv_effective_mass))

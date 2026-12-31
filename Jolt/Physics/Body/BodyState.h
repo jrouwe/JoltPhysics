@@ -103,8 +103,7 @@ public:
 class BodyState : public BodyMassState, public BodyVelocityState, public BodyPositionState
 {
 public:
-	/// Check the type of the body
-	static bool		sIsKinematic(const BodyState *inState)						{ return inState != nullptr && inState->mMotionType == EMotionType::Kinematic; }
+	/// Check if the body is dynamic
 	static bool		sIsDynamic(const BodyState *inState)						{ return inState != nullptr && inState->mMotionType == EMotionType::Dynamic; }
 
 	EMotionType		mMotionType;												///< Motion type of the body

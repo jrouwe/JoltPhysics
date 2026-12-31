@@ -5,7 +5,6 @@
 #pragma once
 
 #include <Jolt/Physics/Body/BodyState.h>
-#include <Jolt/Physics/Body/MotionType.h>
 
 JPH_NAMESPACE_BEGIN
 

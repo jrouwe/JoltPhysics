@@ -4,7 +4,7 @@
 
 #pragma once
 
-#include <Jolt/Physics/Body/Body.h>
+#include <Jolt/Physics/Body/BodyState.h>
 #include <Jolt/Physics/StateRecorder.h>
 
 JPH_NAMESPACE_BEGIN
@@ -75,33 +75,29 @@ class IndependentAxisConstraintPart
 
 public:
 	/// Calculate properties used during the functions below
-	/// @param inBody1 The first body that this constraint is attached to
-	/// @param inBody2 The second body that this constraint is attached to
+	/// @param inState1 State of body 1 (can be nullptr if the body is static)
+	/// @param inState2 State of body 2 (can be nullptr if the body is static)
 	/// @param inR1 The position on which the constraint operates on body 1 relative to COM
 	/// @param inN1 The world space normal in which the constraint operates for body 1
 	/// @param inR2 The position on which the constraint operates on body 1 relative to COM
 	/// @param inN2 The world space normal in which the constraint operates for body 2
 	/// @param inRatio The ratio how forces are applied between bodies
-	inline void					CalculateConstraintProperties(const Body &inBody1, const Body &inBody2, Vec3Arg inR1, Vec3Arg inN1, Vec3Arg inR2, Vec3Arg inN2, float inRatio)
+	inline void					CalculateConstraintProperties(const BodyState *inState1, const BodyState *inState2, Vec3Arg inR1, Vec3Arg inN1, Vec3Arg inR2, Vec3Arg inN2, float inRatio)
 	{
 		JPH_ASSERT(inN1.IsNormalized(1.0e-4f) && inN2.IsNormalized(1.0e-4f));
 
 		float inv_effective_mass = 0.0f;
 
-		if (inBody1.IsDynamic())
+		if (BodyState::sIsDynamic(inState1))
 		{
-			const MotionProperties *mp1 = inBody1.GetMotionProperties();
-
 			Vec3 r1_x_n1 = inR1.Cross(inN1);
-			inv_effective_mass = mp1->GetInverseMass() + mp1->MultiplyWorldSpaceInverseInertiaByVector(inBody1.GetRotation(), r1_x_n1).Dot(r1_x_n1);
+			inv_effective_mass = inState1->GetInvMassScalar() + (inState1->mInvInertia * r1_x_n1).Dot(r1_x_n1);
 		}
 
-		if (inBody2.IsDynamic())
+		if (BodyState::sIsDynamic(inState2))
 		{
-			const MotionProperties *mp2 = inBody2.GetMotionProperties();
-
 			Vec3 ratio_r2_x_n2 = inRatio * inR2.Cross(inN2);
-			inv_effective_mass += Square(inRatio) * mp2->GetInverseMass() + mp2->MultiplyWorldSpaceInverseInertiaByVector(inBody2.GetRotation(), ratio_r2_x_n2).Dot(ratio_r2_x_n2);
+			inv_effective_mass += Square(inRatio) * inState2->GetInvMassScalar() + (inState2->mInvInertia * ratio_r2_x_n2).Dot(ratio_r2_x_n2);
 		}
 
 		// Calculate inverse effective mass: K = J M^-1 J^T
@@ -125,8 +121,8 @@ public:
 	}
 
 	/// Must be called from the WarmStartVelocityConstraint call to apply the previous frame's impulses
-	/// @param ioState1 State of body 1, its velocity is updated (nullptr if the body is static or sleeping)
-	/// @param ioState2 State of body 2, its velocity is updated (nullptr if the body is static or sleeping)
+	/// @param ioState1 State of body 1, its velocity is updated (can be nullptr if the body is static)
+	/// @param ioState2 State of body 2, its velocity is updated (can be nullptr if the body is static)
 	/// @param inR1 The position on which the constraint operates on body 1 relative to COM for the current rotation of body 1
 	/// @param inN1 The world space normal in which the constraint operates for body 1 for the current position and rotation of body 1
 	/// @param inR2 The position on which the constraint operates on body 2 relative to COM for the current rotation of body 2
@@ -140,8 +136,8 @@ public:
 	}
 
 	/// Iteratively update the velocity constraint. Makes sure d/dt C(...) = 0, where C is the constraint equation.
-	/// @param ioState1 State of body 1, its velocity is updated (nullptr if the body is static or sleeping)
-	/// @param ioState2 State of body 2, its velocity is updated (nullptr if the body is static or sleeping)
+	/// @param ioState1 State of body 1, its velocity is updated (can be nullptr if the body is static)
+	/// @param ioState2 State of body 2, its velocity is updated (can be nullptr if the body is static)
 	/// @param inR1 The position on which the constraint operates on body 1 relative to COM for the current rotation of body 1
 	/// @param inN1 The world space normal in which the constraint operates for body 1 for the current position and rotation of body 1
 	/// @param inR2 The position on which the constraint operates on body 2 relative to COM for the current rotation of body 2

@@ -415,7 +415,7 @@ void VehicleConstraint::CalculatePitchRollRotationAxis(Vec3Arg inVehicleUp)
 		mPitchRollRotationAxis = rotation_axis / len;
 }
 
-void VehicleConstraint::CalculatePitchRollConstraintProperties(RMat44Arg inBodyTransform)
+void VehicleConstraint::CalculatePitchRollConstraintProperties(const BodyState *inBodyState, RMat44Arg inBodyTransform)
 {
 	// Check if a limit was specified
 	if (mCosMaxPitchRollAngle > -1.0f)
@@ -426,7 +426,7 @@ void VehicleConstraint::CalculatePitchRollConstraintProperties(RMat44Arg inBodyT
 		if (mCosPitchRollAngle < mCosMaxPitchRollAngle)
 		{
 			CalculatePitchRollRotationAxis(vehicle_up);
-			mPitchRollPart.CalculateConstraintProperties(*mBody, Body::sFixedToWorld, mPitchRollRotationAxis);
+			mPitchRollPart.CalculateConstraintProperties(inBodyState, nullptr, mPitchRollRotationAxis);
 		}
 		else
 			mPitchRollPart.Deactivate();
@@ -440,14 +440,17 @@ void VehicleConstraint::UpdatePitchRollRotationAxis(const BodyState *inBodyState
 	CalculatePitchRollRotationAxis(BodyPositionState::sApplyDeltaRotation(inBodyState, mBody->GetRotation() * mUp));
 }
 
-void VehicleConstraint::SetupVelocityConstraint(float inDeltaTime)
+void VehicleConstraint::SetupVelocityConstraint(const BodyState *inBodyStates, float inDeltaTime)
 {
+	const BodyState *body_state = mBody->GetBodyStateInternal(inBodyStates);
+
 	RMat44 body_transform = mBody->GetWorldTransform();
 	Vec3 center_of_mass = mBody->GetShape()->GetCenterOfMass();
 
 	for (Wheel *w : mWheels)
 		if (w->mContactBody != nullptr)
 		{
+			const BodyState *contact_body_state = w->mContactBody->GetBodyStateInternal(inBodyStates);
 			const WheelSettings *settings = w->mSettings;
 
 			Vec3 neg_contact_normal = -w->mContactNormal;
@@ -531,20 +534,20 @@ void VehicleConstraint::SetupVelocityConstraint(float inDeltaTime)
 				stiffness /= cos_angle;
 				damping /= cos_angle;
 
-				w->mSuspensionPart.CalculateConstraintPropertiesWithStiffnessAndDamping(inDeltaTime, *mBody, w->mR1PlusU, *w->mContactBody, w->mR2, neg_contact_normal, 0.0f, c, stiffness, damping);
+				w->mSuspensionPart.CalculateConstraintPropertiesWithStiffnessAndDamping(inDeltaTime, body_state, w->mR1PlusU, contact_body_state, w->mR2, neg_contact_normal, 0.0f, c, stiffness, damping);
 			}
 			else
 				w->mSuspensionPart.Deactivate();
 
 			// Check if we reached the 'max up' position and if so add a hard velocity constraint that stops any further movement in the normal direction
 			if (w->mSuspensionLength < settings->mSuspensionMinLength)
-				w->mSuspensionMaxUpPart.CalculateConstraintProperties(*mBody, w->mR1PlusU, *w->mContactBody, w->mR2, neg_contact_normal);
+				w->mSuspensionMaxUpPart.CalculateConstraintProperties(body_state, w->mR1PlusU, contact_body_state, w->mR2, neg_contact_normal);
 			else
 				w->mSuspensionMaxUpPart.Deactivate();
 
 			// Friction and propulsion
-			w->mLongitudinalPart.CalculateConstraintProperties(*mBody, w->mR1PlusU, *w->mContactBody, w->mR2, -w->mContactLongitudinal);
-			w->mLateralPart.CalculateConstraintProperties(*mBody, w->mR1PlusU, *w->mContactBody, w->mR2, -w->mContactLateral);
+			w->mLongitudinalPart.CalculateConstraintProperties(body_state, w->mR1PlusU, contact_body_state, w->mR2, -w->mContactLongitudinal);
+			w->mLateralPart.CalculateConstraintProperties(body_state, w->mR1PlusU, contact_body_state, w->mR2, -w->mContactLateral);
 		}
 		else
 		{
@@ -555,7 +558,7 @@ void VehicleConstraint::SetupVelocityConstraint(float inDeltaTime)
 			w->mLateralPart.Deactivate();
 		}
 
-	CalculatePitchRollConstraintProperties(body_transform);
+	CalculatePitchRollConstraintProperties(body_state, body_transform);
 }
 
 void VehicleConstraint::ResetWarmStart()

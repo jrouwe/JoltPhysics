@@ -120,8 +120,11 @@ float DistanceConstraint::CalculateWorldSpaceNormalAndGetDistance(Vec3Arg inR2Mi
 	return delta_len;
 }
 
-void DistanceConstraint::SetupVelocityConstraint(float inDeltaTime)
+void DistanceConstraint::SetupVelocityConstraint(const BodyState *inBodyStates, float inDeltaTime)
 {
+	const BodyState *state1 = mBody1->GetBodyStateInternal(inBodyStates);
+	const BodyState *state2 = mBody2->GetBodyStateInternal(inBodyStates);
+
 	// Update world space positions (the bodies may have moved)
 	mWorldSpacePosition1 = mBody1->GetCenterOfMassTransform() * mLocalSpacePosition1;
 	mWorldSpacePosition2 = mBody2->GetCenterOfMassTransform() * mLocalSpacePosition2;
@@ -135,7 +138,7 @@ void DistanceConstraint::SetupVelocityConstraint(float inDeltaTime)
 
 	if (mMinDistance == mMaxDistance)
 	{
-		mAxisConstraint.CalculateConstraintPropertiesWithSettingsForLimit(inDeltaTime, *mBody1, mR1PlusU, *mBody2, mR2, mWorldSpaceNormal, 0.0f, delta_len - mMinDistance, mLimitsSpringSettings);
+		mAxisConstraint.CalculateConstraintPropertiesWithSettingsForLimit(inDeltaTime, state1, mR1PlusU, state2, mR2, mWorldSpaceNormal, 0.0f, delta_len - mMinDistance, mLimitsSpringSettings);
 
 		// Single distance, allow constraint forces in both directions
 		mMinLambda = -FLT_MAX;
@@ -143,7 +146,7 @@ void DistanceConstraint::SetupVelocityConstraint(float inDeltaTime)
 	}
 	else if (delta_len <= mMinDistance)
 	{
-		mAxisConstraint.CalculateConstraintPropertiesWithSettingsForLimit(inDeltaTime, *mBody1, mR1PlusU, *mBody2, mR2, mWorldSpaceNormal, 0.0f, delta_len - mMinDistance, mLimitsSpringSettings);
+		mAxisConstraint.CalculateConstraintPropertiesWithSettingsForLimit(inDeltaTime, state1, mR1PlusU, state2, mR2, mWorldSpaceNormal, 0.0f, delta_len - mMinDistance, mLimitsSpringSettings);
 
 		// Allow constraint forces to make distance bigger only
 		mMinLambda = 0;
@@ -151,7 +154,7 @@ void DistanceConstraint::SetupVelocityConstraint(float inDeltaTime)
 	}
 	else if (delta_len >= mMaxDistance)
 	{
-		mAxisConstraint.CalculateConstraintPropertiesWithSettingsForLimit(inDeltaTime, *mBody1, mR1PlusU, *mBody2, mR2, mWorldSpaceNormal, 0.0f, delta_len - mMaxDistance, mLimitsSpringSettings);
+		mAxisConstraint.CalculateConstraintPropertiesWithSettingsForLimit(inDeltaTime, state1, mR1PlusU, state2, mR2, mWorldSpaceNormal, 0.0f, delta_len - mMaxDistance, mLimitsSpringSettings);
 
 		// Allow constraint forces to make distance smaller only
 		mMinLambda = -FLT_MAX;

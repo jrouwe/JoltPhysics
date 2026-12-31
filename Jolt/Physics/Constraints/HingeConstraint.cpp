@@ -193,11 +193,11 @@ void HingeConstraint::CalculateA1AndTheta()
 	}
 }
 
-void HingeConstraint::CalculateRotationLimitsConstraintProperties(float inDeltaTime)
+void HingeConstraint::CalculateRotationLimitsConstraintProperties(const BodyState *inState1, const BodyState *inState2, float inDeltaTime)
 {
 	// Apply constraint if outside of limits
 	if (mHasLimits && (mTheta <= mLimitsMin || mTheta >= mLimitsMax))
-		mRotationLimitsConstraintPart.CalculateConstraintPropertiesWithSettingsForLimit(inDeltaTime, *mBody1, *mBody2, mA1, 0.0f, GetSmallestAngleToLimit(), mLimitsSpringSettings);
+		mRotationLimitsConstraintPart.CalculateConstraintPropertiesWithSettingsForLimit(inDeltaTime, inState1, inState2, mA1, 0.0f, GetSmallestAngleToLimit(), mLimitsSpringSettings);
 	else
 		mRotationLimitsConstraintPart.Deactivate();
 }
@@ -215,47 +215,50 @@ float HingeConstraint::GetMotorAngleError() const
 	return center + CenterAngleAroundZero(mTheta - center) - mTargetAngle;
 }
 
-void HingeConstraint::CalculateMotorConstraintProperties(float inDeltaTime)
+void HingeConstraint::CalculateMotorConstraintProperties(const BodyState *inState1, const BodyState *inState2, float inDeltaTime)
 {
 	switch (mMotorState)
 	{
 	case EMotorState::Off:
 		if (mMaxFrictionTorque > 0.0f)
-			mMotorConstraintPart.CalculateConstraintProperties(*mBody1, *mBody2, mA1);
+			mMotorConstraintPart.CalculateConstraintProperties(inState1, inState2, mA1);
 		else
 			mMotorConstraintPart.Deactivate();
 		break;
 
 	case EMotorState::Velocity:
-		mMotorConstraintPart.CalculateConstraintProperties(*mBody1, *mBody2, mA1, -mTargetAngularVelocity);
+		mMotorConstraintPart.CalculateConstraintProperties(inState1, inState2, mA1, -mTargetAngularVelocity);
 		break;
 
 	case EMotorState::Position:
 		if (mMotorSettings.mSpringSettings.HasStiffness())
-			mMotorConstraintPart.CalculateConstraintPropertiesWithSettingsForMotor(inDeltaTime, *mBody1, *mBody2, mA1, 0.0f, GetMotorAngleError(), mMotorSettings.mSpringSettings);
+			mMotorConstraintPart.CalculateConstraintPropertiesWithSettingsForMotor(inDeltaTime, inState1, inState2, mA1, 0.0f, GetMotorAngleError(), mMotorSettings.mSpringSettings);
 		else
 			mMotorConstraintPart.Deactivate();
 		break;
 
 	case EMotorState::PositionAndVelocity:
 		if (mMotorSettings.mSpringSettings.HasStiffnessOrDamping())
-			mMotorConstraintPart.CalculateConstraintPropertiesWithSettingsForMotor(inDeltaTime, *mBody1, *mBody2, mA1, -mTargetAngularVelocity, GetMotorAngleError(), mMotorSettings.mSpringSettings);
+			mMotorConstraintPart.CalculateConstraintPropertiesWithSettingsForMotor(inDeltaTime, inState1, inState2, mA1, -mTargetAngularVelocity, GetMotorAngleError(), mMotorSettings.mSpringSettings);
 		else
 			mMotorConstraintPart.Deactivate();
 		break;
 	}
 }
 
-void HingeConstraint::SetupVelocityConstraint(float inDeltaTime)
+void HingeConstraint::SetupVelocityConstraint(const BodyState *inBodyStates, float inDeltaTime)
 {
+	const BodyState *state1 = mBody1->GetBodyStateInternal(inBodyStates);
+	const BodyState *state2 = mBody2->GetBodyStateInternal(inBodyStates);
+
 	// Cache constraint values that are valid until the bodies move
 	Mat44 rotation1 = Mat44::sRotation(mBody1->GetRotation());
 	Mat44 rotation2 = Mat44::sRotation(mBody2->GetRotation());
-	mPointConstraintPart.CalculateConstraintProperties(*mBody1, rotation1, mLocalSpacePosition1, *mBody2, rotation2, mLocalSpacePosition2);
-	mRotationConstraintPart.CalculateConstraintProperties(*mBody1, rotation1, rotation1.Multiply3x3(mLocalSpaceHingeAxis1), *mBody2, rotation2, rotation2.Multiply3x3(mLocalSpaceHingeAxis2));
+	mPointConstraintPart.CalculateConstraintProperties(state1, rotation1, mLocalSpacePosition1, state2, rotation2, mLocalSpacePosition2);
+	mRotationConstraintPart.CalculateConstraintProperties(state1, rotation1.Multiply3x3(mLocalSpaceHingeAxis1), state2, rotation2.Multiply3x3(mLocalSpaceHingeAxis2));
 	CalculateA1AndTheta();
-	CalculateRotationLimitsConstraintProperties(inDeltaTime);
-	CalculateMotorConstraintProperties(inDeltaTime);
+	CalculateRotationLimitsConstraintProperties(state1, state2, inDeltaTime);
+	CalculateMotorConstraintProperties(state1, state2, inDeltaTime);
 }
 
 void HingeConstraint::ResetWarmStart()

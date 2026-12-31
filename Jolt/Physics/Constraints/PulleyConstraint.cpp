@@ -132,13 +132,13 @@ float PulleyConstraint::CalculatePositionsNormalsAndLength()
 	return CalculateNormalsAndLength(Vec3(mWorldSpacePosition1 - mFixedPosition1), Vec3(mWorldSpacePosition2 - mFixedPosition2));
 }
 
-void PulleyConstraint::CalculateConstraintProperties()
+void PulleyConstraint::CalculateConstraintProperties(const BodyState *inState1, const BodyState *inState2)
 {
 	// Calculate attachment points relative to COM
 	mR1 = Vec3(mWorldSpacePosition1 - mBody1->GetCenterOfMassPosition());
 	mR2 = Vec3(mWorldSpacePosition2 - mBody2->GetCenterOfMassPosition());
 
-	mIndependentAxisConstraintPart.CalculateConstraintProperties(*mBody1, *mBody2, mR1, mWorldSpaceNormal1, mR2, mWorldSpaceNormal2, mRatio);
+	mIndependentAxisConstraintPart.CalculateConstraintProperties(inState1, inState2, mR1, mWorldSpaceNormal1, mR2, mWorldSpaceNormal2, mRatio);
 }
 
 void PulleyConstraint::UpdatePositionsAndNormals(const BodyState *inState1, const BodyState *inState2)
@@ -151,8 +151,11 @@ void PulleyConstraint::UpdatePositionsAndNormals(const BodyState *inState1, cons
 	CalculateNormalsAndLength(Vec3(mWorldSpacePosition1 - mFixedPosition1) + (BodyPositionState::sApplyDeltaTransform(inState1, mR1) - mR1), Vec3(mWorldSpacePosition2 - mFixedPosition2) + (BodyPositionState::sApplyDeltaTransform(inState2, mR2) - mR2));
 }
 
-void PulleyConstraint::SetupVelocityConstraint(float inDeltaTime)
+void PulleyConstraint::SetupVelocityConstraint(const BodyState *inBodyStates, float inDeltaTime)
 {
+	const BodyState *state1 = mBody1->GetBodyStateInternal(inBodyStates);
+	const BodyState *state2 = mBody2->GetBodyStateInternal(inBodyStates);
+
 	// Determine if the constraint is active
 	float current_length = CalculatePositionsNormalsAndLength();
 	bool min_length_violation = current_length <= mMinLength;
@@ -163,7 +166,7 @@ void PulleyConstraint::SetupVelocityConstraint(float inDeltaTime)
 		mMinLambda = max_length_violation? -FLT_MAX : 0.0f;
 		mMaxLambda = min_length_violation? FLT_MAX : 0.0f;
 
-		CalculateConstraintProperties();
+		CalculateConstraintProperties(state1, state2);
 	}
 	else
 		mIndependentAxisConstraintPart.Deactivate();

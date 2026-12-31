@@ -4,7 +4,7 @@
 
 #pragma once
 
-#include <Jolt/Physics/Body/Body.h>
+#include <Jolt/Physics/Body/BodyState.h>
 #include <Jolt/Physics/StateRecorder.h>
 
 JPH_NAMESPACE_BEGIN
@@ -73,27 +73,25 @@ class PointConstraintPart
 
 public:
 	/// Calculate properties used during the functions below
-	/// @param inBody1 The first body that this constraint is attached to
-	/// @param inBody2 The second body that this constraint is attached to
+	/// @param inState1 State of body 1 (can be nullptr if the body is static)
+	/// @param inState2 State of body 2 (can be nullptr if the body is static)
 	/// @param inRotation1 The 3x3 rotation matrix for body 1 (translation part is ignored)
 	/// @param inRotation2 The 3x3 rotation matrix for body 2 (translation part is ignored)
 	/// @param inR1 Local space vector from center of mass to constraint point for body 1
 	/// @param inR2 Local space vector from center of mass to constraint point for body 2
-	inline void					CalculateConstraintProperties(const Body &inBody1, Mat44Arg inRotation1, Vec3Arg inR1, const Body &inBody2, Mat44Arg inRotation2, Vec3Arg inR2)
+	inline void					CalculateConstraintProperties(const BodyState *inState1, Mat44Arg inRotation1, Vec3Arg inR1, const BodyState *inState2, Mat44Arg inRotation2, Vec3Arg inR2)
 	{
 		// Positions where the point constraint acts on (middle point between center of masses) in world space
 		mR1 = inRotation1.Multiply3x3(inR1);
 		mR2 = inRotation2.Multiply3x3(inR2);
 
 		// Calculate effective mass: K^-1 = (J M^-1 J^T)^-1
-		// Using: I^-1 = R * Ibody^-1 * R^T
 		float summed_inv_mass;
 		Mat44 inv_effective_mass;
-		if (inBody1.IsDynamic())
+		if (BodyState::sIsDynamic(inState1))
 		{
-			const MotionProperties *mp1 = inBody1.GetMotionProperties();
-			Mat44 inv_i1 = mp1->GetInverseInertiaForRotation(inRotation1);
-			summed_inv_mass = mp1->GetInverseMass();
+			Mat44 inv_i1(inState1->mInvInertia);
+			summed_inv_mass = inState1->GetInvMassScalar();
 
 			Mat44 r1x = Mat44::sCrossProduct(mR1);
 			inv_effective_mass = r1x.Multiply3x3(inv_i1).Multiply3x3RightTransposed(r1x);
@@ -104,11 +102,10 @@ public:
 			inv_effective_mass = Mat44::sZero();
 		}
 
-		if (inBody2.IsDynamic())
+		if (BodyState::sIsDynamic(inState2))
 		{
-			const MotionProperties *mp2 = inBody2.GetMotionProperties();
-			Mat44 inv_i2 = mp2->GetInverseInertiaForRotation(inRotation2);
-			summed_inv_mass += mp2->GetInverseMass();
+			Mat44 inv_i2(inState2->mInvInertia);
+			summed_inv_mass += inState2->GetInvMassScalar();
 
 			Mat44 r2x = Mat44::sCrossProduct(mR2);
 			inv_effective_mass += r2x.Multiply3x3(inv_i2).Multiply3x3RightTransposed(r2x);
@@ -133,8 +130,8 @@ public:
 	}
 
 	/// Must be called from the WarmStartVelocityConstraint call to apply the previous frame's impulses
-	/// @param ioState1 State of body 1, its velocity is updated (nullptr if the body is static or sleeping)
-	/// @param ioState2 State of body 2, its velocity is updated (nullptr if the body is static or sleeping)
+	/// @param ioState1 State of body 1, its velocity is updated (can be nullptr if the body is static)
+	/// @param ioState2 State of body 2, its velocity is updated (can be nullptr if the body is static)
 	/// @param inWarmStartImpulseRatio Ratio of new step to old time step (dt_new / dt_old) for scaling the lagrange multiplier of the previous frame
 	inline void					WarmStart(BodyState *ioState1, BodyState *ioState2, float inWarmStartImpulseRatio)
 	{
@@ -145,8 +142,8 @@ public:
 	}
 
 	/// Iteratively update the velocity constraint. Makes sure d/dt C(...) = 0, where C is the constraint equation.
-	/// @param ioState1 State of body 1, its velocity is updated (nullptr if the body is static or sleeping)
-	/// @param ioState2 State of body 2, its velocity is updated (nullptr if the body is static or sleeping)
+	/// @param ioState1 State of body 1, its velocity is updated (can be nullptr if the body is static)
+	/// @param ioState2 State of body 2, its velocity is updated (can be nullptr if the body is static)
 	/// @param inBodiesMoved If the bodies have moved since WarmStart was called
 	inline void					SolveVelocityConstraint(BodyState *ioState1, BodyState *ioState2, bool inBodiesMoved)
 	{
