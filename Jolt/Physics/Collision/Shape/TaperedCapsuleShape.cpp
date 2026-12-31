@@ -94,6 +94,64 @@ TaperedCapsuleShapeSettings::TaperedCapsuleShapeSettings(float inHalfHeightOfTap
 {
 }
 
+// Integrals over the height y of a solid of revolution with radius r(y), used to calculate its mass properties
+class TaperedCapsuleShape::Moments
+{
+public:
+	/// Move the solid by inDistance along the Y axis
+	Moments			Translated(float inDistance) const
+	{
+		return { mR2, mR2Y + inDistance * mR2, mR2Y2 + inDistance * (2.0f * mR2Y + inDistance * mR2), mR4 };
+	}
+
+	Moments			operator + (const Moments &inRHS) const
+	{
+		return { mR2 + inRHS.mR2, mR2Y + inRHS.mR2Y, mR2Y2 + inRHS.mR2Y2, mR4 + inRHS.mR4 };
+	}
+
+	/// Part of a sphere around the origin between y = inMinY and y = inMaxY, r(y)^2 = inRadius^2 - y^2
+	static Moments	sSphereSegment(float inRadius, float inMinY, float inMaxY)
+	{
+		float r2 = Square(inRadius);
+		float b2 = Square(inMinY), b3 = b2 * inMinY, b4 = Square(b2), b5 = b4 * inMinY;
+		float t2 = Square(inMaxY), t3 = t2 * inMaxY, t4 = Square(t2), t5 = t4 * inMaxY;
+		float d1 = inMaxY - inMinY, d2 = (t2 - b2) / 2.0f, d3 = (t3 - b3) / 3.0f, d4 = (t4 - b4) / 4.0f, d5 = (t5 - b5) / 5.0f;
+		return { r2 * d1 - d3, r2 * d2 - d4, r2 * d3 - d5, r2 * (r2 * d1 - 2.0f * d3) + d5 };
+	}
+
+	/// Truncated cone with its bottom at y = 0
+	static Moments	sTruncatedCone(float inHeight, float inTopRadius, float inBottomRadius)
+	{
+		float h2 = Square(inHeight);
+		float t2 = Square(inTopRadius);
+		float b2 = Square(inBottomRadius);
+		float tb = inTopRadius * inBottomRadius;
+		return {
+			inHeight * (b2 + tb + t2) / 3.0f,
+			h2 * (b2 + 2.0f * tb + 3.0f * t2) / 12.0f,
+			h2 * inHeight * (b2 + 3.0f * tb + 6.0f * t2) / 30.0f,
+			inHeight * (Square(b2) + tb * (b2 + tb + t2) + Square(t2)) / 5.0f };
+	}
+
+	/// Tapered capsule, see TaperedCapsuleShape::GetVolume for a description of its parts
+	static Moments	sTaperedCapsule(float inTopCenter, float inBottomCenter, float inTopRadius, float inBottomRadius, float inSinAlpha)
+	{
+		float cos_alpha_sq = 1.0f - Square(inSinAlpha);
+		float cos_alpha = Sqrt(cos_alpha_sq);
+		float top_y = inSinAlpha * inTopRadius;
+		float bottom_y = inSinAlpha * inBottomRadius;
+		float cone_height = (inTopCenter - inBottomCenter) * cos_alpha_sq;
+		return sSphereSegment(inTopRadius, top_y, inTopRadius).Translated(inTopCenter)
+			+ sTruncatedCone(cone_height, cos_alpha * inTopRadius, cos_alpha * inBottomRadius).Translated(inBottomCenter + bottom_y)
+			+ sSphereSegment(inBottomRadius, -inBottomRadius, bottom_y).Translated(inBottomCenter);
+	}
+
+	float			mR2;																///< Integral of r^2 dy, multiply by pi to get the volume
+	float			mR2Y;																///< Integral of r^2 * y dy, divide by mR2 to get the center of mass
+	float			mR2Y2;																///< Integral of r^2 * y^2 dy
+	float			mR4;																///< Integral of r^4 dy
+};
+
 TaperedCapsuleShape::TaperedCapsuleShape(const TaperedCapsuleShapeSettings &inSettings, ShapeResult &outResult) :
 	ConvexShape(EShapeSubType::TaperedCapsule, inSettings, outResult),
 	mTopRadius(inSettings.mTopRadius),
@@ -124,22 +182,25 @@ TaperedCapsuleShape::TaperedCapsuleShape(const TaperedCapsuleShapeSettings &inSe
 		return;
 	}
 
-	// Approximation: The center of mass is exactly half way between the top and bottom cap of the tapered capsule
-	mTopCenter = inSettings.mHalfHeightOfTaperedCylinder + 0.5f * (mBottomRadius - mTopRadius);
-	mBottomCenter = -inSettings.mHalfHeightOfTaperedCylinder + 0.5f * (mBottomRadius - mTopRadius);
-
-	// Calculate center of mass
-	mCenterOfMass = Vec3(0, inSettings.mHalfHeightOfTaperedCylinder - mTopCenter, 0);
-
 	// Calculate convex radius
 	mConvexRadius = min(mTopRadius, mBottomRadius);
 	JPH_ASSERT(mConvexRadius > 0.0f);
 
 	// Calculate the sin and tan of the angle that the cone surface makes with the Y axis
 	// See: TaperedCapsuleShape.gliffy
-	mSinAlpha = (mBottomRadius - mTopRadius) / (mTopCenter - mBottomCenter);
+	float half_height = inSettings.mHalfHeightOfTaperedCylinder;
+	mSinAlpha = (mBottomRadius - mTopRadius) / (2.0f * half_height);
 	JPH_ASSERT(mSinAlpha > -1.0f && mSinAlpha < 1.0f);
 	mTanAlpha = mSinAlpha / Sqrt(1.0f - Square(mSinAlpha));
+
+	// Calculate center of mass
+	Moments moments = Moments::sTaperedCapsule(half_height, -half_height, mTopRadius, mBottomRadius, mSinAlpha);
+	float center_of_mass = moments.mR2Y / moments.mR2;
+	mCenterOfMass = Vec3(0, center_of_mass, 0);
+
+	// Make the sphere centers relative to the center of mass
+	mTopCenter = half_height - center_of_mass;
+	mBottomCenter = -half_height - center_of_mass;
 
 	outResult.Set(this);
 }
@@ -278,10 +339,18 @@ float TaperedCapsuleShape::GetVolume() const
 
 MassProperties TaperedCapsuleShape::GetMassProperties() const
 {
-	AABox box = GetInertiaApproximation();
-
 	MassProperties p;
-	p.SetMassAndInertiaOfSolidBox(box.GetSize(), GetDensity());
+
+	// Calculate mass
+	float density = GetDensity();
+	p.mMass = GetVolume() * density;
+
+	// Calculate inertia by integrating discs of radius r along the Y axis (see https://en.wikipedia.org/wiki/List_of_moments_of_inertia).
+	// A disc has mass density * pi * r^2 dy, inertia 1/2 * mass * r^2 around the Y axis and 1/4 * mass * r^2 + mass * y^2 around the X and Z axis (parallel axis theorem).
+	Moments moments = Moments::sTaperedCapsule(mTopCenter, mBottomCenter, mTopRadius, mBottomRadius, mSinAlpha);
+	float inertia_y = 0.5f * JPH_PI * density * moments.mR4;
+	float inertia_x = 0.5f * inertia_y + JPH_PI * density * moments.mR2Y2;
+	p.mInertia = Mat44::sScale(Vec3(inertia_x, inertia_y, inertia_x));
 	return p;
 }
 
@@ -425,13 +494,6 @@ void TaperedCapsuleShape::Draw(DebugRenderer *inRenderer, RMat44Arg inCenterOfMa
 	inRenderer->DrawGeometry(world_transform, bounds, lod_scale_sq, color, mGeometry, DebugRenderer::ECullMode::CullBackFace, DebugRenderer::ECastShadow::On, draw_mode);
 }
 #endif // JPH_DEBUG_RENDERER
-
-AABox TaperedCapsuleShape::GetInertiaApproximation() const
-{
-	// TODO: For now the mass and inertia is that of a box
-	float avg_radius = 0.5f * (mTopRadius + mBottomRadius);
-	return AABox(Vec3(-avg_radius, mBottomCenter - mBottomRadius, -avg_radius), Vec3(avg_radius, mTopCenter + mTopRadius, avg_radius));
-}
 
 void TaperedCapsuleShape::SaveBinaryState(StreamOut &inStream) const
 {
