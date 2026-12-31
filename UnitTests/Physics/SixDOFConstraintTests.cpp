@@ -67,14 +67,18 @@ TEST_SUITE("SixDOFConstraintTests")
 				// Simulate spring
 				RVec3 x = cInitialPosition;
 				Vec3 v = Vec3::sZero();
-				float dt = context.GetDeltaTime();
+				uint num_sub_steps = context.GetSystem()->GetPhysicsSettings().mNumSolverSubSteps;
+				float dt = context.GetDeltaTime() / num_sub_steps;
 				for (int i = 0; i < 120; ++i)
 				{
 					// Using the equations from page 32 of Soft Constraints: Reinventing The Spring - Erin Catto - GDC 2011 for an implicit euler spring damper
-					for (int axis = 0; axis < 3; ++axis)
-						if (((1 << axis) & spring_axis) != 0) // Only update velocity for axis where there is a spring
-							v.SetComponent(axis, (v[axis] - dt * k / m * float(x[axis])) / (1.0f + dt * c / m + Square(dt) * k / m));
-					x += v * dt;
+					for (uint s = 0; s < num_sub_steps; ++s)
+					{
+						for (int axis = 0; axis < 3; ++axis)
+							if (((1 << axis) & spring_axis) != 0) // Only update velocity for axis where there is a spring
+								v.SetComponent(axis, (v[axis] - dt * k / m * float(x[axis])) / (1.0f + dt * c / m + Square(dt) * k / m));
+						x += v * dt;
+					}
 
 					// Run physics simulation
 					context.SimulateSingleStep();
@@ -124,10 +128,12 @@ TEST_SUITE("SixDOFConstraintTests")
 				// The Spring' - Erin Catto - GDC 2011 (page 32), k = 0 limit, mass-normalized damping c:
 				// v_new = (v_old + dt * c * v_target) / (1 + dt * c)
 				float v = 0.0f;
-				float dt = context.GetDeltaTime();
+				uint num_sub_steps = context.GetSystem()->GetPhysicsSettings().mNumSolverSubSteps;
+				float dt = context.GetDeltaTime() / num_sub_steps;
 				for (int i = 0; i < 120; ++i)
 				{
-					v = (v + dt * cDamping * cTargetVelocity) / (1.0f + dt * cDamping);
+					for (uint s = 0; s < num_sub_steps; ++s)
+						v = (v + dt * cDamping * cTargetVelocity) / (1.0f + dt * cDamping);
 					context.SimulateSingleStep();
 					Vec3 expected = Vec3::sZero();
 					expected.SetComponent(axis % 3, v);

@@ -57,12 +57,16 @@ TEST_SUITE("HingeConstraintTests")
 			// Simulate angular spring
 			float angle = cInitialAngle;
 			float angular_v = 0.0f;
-			float dt = context.GetDeltaTime();
+			uint num_sub_steps = context.GetSystem()->GetPhysicsSettings().mNumSolverSubSteps;
+			float dt = context.GetDeltaTime() / num_sub_steps;
 			for (int i = 0; i < 120; ++i)
 			{
 				// Using the equations from page 32 of Soft Constraints: Reinventing The Spring - Erin Catto - GDC 2011 for an implicit euler spring damper
-				angular_v = (angular_v - dt * k / inertia * angle) / (1.0f + dt * c / inertia + Square(dt) * k / inertia);
-				angle += angular_v * dt;
+				for (uint s = 0; s < num_sub_steps; ++s)
+				{
+					angular_v = (angular_v - dt * k / inertia * angle) / (1.0f + dt * c / inertia + Square(dt) * k / inertia);
+					angle += angular_v * dt;
+				}
 
 				// Run physics simulation
 				context.SimulateSingleStep();

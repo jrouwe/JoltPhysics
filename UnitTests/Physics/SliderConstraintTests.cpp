@@ -488,12 +488,16 @@ TEST_SUITE("SliderConstraintTests")
 			// Simulate spring
 			Real x = cInitialPosition.GetX();
 			float v = 0.0f;
-			float dt = context.GetDeltaTime();
+			uint num_sub_steps = context.GetSystem()->GetPhysicsSettings().mNumSolverSubSteps;
+			float dt = context.GetDeltaTime() / num_sub_steps;
 			for (int i = 0; i < 120; ++i)
 			{
 				// Using the equations from page 32 of Soft Constraints: Reinventing The Spring - Erin Catto - GDC 2011 for an implicit euler spring damper
-				v = (v - dt * k / m * float(x)) / (1.0f + dt * c / m + Square(dt) * k / m);
-				x += v * dt;
+				for (uint s = 0; s < num_sub_steps; ++s)
+				{
+					v = (v - dt * k / m * float(x)) / (1.0f + dt * c / m + Square(dt) * k / m);
+					x += v * dt;
+				}
 
 				// Run physics simulation
 				context.SimulateSingleStep();

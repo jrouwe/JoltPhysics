@@ -1811,17 +1811,17 @@ TEST_SUITE("PhysicsTests")
 			// Simulate
 			Vec3 velocity = box_settings.mLinearVelocity;
 			RVec3 position = box_settings.mPosition;
+			uint num_sub_steps = c.GetSystem()->GetPhysicsSettings().mNumSolverSubSteps;
+			float dt = c.GetDeltaTime() / num_sub_steps;
 			for (int i = 0; i < 60; ++i)
 			{
 				c.SimulateSingleStep();
 
 				// Integrate our own simulation using the same sub steps as the solver
-				uint num_sub_steps = c.GetSystem()->GetPhysicsSettings().mNumSolverSubSteps;
-				float sub_step_delta_time = c.GetDeltaTime() / num_sub_steps;
 				for (uint s = 0; s < num_sub_steps; ++s)
 				{
-					velocity -= velocity.Normalized() * friction_acceleration * sub_step_delta_time;
-					position += velocity * sub_step_delta_time;
+					velocity -= velocity.Normalized() * friction_acceleration * dt;
+					position += velocity * dt;
 				}
 			}
 
@@ -1868,18 +1868,18 @@ TEST_SUITE("PhysicsTests")
 		// Simulate
 		Vec3 angular_velocity = box_settings.mAngularVelocity;
 		Quat rotation = box_settings.mRotation;
+		uint num_sub_steps = c.GetSystem()->GetPhysicsSettings().mNumSolverSubSteps;
+		float dt = c.GetDeltaTime() / num_sub_steps;
 		for (int i = 0; i < 60; ++i)
 		{
 			c.SimulateSingleStep();
 
 			// Integrate our own simulation using the same sub steps as the solver
-			uint num_sub_steps = c.GetSystem()->GetPhysicsSettings().mNumSolverSubSteps;
-			float sub_step_delta_time = c.GetDeltaTime() / num_sub_steps;
 			for (uint s = 0; s < num_sub_steps; ++s)
 			{
-				angular_velocity -= friction_angular_acceleration * sub_step_delta_time;
+				angular_velocity -= friction_angular_acceleration * dt;
 				float angular_velocity_len = angular_velocity.Length();
-				rotation = (Quat::sRotation(angular_velocity / angular_velocity_len, angular_velocity_len * sub_step_delta_time) * rotation).Normalized();
+				rotation = (Quat::sRotation(angular_velocity / angular_velocity_len, angular_velocity_len * dt) * rotation).Normalized();
 			}
 		}
 
