@@ -1387,7 +1387,7 @@ void PhysicsSystem::JobSolve(const PhysicsUpdateContext *ioContext, PhysicsUpdat
 							// Effective masses only need to be calculated once
 							if (sub_step == 0)
 							{
-								ConstraintManager::sSetupConstraints(active_constraints, constraints_begin, constraints_end, ioStep->mBodyStates, delta_time);
+								ConstraintManager::sSetupConstraints(active_constraints, constraints_begin, constraints_end, ioStep->mBodyStates, sub_step_delta_time);
 								mContactManager.CalculateConstraintProperties(contacts_begin, contacts_end, ioStep->mBodyStates);
 							}
 
@@ -1538,7 +1538,7 @@ void PhysicsSystem::JobSolve(const PhysicsUpdateContext *ioContext, PhysicsUpdat
 					// Effective masses only need to be calculated once
 					if (sub_step == 0)
 					{
-						ConstraintManager::sSetupConstraints(active_constraints, constraints_begin, constraints_end, ioStep->mBodyStates, delta_time);
+						ConstraintManager::sSetupConstraints(active_constraints, constraints_begin, constraints_end, ioStep->mBodyStates, sub_step_delta_time);
 						mContactManager.CalculateConstraintProperties(contacts_begin, contacts_end, ioStep->mBodyStates);
 					}
 
