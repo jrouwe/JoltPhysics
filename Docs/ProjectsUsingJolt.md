@@ -12,6 +12,7 @@
 * [Godot](https://github.com/godotengine/godot) - Godot Engine – Multi-platform 2D and 3D game engine. See [this](https://godotengine.org/releases/4.4/#jolt-physics-module) announcement.
 * [Horizon Forbidden West](https://www.playstation.com/en-us/games/horizon-forbidden-west/) - An open world action RPG adventure.
 * [HypeHype](https://www.hypehype.com/) - A mobile app to create, remix and play games. See [this](https://twitter.com/SebAaltonen/status/1726871354228482237) X post.
+* [Jolt Physics for Unity](https://github.com/k1lly0u/JoltPhysicsUnity) - Plugin for Unity 6 with components that work like Unity's built-in physics.
 * [Kwayk](https://github.com/glazunov999/Kwayk) - A modern reimplementation of the classic Quake (1996) game engine using Qt Quick 3D and QML.
 * [Light Tracer Render](https://lighttracer.org/) - A rendering tool, uses Jolt for object placement. See [this](https://lighttracer.org/blog/light-tracer-render-2-4-0/) announcement.
 * [LÖVR](https://lovr.org) - A Lua VR framework.  See [this](https://lovr.org/docs/v0.18.0) release announcement.
