@@ -40,11 +40,17 @@ JPH_SHADER_FUNCTION_END
 	// Calculate the new Bishop frame of the root
 	root.mRotation = JPH_QuatMulQuat(triangle_basis, JPH_QuatDecompress(sp.mToBishop));
 
+	// The sign of triangle_basis can flip between updates. Ensure that the root has the same sign as the initial Bishop frame
+	// so that the signs are consistent between updates. This allows us to LERP the rotations later.
+	JPH_Quat initial_bishop = JPH_QuatDecompress(gInitialBishops[strand_idx]);
+	if (dot(root.mRotation, initial_bishop) < 0.0f)
+		root.mRotation = -root.mRotation;
+
 	gPositions[strand_idx] = root;
 
 	// Calculate the transform that transforms the stored global pose to the space of the skinned root of the strand
 	JPH_HairGlobalPoseTransform transform;
-	transform.mRotation = JPH_QuatMulQuat(root.mRotation, JPH_QuatConjugate(JPH_QuatDecompress(gInitialBishops[strand_idx])));
+	transform.mRotation = JPH_QuatMulQuat(root.mRotation, JPH_QuatConjugate(initial_bishop)); // w >= 0 because w = dot(root.mRotation, initial_bishop)
 	transform.mPosition = root.mPosition - JPH_QuatMulVec3(transform.mRotation, gInitialPositions[strand_idx]);
 	gGlobalPoseTransforms[strand_idx] = transform;
 }

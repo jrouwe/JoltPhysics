@@ -81,6 +81,7 @@ For breaking API changes see [this document](https://github.com/jrouwe/JoltPhysi
 * `StaticCompoundShapeSettings::Create` lost the user data when the compound had a single sub shape that was not at the origin.
 * When a `CharacterContactListener` rejected a contact with another `CharacterVirtual`, the character could move through all other `CharacterVirtual` objects during that step.
 * `Hair` added density to the grid for vertices that don't exist when not all strands had the same number of vertices.
+* The hair simulation interpolated quaternions without checking their signs. This could cause a strand to get a kick when the scalp crossed a border.
 * Repeatedly adding and removing a batch of bodies in a broad phase layer that was empty during every `PhysicsSystem::Update` leaked nodes until the 'Out of nodes' error triggered.
 * `SwingTwistConstraint` position motors drove in the wrong direction when only the swing or only the twist motor was a position motor and the axis without motor was rotated away from the target orientation. It now ignores the rotation around that axis, like `SixDOFConstraint`.
 * When `PhysicsSettings::mNumPositionSteps` was 0, bodies in a large island (128 or more contacts and constraints) did not get their bounding box updated, their force and torque were not reset and they never went to sleep.
