@@ -93,7 +93,7 @@ void Hair::InitializeContext(UpdateContext &outCtx, float inDeltaTime, const Phy
 	outCtx.mHasTransformChanged = mPosition != mPrevPosition || mRotation != mPrevRotation;
 	RMat44 prev_com = RMat44::sRotationTranslation(mPrevRotation, mPrevPosition);
 	outCtx.mDeltaTransform = (GetWorldTransform().InversedRotationTranslation() * prev_com).ToMat44();
-	outCtx.mDeltaTransformQuat = outCtx.mDeltaTransform.GetQuaternion();
+	outCtx.mDeltaTransformQuat = outCtx.mDeltaTransform.GetQuaternion().EnsureWPositive(); // HairApplyDeltaTransform interpolates between identity and this rotation, ensure that it takes the shortest path
 	mPrevPosition = mPosition;
 	mPrevRotation = mRotation;
 
