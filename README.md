@@ -170,6 +170,7 @@ If you're interested in how Jolt scales with multiple CPUs and compares to other
 * [Godot](https://github.com/godotengine/godot)
 * [Source Engine](https://github.com/Joshua-Ashton/VPhysics-Jolt)
 * Unreal Plugin [here](https://github.com/OversizedSunCoreDev/ArtilleryEco) and [here](https://github.com/Yadhu-S/UnrealJolt)
+* Unity Plugin [here](https://github.com/k1lly0u/JoltPhysicsUnity)
 
 See [a list of projects that use Jolt Physics here](Docs/ProjectsUsingJolt.md).
 
