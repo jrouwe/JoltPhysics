@@ -278,26 +278,44 @@ Quat Quat::sFromTo(Vec3Arg inFrom, Vec3Arg inTo)
 		w = |v1||v2| + v1 . v2
 
 		which then needs to be normalized because the whole equation was multiplied by 2 cos(angle / 2)
+
+		When v1 and v2 point in nearly opposite directions, w suffers from cancellation. In this case we use:
+
+		|v1 x v2| = |v1||v2| sin(a)
+		sin(a)^2 + cos(a)^2 = 1
+
+		to get:
+
+		|v1 x v2|^2 = (|v1||v2|)^2 - (v1 . v2)^2 = (|v1||v2| + v1 . v2) (|v1||v2| - v1 . v2) <=> w = |v1 x v2|^2 / (|v1||v2| - v1 . v2)
 	*/
 
 	float len_v1_v2 = Sqrt(inFrom.LengthSq() * inTo.LengthSq());
-	float w = len_v1_v2 + inFrom.Dot(inTo);
-
-	if (w == 0.0f)
+	if (len_v1_v2 == 0.0f)
 	{
-		if (len_v1_v2 == 0.0f)
-		{
-			// If either of the vectors has zero length, there is no rotation and we return identity
-			return Quat::sIdentity();
-		}
-		else
-		{
-			// If vectors are perpendicular, take one of the many 180 degree rotations that exist
-			return Quat(Vec4(inFrom.GetNormalizedPerpendicular(), 0));
-		}
+		// If either of the vectors has zero length, there is no rotation and we return identity
+		return Quat::sIdentity();
 	}
 
+	float dot = inFrom.Dot(inTo);
 	Vec3 v = inFrom.Cross(inTo);
+	float w;
+	if (dot >= 0.0f)
+	{
+		// Angle is <= 90 degrees, we can use the regular form
+		w = len_v1_v2 + dot;
+	}
+	else
+	{
+		// Angle is > 90 degrees, use the alternate form
+		float v_len_sq = v.LengthSq();
+		if (v_len_sq <= 1.0e-7f * Square(len_v1_v2))
+		{
+			// If vectors point in opposite directions, take one of the many 180 degree rotations that exist (note that v is mostly random at this point)
+			return Quat(Vec4(inFrom.GetNormalizedPerpendicular(), 0));
+		}
+		w = v_len_sq / (len_v1_v2 - dot);
+	}
+
 	return Quat(Vec4(v, w)).Normalized();
 }
 
@@ -408,11 +426,12 @@ Quat Quat::SLERP(QuatArg inDestination, float inFraction) const
 	float scale0, scale1;
 	if (1.0f - cos_omega > delta)
 	{
-		// Standard case (slerp)
+		// Standard case (slerp), we don't divide by sin(omega) because we normalize the result below
 		float omega = ACos(cos_omega);
-		float sin_omega = Sin(omega);
-		scale0 = Sin((1.0f - inFraction) * omega) / sin_omega;
-		scale1 = sign_scale1 * Sin(inFraction * omega) / sin_omega;
+		Vec4 s, c;
+		(Vec4(1.0f - inFraction, inFraction, 0, 0) * omega).SinCos(s, c);
+		scale0 = s.GetX();
+		scale1 = sign_scale1 * s.GetY();
 	}
 	else
 	{

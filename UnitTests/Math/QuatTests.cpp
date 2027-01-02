@@ -528,6 +528,27 @@ TEST_SUITE("QuatTests")
 		}
 	}
 
+	TEST_CASE("TestQuatRotationFromToAntiParallel")
+	{
+		// Test vectors that point in (almost) opposite directions
+		UnitTestRandom random;
+		uniform_real_distribution<float> one_to_ten(1.0f, 10.0f);
+		for (float deviation : { 0.0f, 1.0e-6f, 1.0e-5f, 1.0e-4f, 2.0e-4f, 5.0e-4f, 1.0e-3f, 1.0e-2f, 0.1f })
+			for (int i = 0; i < 1000; ++i)
+			{
+				Vec3 direction = Vec3::sRandom(random);
+				Vec3 v1 = one_to_ten(random) * direction;
+				Vec3 v2 = -one_to_ten(random) * (direction + deviation * Vec3::sRandom(random));
+
+				Quat q = Quat::sFromTo(v1, v2);
+				CHECK(q.IsNormalized());
+
+				Vec3 v1t = (q * v1).Normalized();
+				Vec3 v2t = v2.Normalized();
+				CHECK_APPROX_EQUAL(v2t, v1t, 1.0e-3f);
+			}
+	}
+
 	TEST_CASE("TestQuatConvertToString")
 	{
 		Quat v(1, 2, 3, 4);
