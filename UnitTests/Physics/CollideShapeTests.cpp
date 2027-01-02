@@ -432,6 +432,34 @@ TEST_SUITE("CollideShapeTests")
 		CHECK(collector.mHit.mPenetrationAxis.Normalized().IsClose(Vec3::sAxisZ()));
 	}
 
+	// A cylinder next to the vertical edge of a tall box can produce long, thin triangles in GJK and EPA. See issue #2340.
+	TEST_CASE("TestCollideCylinderVsLongBoxEdge")
+	{
+		CylinderShape cylinder(0.9f, 0.3f);
+		cylinder.SetEmbedded();
+		BoxShape box(Vec3(4.0f, 15.0f, 4.0f));
+		box.SetEmbedded();
+
+		auto check_contact = [&](Vec3Arg inPosition, float inExpectedDepth)
+		{
+			ClosestHitCollisionCollector<CollideShapeCollector> collector;
+			CollisionDispatch::sCollideShapeVsShape(&cylinder, &box, Vec3::sOne(), Vec3::sOne(), Mat44::sTranslation(inPosition), Mat44::sIdentity(), SubShapeIDCreator(), SubShapeIDCreator(), CollideShapeSettings(), collector);
+			CHECK(collector.HadHit());
+			if (collector.HadHit())
+			{
+				const CollideShapeResult &hit = collector.mHit;
+				CHECK_APPROX_EQUAL(hit.mContactPointOn1.GetY(), hit.mContactPointOn2.GetY(), 1.0e-3f);
+				CHECK_APPROX_EQUAL(hit.mPenetrationDepth, inExpectedDepth, 1.0e-3f);
+			}
+		};
+
+		// GJK uses the reduced box with a 0.05 m convex radius. The rounded edge is centered at x = z = 3.95.
+		check_contact(Vec3(4.01f, -7.0f, 4.24f), 0.35f - Vec3(0.06f, 0.0f, 0.29f).Length());
+
+		// Deeper penetration requires EPA, which uses the full box with its edge at x = z = 4.
+		check_contact(Vec3(4.0f, -10.5f, 4.04f), 0.3f - 0.04f);
+	}
+
 	// Test case of a degenerate triangle (a line) overlapping with a box
 	TEST_CASE("TestCollideBoxVsLineTriangle")
 	{

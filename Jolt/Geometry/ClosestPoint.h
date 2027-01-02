@@ -125,6 +125,43 @@ namespace ClosestPoint
 		return true;
 	}
 
+	/// Compute the barycentric coordinates of the closest point to the origin on a triangle.
+	/// Use signed areas when the dot products in GetBaryCentricCoordinates suffer from cancellation.
+	inline void GetBaryCentricCoordinatesPrecise(Vec3Arg inA, Vec3Arg inB, Vec3Arg inC, float &outU, float &outV, float &outW)
+	{
+		Vec3 n = (inB - inA).CrossPrecise(inC - inA);
+		float n_len_sq = n.LengthSq();
+		if (n_len_sq > 0.0f)
+		{
+			outU = inB.CrossPrecise(inC).Dot(n) / n_len_sq;
+			outV = inC.CrossPrecise(inA).Dot(n) / n_len_sq;
+			outW = 1.0f - outU - outV;
+			if (outU >= 0.0f && outV >= 0.0f && outW >= 0.0f)
+				return;
+		}
+
+		// The face test can also lose precision. If the projection lies outside the triangle, use its closest edge.
+		float best_dist_sq = FLT_MAX;
+		auto test_edge = [&](Vec3Arg inStart, Vec3Arg inEnd, float &outStart, float &outEnd, float &outOpposite)
+		{
+			float s, t;
+			GetBaryCentricCoordinates(inStart, inEnd, s, t);
+			t = Clamp(t, 0.0f, 1.0f);
+			s = 1.0f - t;
+			float dist_sq = (s * inStart + t * inEnd).LengthSq();
+			if (dist_sq < best_dist_sq)
+			{
+				best_dist_sq = dist_sq;
+				outStart = s;
+				outEnd = t;
+				outOpposite = 0.0f;
+			}
+		};
+		test_edge(inA, inB, outU, outV, outW);
+		test_edge(inB, inC, outV, outW, outU);
+		test_edge(inC, inA, outW, outU, outV);
+	}
+
 	/// Get the closest point to the origin of line (inA, inB)
 	/// outSet describes which features are closest: 1 = a, 2 = b, 3 = line segment ab
 	inline Vec3	GetClosestPointOnLine(Vec3Arg inA, Vec3Arg inB, uint32 &outSet)

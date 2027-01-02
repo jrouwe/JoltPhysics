@@ -157,7 +157,7 @@ private:
 	}
 
 	// Calculate closest points on A and B
-	void		CalculatePointAAndB(Vec3 &outPointA, Vec3 &outPointB) const
+	void		CalculatePointAAndB(Vec3Arg inSeparatingAxis, Vec3 &outPointA, Vec3 &outPointB) const
 	{
 		switch (mNumPoints)
 		{
@@ -179,6 +179,12 @@ private:
 			{
 				float u, v, w;
 				ClosestPoint::GetBaryCentricCoordinates(mY[0], mY[1], mY[2], u, v, w);
+
+				// Check that the weights reproduce the closest point found by GJK. On long, thin triangles
+				// the dot products used to compute the barycentric coordinates can nearly cancel.
+				if (inSeparatingAxis != Vec3::sZero() && (u * mY[0] + v * mY[1] + w * mY[2] + inSeparatingAxis).LengthSq() > FLT_EPSILON * GetMaxYLengthSq())
+					ClosestPoint::GetBaryCentricCoordinatesPrecise(mY[0], mY[1], mY[2], u, v, w);
+
 				outPointA = u * mP[0] + v * mP[1] + w * mP[2];
 				outPointB = u * mQ[0] + v * mQ[1] + w * mQ[2];
 			}
@@ -470,7 +476,7 @@ public:
 		}
 
 		// Get the closest points
-		CalculatePointAAndB(outPointA, outPointB);
+		CalculatePointAAndB(ioV, outPointA, outPointB);
 
 #ifdef JPH_GJK_DEBUG
 		Trace("Return: v = [%s], |v| = %g", ConvertToString(ioV).c_str(), (double)ioV.Length());

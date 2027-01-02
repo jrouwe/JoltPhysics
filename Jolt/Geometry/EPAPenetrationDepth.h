@@ -451,10 +451,6 @@ public:
 		if (outV.IsNearZero())
 			return false;
 
-		// Check if we have to flip the sign of the penetration depth
-		if (flip_v_sign)
-			outV = -outV;
-
 		// Use the barycentric coordinates for the closest point to the origin to find the contact points on A and B
 		Vec3 p0 = support_points.mP[last->mEdge[0].mStartIdx];
 		Vec3 p1 = support_points.mP[last->mEdge[1].mStartIdx];
@@ -476,6 +472,20 @@ public:
 			outPointA = p1 + last->mLambda[0] * (p0 - p1) + last->mLambda[1] * (p2 - p1);
 			outPointB = q1 + last->mLambda[0] * (q0 - q1) + last->mLambda[1] * (q2 - q1);
 		}
+
+		// On long, thin triangles the barycentric coordinates may not reproduce the closest point.
+		// Use the same relative tolerance as the EPA convergence test.
+		if (!(outPointA - outPointB).IsClose(outV, inTolerance * outV.LengthSq()))
+		{
+			float u, v, w;
+			ClosestPoint::GetBaryCentricCoordinatesPrecise(p0 - q0, p1 - q1, p2 - q2, u, v, w);
+			outPointA = u * p0 + v * p1 + w * p2;
+			outPointB = u * q0 + v * q1 + w * q2;
+		}
+
+		// Check if we have to flip the sign of the penetration depth
+		if (flip_v_sign)
+			outV = -outV;
 
 		return true;
 	}
