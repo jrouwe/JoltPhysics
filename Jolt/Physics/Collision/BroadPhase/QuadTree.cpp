@@ -558,10 +558,13 @@ QuadTree::NodeID QuadTree::BuildTree(const BodyVector &inBodies, TrackingVector 
 		Vec3			mNodeBoundsMax;
 	};
 	static_assert(sizeof(StackEntry) == 64);
-	StackEntry stack[cStackSize / 4]; // We don't process 4 at a time in this loop but 1, so the stack can be 4x as small
-	int top = 0;
+
+	// We don't process 4 at a time in this loop but 1, so the stack can be 4x as small
+	Array<StackEntry, STLLocalAllocator<StackEntry, cStackSize / 4>> stack;
+	stack.reserve(cStackSize / 4);
 
 	// Create root node
+	stack.emplace_back();
 	stack[0].mNodeIdx = AllocateNode(inMaxDepthMarkChanged > 0);
 	stack[0].mChildIdx = -1;
 	stack[0].mDepth = 0;
@@ -571,7 +574,7 @@ QuadTree::NodeID QuadTree::BuildTree(const BodyVector &inBodies, TrackingVector 
 
 	for (;;)
 	{
-		StackEntry &cur_stack = stack[top];
+		StackEntry &cur_stack = stack.back();
 
 		// Next child
 		cur_stack.mChildIdx++;
@@ -580,11 +583,11 @@ QuadTree::NodeID QuadTree::BuildTree(const BodyVector &inBodies, TrackingVector 
 		if (cur_stack.mChildIdx >= 4)
 		{
 			// Terminate if there's nothing left to pop
-			if (top <= 0)
+			if (stack.size() == 1)
 				break;
 
 			// Add our bounds to our parents bounds
-			StackEntry &prev_stack = stack[top - 1];
+			StackEntry &prev_stack = stack[stack.size() - 2];
 			prev_stack.mNodeBoundsMin = Vec3::sMin(prev_stack.mNodeBoundsMin, cur_stack.mNodeBoundsMin);
 			prev_stack.mNodeBoundsMax = Vec3::sMax(prev_stack.mNodeBoundsMax, cur_stack.mNodeBoundsMax);
 
@@ -598,7 +601,7 @@ QuadTree::NodeID QuadTree::BuildTree(const BodyVector &inBodies, TrackingVector 
 			parent_node.SetChildBounds(prev_stack.mChildIdx, AABox(cur_stack.mNodeBoundsMin, cur_stack.mNodeBoundsMax));
 
 			// Pop entry from stack
-			--top;
+			stack.pop_back();
 		}
 		else
 		{
@@ -636,10 +639,9 @@ QuadTree::NodeID QuadTree::BuildTree(const BodyVector &inBodies, TrackingVector 
 			}
 			else if (num_bodies > 1)
 			{
-				// Allocate new node
-				StackEntry &new_stack = stack[++top];
-				JPH_ASSERT(top < cStackSize / 4);
+				// Growing the stack can invalidate cur_stack, so read the depth first
 				uint32 next_depth = cur_stack.mDepth + 1;
+				StackEntry &new_stack = stack.emplace_back();
 				new_stack.mNodeIdx = AllocateNode(inMaxDepthMarkChanged > next_depth);
 				new_stack.mChildIdx = -1;
 				new_stack.mDepth = next_depth;
@@ -861,14 +863,17 @@ void QuadTree::AddBodiesAbort(TrackingVector &ioTracking, const AddState &inStat
 {
 	// Collect all bodies
 	Allocator::Batch free_batch;
-	NodeID node_stack[cStackSize];
-	node_stack[0] = inState.mLeafID;
-	JPH_ASSERT(node_stack[0].IsValid());
-	int top = 0;
+	Array<NodeID, STLLocalAllocator<NodeID, cStackSize>> node_stack;
+	node_stack.reserve(cStackSize);
+	node_stack.push_back(inState.mLeafID);
+	JPH_ASSERT(node_stack.front().IsValid());
 	do
 	{
+		// Pop node from stack
+		NodeID child_node_id = node_stack.back();
+		node_stack.pop_back();
+
 		// Check if node is a body
-		NodeID child_node_id = node_stack[top];
 		if (child_node_id.IsBody())
 		{
 			// Reset location of body
@@ -881,18 +886,13 @@ void QuadTree::AddBodiesAbort(TrackingVector &ioTracking, const AddState &inStat
 			const Node &node = mAllocator->Get(node_idx);
 			for (NodeID sub_child_node_id : node.mChildNodeID)
 				if (sub_child_node_id.IsValid())
-				{
-					JPH_ASSERT(top < cStackSize);
-					node_stack[top] = sub_child_node_id;
-					top++;
-				}
+					node_stack.push_back(sub_child_node_id);
 
 			// Mark it to be freed
 			mAllocator->AddObjectToBatch(free_batch, node_idx);
 		}
-		--top;
 	}
-	while (top >= 0);
+	while (!node_stack.empty());
 
 	// Now free all nodes as a single batch
 	mAllocator->DestructObjectBatch(free_batch);
