@@ -3,7 +3,6 @@
 // SPDX-License-Identifier: MIT
 
 #include "UnitTestFramework.h"
-#include "PhysicsTestContext.h"
 #include <Jolt/Physics/Collision/BroadPhase/BroadPhaseBruteForce.h>
 #include <Jolt/Physics/Collision/BroadPhase/BroadPhaseQuadTree.h>
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
@@ -16,6 +15,7 @@
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
 #include <Jolt/Geometry/OrientedBox.h>
 #include <Jolt/Math/FindRoot.h>
+#include <Jolt/Core/QuickSort.h>
 #include "Layers.h"
 
 TEST_SUITE("BroadPhaseTests")
@@ -277,31 +277,99 @@ TEST_SUITE("BroadPhaseTests")
 
 	TEST_CASE("TestOptimizeDeepQuadTree")
 	{
-		PhysicsTestContext c;
-		BodyIDVector body_ids;
+		constexpr int cNumGroups = 24;
+		constexpr int cNumBodies = 3 * cNumGroups;
+
+		BPLayerInterfaceImpl broad_phase_layer_interface;
+		BodyManager body_manager;
+		body_manager.Init(cNumBodies, 0, broad_phase_layer_interface);
+		BroadPhaseQuadTree broadphase;
+		broadphase.Init(&body_manager, broad_phase_layer_interface);
 
 		// Successively smaller groups of boxes along the three axes produce a deep tree.
+		BodyIDVector body_ids;
+		RefConst<Shape> shape = new BoxShape(Vec3::sReplicate(0.5f));
 		float distance = 1.0e6f;
-		for (int i = 0; i < 24; ++i)
+		for (int i = 0; i < cNumGroups; ++i)
 		{
 			for (uint axis = 0; axis < 3; ++axis)
 			{
 				RVec3 position = RVec3::sZero();
 				position.SetComponent(axis, distance);
-				Body &body = c.CreateBox(position, Quat::sIdentity(), EMotionType::Static, EMotionQuality::Discrete, Layers::NON_MOVING, Vec3::sReplicate(0.5f), EActivation::DontActivate);
+				Body &body = *body_manager.AllocateBody(BodyCreationSettings(shape, position, Quat::sIdentity(), EMotionType::Static, Layers::NON_MOVING));
+				body_manager.AddBody(&body);
 				body_ids.push_back(body.GetID());
 			}
 			distance /= 2.1f;
 		}
 
-		c.GetSystem()->OptimizeBroadPhase();
+		// Add the bodies one by one so that the deep tree is built by Optimize
+		for (BodyID id : body_ids)
+		{
+			BroadPhase::AddState add_state = broadphase.AddBodiesPrepare(&id, 1);
+			broadphase.AddBodiesFinalize(&id, 1, add_state);
+		}
+
+		broadphase.Optimize();
 
 		// Every body should still be reachable exactly once after the rebuild.
 		AllHitCollisionCollector<CollideShapeBodyCollector> collector;
-		c.GetSystem()->GetBroadPhaseQuery().CollideAABox(AABox::sBiggest(), collector);
-		std::sort(collector.mHits.begin(), collector.mHits.end());
-		std::sort(body_ids.begin(), body_ids.end());
+		broadphase.CollideAABox(AABox::sBiggest(), collector, BroadPhaseLayerFilter(), ObjectLayerFilter());
+		QuickSort(collector.mHits.begin(), collector.mHits.end());
+		QuickSort(body_ids.begin(), body_ids.end());
 		CHECK(collector.mHits == body_ids);
+
+		broadphase.RemoveBodies(body_ids.data(), cNumBodies);
+	}
+
+	TEST_CASE("TestAddBodiesAbortDeepQuadTree")
+	{
+		constexpr int cNumGroups = 50;
+		constexpr int cNumBodies = 3 * cNumGroups;
+
+		BPLayerInterfaceImpl broad_phase_layer_interface;
+		BodyManager body_manager;
+		body_manager.Init(cNumBodies, 0, broad_phase_layer_interface);
+		BroadPhaseQuadTree broadphase;
+		broadphase.Init(&body_manager, broad_phase_layer_interface);
+
+		// Same as above, but on the negative axes so that the group with the most bodies is the last child of every node.
+		// This means that the siblings on every level stay on the stack while aborting.
+		BodyIDVector body_ids;
+		RefConst<Shape> shape = new BoxShape(Vec3::sReplicate(0.5f));
+		float distance = 1.0e10f;
+		for (int i = 0; i < cNumGroups; ++i)
+		{
+			for (uint axis = 0; axis < 3; ++axis)
+			{
+				RVec3 position = RVec3::sZero();
+				position.SetComponent(axis, -distance);
+				Body &body = *body_manager.AllocateBody(BodyCreationSettings(shape, position, Quat::sIdentity(), EMotionType::Static, Layers::NON_MOVING));
+				body_manager.AddBody(&body);
+				body_ids.push_back(body.GetID());
+			}
+			distance /= 2.1f;
+		}
+
+		// Note that AddBodiesPrepare can shuffle body_ids
+		BroadPhase::AddState add_state = broadphase.AddBodiesPrepare(body_ids.data(), cNumBodies);
+		broadphase.AddBodiesAbort(body_ids.data(), cNumBodies, add_state);
+
+		// No bodies should have been added
+		AllHitCollisionCollector<CollideShapeBodyCollector> collector;
+		broadphase.CollideAABox(AABox::sBiggest(), collector, BroadPhaseLayerFilter(), ObjectLayerFilter());
+		CHECK(collector.mHits.empty());
+		for (const BodyID &id : body_ids)
+			CHECK(!body_manager.GetBody(id).IsInBroadPhase());
+
+		// It should be possible to add the bodies after aborting.
+		// Note that we don't query the deep tree as that triggers a performance warning that is only reported once and that TestAddSingleBodies checks for.
+		add_state = broadphase.AddBodiesPrepare(body_ids.data(), cNumBodies);
+		broadphase.AddBodiesFinalize(body_ids.data(), cNumBodies, add_state);
+		for (const BodyID &id : body_ids)
+			CHECK(body_manager.GetBody(id).IsInBroadPhase());
+
+		broadphase.RemoveBodies(body_ids.data(), cNumBodies);
 	}
 
 	// Test that adding / removing batches of bodies doesn't leak nodes when the broadphase is empty every time it is updated

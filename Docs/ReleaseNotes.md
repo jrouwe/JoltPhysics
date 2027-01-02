@@ -73,7 +73,7 @@ For breaking API changes see [this document](https://github.com/jrouwe/JoltPhysi
 * `InternalEdgeRemovingCollector` continued to report hits after an early out and `NarrowPhaseQuery::CollideShapeWithInternalEdgeRemoval` missed bodies when used with `ClosestHitPerBodyCollisionCollector`.
 * `TransformedShape::GetSubShapeTransformedShape` returned the wrong sub shape when the transformed shape was itself a sub shape of another shape.
 * `TransformedShape::CollectTransformedShapes` did not set `ShapeFilter::mBodyID2`.
-* Fixed a crash when building a very deep broad phase quad tree (issue #2347).
+* `PhysicsSystem::OptimizeBroadPhase`, `PhysicsSystem::Update`, `BodyInterface::AddBodiesPrepare` and `BodyInterface::AddBodiesAbort` could write beyond the end of a stack when the broad phase tree was very deep. This could happen when the distances between bodies varied by many orders of magnitude.
 * `PhysicsSystem::OptimizeBroadPhase` could free nodes that were in use by a broad phase query on another thread.
 * A broad phase query that started while `PhysicsSystem::Update` or `PhysicsSystem::OptimizeBroadPhase` was swapping the broad phase tree could lock the wrong mutex, so nodes that were being visited could be freed by another thread.
 * `Indexify` did not weld all vertices that were within the weld distance. This could lead to less efficient `MeshShape`s.
