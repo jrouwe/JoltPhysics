@@ -1515,6 +1515,82 @@ TEST_SUITE("ShapeTests")
 		CHECK(v1 < TaperedCapsuleShapeSettings(1.5f, 1.0f, 2.0f).Create().Get()->GetLocalBounds().GetVolume());
 	}
 
+	TEST_CASE("TestTaperedCapsuleMassProperties")
+	{
+		constexpr float cDensity = 500.0f;
+
+		// With nearly equal radii, the mass properties should equal that of a capsule
+		{
+			TaperedCapsuleShapeSettings settings(1.5f, 2.0f, 2.0000002f); // Avoid automatic conversion to capsule
+			settings.SetDensity(cDensity);
+			RefConst<Shape> tapered_capsule = settings.Create().Get();
+			CHECK(tapered_capsule->GetSubType() == EShapeSubType::TaperedCapsule);
+			CHECK_APPROX_EQUAL(tapered_capsule->GetCenterOfMass(), Vec3::sZero(), 1.0e-5f);
+
+			CapsuleShape capsule(1.5f, 2.0f);
+			capsule.SetEmbedded();
+			capsule.SetDensity(cDensity);
+			MassProperties expected = capsule.GetMassProperties();
+			MassProperties actual = tapered_capsule->GetMassProperties();
+			CHECK_APPROX_EQUAL(actual.mMass / expected.mMass, 1.0f, 1.0e-5f);
+			CHECK_APPROX_EQUAL(actual.mInertia * (1.0f / expected.mInertia(0, 0)), expected.mInertia * (1.0f / expected.mInertia(0, 0)), 1.0e-5f);
+		}
+
+		// Compare with numerical integration, slicing the shape in discs
+		struct Test { float mHalfHeight, mTopRadius, mBottomRadius; };
+		for (const Test &t : { Test { 1.5f, 1.0f, 2.0f }, Test { 1.5f, 2.0f, 1.0f }, Test { 0.51f, 1.0f, 2.0f }, Test { 4.0f, 0.1f, 1.0f }, Test { 0.02f, 0.01f, 0.03f } })
+		{
+			// Between bottom_y and top_y the shape is a cone, outside of that it's a sphere
+			double h = t.mHalfHeight, tr = t.mTopRadius, br = t.mBottomRadius;
+			double sin_alpha = (br - tr) / (2.0 * h), cos_alpha = sqrt(1.0 - sin_alpha * sin_alpha);
+			double top_y = h + sin_alpha * tr, bottom_y = -h + sin_alpha * br;
+
+			constexpr int cNumSlices = 10000;
+			double min_y = -h - br, dy = (h + tr - min_y) / cNumSlices;
+			double volume = 0.0, first = 0.0, second = 0.0, fourth = 0.0;
+			for (int i = 0; i < cNumSlices; ++i)
+			{
+				double y = min_y + (i + 0.5) * dy;
+				double r_sq;
+				if (y > top_y)
+					r_sq = tr * tr - (y - h) * (y - h);
+				else if (y < bottom_y)
+					r_sq = br * br - (y + h) * (y + h);
+				else
+				{
+					double fraction = (y - bottom_y) / (top_y - bottom_y);
+					double r = cos_alpha * (br + fraction * (tr - br));
+					r_sq = r * r;
+				}
+				double disc = double(JPH_PI) * r_sq * dy;
+				volume += disc;
+				first += disc * y;
+				second += disc * y * y;
+				fourth += disc * r_sq;
+			}
+			double center_of_mass = first / volume;
+			double inertia_y = cDensity * fourth / 2.0;
+			double inertia_x = inertia_y / 2.0 + cDensity * (second - volume * center_of_mass * center_of_mass);
+
+			TaperedCapsuleShapeSettings settings(t.mHalfHeight, t.mTopRadius, t.mBottomRadius);
+			settings.SetDensity(cDensity);
+			RefConst<Shape> shape = settings.Create().Get();
+			CHECK(shape->GetSubType() == EShapeSubType::TaperedCapsule);
+			CHECK_APPROX_EQUAL(shape->GetCenterOfMass() / t.mHalfHeight, Vec3(0, float(center_of_mass / h), 0), 1.0e-4f);
+
+			// Changing the center of mass should not move the shape
+			AABox bounds = shape->GetLocalBounds();
+			CHECK_APPROX_EQUAL((bounds.mMin + shape->GetCenterOfMass()).GetY(), -t.mHalfHeight - t.mBottomRadius);
+			CHECK_APPROX_EQUAL((bounds.mMax + shape->GetCenterOfMass()).GetY(), t.mHalfHeight + t.mTopRadius);
+
+			MassProperties p = shape->GetMassProperties();
+			CHECK_APPROX_EQUAL(p.mMass / float(cDensity * volume), 1.0f, 1.0e-4f);
+			CHECK_APPROX_EQUAL(p.mInertia(0, 0) / float(inertia_x), 1.0f, 1.0e-4f);
+			CHECK_APPROX_EQUAL(p.mInertia(1, 1) / float(inertia_y), 1.0f, 1.0e-4f);
+			CHECK(p.mInertia == Mat44::sScale(Vec3(p.mInertia(0, 0), p.mInertia(1, 1), p.mInertia(0, 0))));
+		}
+	}
+
 	TEST_CASE("TestTriangleShapeNegativeScale")
 	{
 		const Vec3 cV1(-1, 0, -1), cV2(0, 0, 1), cV3(1, 0, -1);

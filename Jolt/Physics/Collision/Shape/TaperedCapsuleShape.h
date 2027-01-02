@@ -116,8 +116,8 @@ private:
 	// Class for GetSupportFunction
 	class					TaperedCapsule;
 
-	/// Returns box that approximates the inertia
-	AABox					GetInertiaApproximation() const;
+	// Class for calculating the mass properties
+	class					Moments;
 
 	Vec3					mCenterOfMass = Vec3::sZero();
 	float					mTopRadius = 0.0f;
