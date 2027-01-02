@@ -712,6 +712,31 @@ TEST_SUITE("CharacterVirtualTests")
 		}
 	}
 
+	TEST_CASE("TestDiagonallyDescendingPlatform")
+	{
+		PhysicsTestContext c;
+		Body &box = c.CreateBox(RVec3::sZero(), Quat::sIdentity(), EMotionType::Kinematic, EMotionQuality::Discrete, Layers::MOVING, Vec3(10, 1, 10));
+
+		Character character(c);
+		character.mInitialPosition = RVec3(0, 1, 0);
+		character.Create();
+		character.Step();
+
+		// Start the character and platform with the same velocity
+		Vec3 velocity(0, -1, -1);
+		box.SetLinearVelocity(velocity);
+		character.mCharacter->UpdateGroundVelocity();
+		character.mCharacter->SetLinearVelocity(velocity);
+
+		for (int i = 0; i < 60; ++i)
+		{
+			character.Step();
+			CHECK(character.mCharacter->GetGroundState() == CharacterBase::EGroundState::OnGround);
+			CHECK_APPROX_EQUAL(character.mCharacter->GetGroundVelocity(), velocity);
+			CHECK_APPROX_EQUAL(character.GetPosition(), box.GetPosition() + character.mInitialPosition, 1.0e-3f);
+		}
+	}
+
 	TEST_CASE("TestContactPointLimit")
 	{
 		PhysicsTestContext ctx;
