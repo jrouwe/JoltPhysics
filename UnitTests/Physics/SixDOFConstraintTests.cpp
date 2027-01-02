@@ -264,4 +264,53 @@ TEST_SUITE("SixDOFConstraintTests")
 		CHECK_APPROX_EQUAL(body.GetLinearVelocity(), Vec3::sZero(), 1.0e-4f);
 		CHECK_APPROX_EQUAL(body.GetAngularVelocity(), Vec3::sZero(), 1.0e-4f);
 	}
+
+	// Test that a body that is pushed into a corner of the pyramid shaped swing limits comes to rest in that corner
+	TEST_CASE("TestSixDOFPyramidSwingLimitCorner")
+	{
+		const float cTwistLimit = DegreesToRadians(10.0f);
+		const float cSwingYLimit = DegreesToRadians(30.0f);
+		const float cSwingZLimit = DegreesToRadians(45.0f);
+
+		// Test all corners of the pyramid
+		for (float sign_y : { -1.0f, 1.0f })
+			for (float sign_z : { -1.0f, 1.0f })
+			{
+				PhysicsTestContext context;
+				context.ZeroGravity();
+
+				// Create a limb that is attached at one of its ends
+				const Vec3 cHalfExtent(0.2f, 0.05f, 0.05f);
+				Body &body = context.CreateBox(RVec3(cHalfExtent.GetX(), 0, 0), Quat::sIdentity(), EMotionType::Dynamic, EMotionQuality::Discrete, Layers::MOVING, cHalfExtent);
+				body.GetMotionProperties()->SetLinearDamping(0.0f);
+				body.GetMotionProperties()->SetAngularDamping(0.0f);
+
+				SixDOFConstraintSettings settings;
+				settings.mSwingType = ESwingType::Pyramid;
+				settings.MakeFixedAxis(SixDOFConstraintSettings::EAxis::TranslationX);
+				settings.MakeFixedAxis(SixDOFConstraintSettings::EAxis::TranslationY);
+				settings.MakeFixedAxis(SixDOFConstraintSettings::EAxis::TranslationZ);
+				settings.SetLimitedAxis(SixDOFConstraintSettings::EAxis::RotationX, -cTwistLimit, cTwistLimit);
+				settings.SetLimitedAxis(SixDOFConstraintSettings::EAxis::RotationY, -cSwingYLimit, cSwingYLimit);
+				settings.SetLimitedAxis(SixDOFConstraintSettings::EAxis::RotationZ, -cSwingZLimit, cSwingZLimit);
+				context.CreateConstraint<SixDOFConstraint>(Body::sFixedToWorld, body, settings);
+
+				// Push the body into the corner with a constant torque
+				const Vec3 cTorque(0, 20.0f * sign_y, 10.0f * sign_z);
+				for (int step = 0; step < 300; ++step)
+				{
+					context.GetBodyInterface().AddTorque(body.GetID(), cTorque);
+					context.SimulateSingleStep();
+				}
+
+				// Check that the body is in the corner
+				Quat swing, twist;
+				body.GetRotation().GetSwingTwist(swing, twist);
+				CHECK_APPROX_EQUAL(2.0f * ATan(swing.GetY() / swing.GetW()), sign_y * cSwingYLimit, 1.0e-3f);
+				CHECK_APPROX_EQUAL(2.0f * ATan(swing.GetZ() / swing.GetW()), sign_z * cSwingZLimit, 1.0e-3f);
+
+				// Check that the body is at rest
+				CHECK_APPROX_EQUAL(body.GetAngularVelocity(), Vec3::sZero(), 1.0e-3f);
+			}
+	}
 }
