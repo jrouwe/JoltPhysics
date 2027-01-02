@@ -24,7 +24,7 @@ There are a number of user configurable C++ defines that turn on/off certain fea
 	<summary>General Options (click to see more)</summary>
 	<ul>
 		<li>JPH_CROSS_PLATFORM_DETERMINISTIC - Turns on behavior to attempt cross platform determinism. If this is set, JPH_USE_FMADD is ignored.</li>
-		<li>JPH_DEBUG - Enables extra internal checking. On by default when NDEBUG is not set. Can be disabled by defining JPH_NO_DEBUG.</li>
+		<li>JPH_DEBUG - Enables extra internal checking. Defined in the <code>Debug</code> build by default.</li>
 		<li>JPH_DEBUG_RENDERER - Adds support to draw lines and triangles, used to be able to debug draw the state of the world.</li>
 		<li>JPH_DEFAULT_ALLOCATE_ALIGNMENT - Indicates the default alignment of a memory allocation on this platform. Defaults to __STDCPP_DEFAULT_NEW_ALIGNMENT__.</li>
 		<li>JPH_DISABLE_CUSTOM_ALLOCATOR - Disables the ability to override the memory allocator.</li>
