@@ -1679,7 +1679,7 @@ void PhysicsSystem::JobIntegrateVelocity(const PhysicsUpdateContext *ioContext, 
 
 			case EMotionQuality::LinearCast:
 				if (body.IsDynamic() // Kinematic bodies cannot be stopped
-					&& !body.IsSensor()) // We don't support CCD sensors
+					&& !body.IsSensor()) // Sensors never initiate a cast
 				{
 					// Determine inner radius (the smallest sphere that fits into the shape)
 					float inner_radius = body.GetShape()->GetInnerRadius();
@@ -1727,6 +1727,15 @@ void PhysicsSystem::JobPostIntegrateVelocity(PhysicsUpdateContext *ioContext, Ph
 	}
 	else
 	{
+		// Keep the contact cache writable until the final travel distances are known.
+		if (mPhysicsSettings.mEnableLinearCastStaticSensors && GetContactListener() != nullptr)
+		{
+			uint size = ioStep->mNumCCDBodies * sizeof(bool);
+			ioStep->mCCDSensorCandidates = (bool *)ioContext->mTempAllocator->Allocate(size);
+			memset(ioStep->mCCDSensorCandidates, 0, size);
+			ioStep->mContactRemovedCallbacks.AddDependency(1);
+		}
+
 		// Run the continuous collision detection jobs
 		int num_continuous_collision_jobs = min(int(ioStep->mNumCCDBodies + cNumCCDBodiesPerJob - 1) / cNumCCDBodiesPerJob, ioContext->GetMaxConcurrency());
 		ioStep->mResolveCCDContacts.AddDependency(num_continuous_collision_jobs);
@@ -2005,9 +2014,13 @@ void PhysicsSystem::JobFindCCDContacts(PhysicsUpdateContext::Step *ioStep)
 				if (!mBody1.GetCollisionGroup().CanCollide(body2.GetCollisionGroup()))
 					return;
 
-				// TODO: For now we ignore sensors
+				// Never shorten the solid cast for a sensor. Remember only that we may need a second cast.
 				if (body2.IsSensor())
+				{
+					if (mStep->mCCDSensorCandidates != nullptr && body2.IsStatic())
+						mStep->mCCDSensorCandidates[&mCCDBody - mStep->mCCDBodies] = true;
 					return;
+				}
 
 				// Get relative movement of these two bodies
 				Vec3 direction = mShapeCast.mDirection - sCalculateBodyMotion(body2, mStep);
@@ -2102,6 +2115,9 @@ void PhysicsSystem::JobFindCCDContacts(PhysicsUpdateContext::Step *ioStep)
 				// If this is a sensor, we don't want to solve the contact
 				ccd_body.mFractionPlusSlop = 1.0f;
 				ccd_body.mBodyID2 = BodyID();
+				// The original cast may have skipped sensors beyond this hit.
+				if (ioStep->mCCDSensorCandidates != nullptr)
+					ioStep->mCCDSensorCandidates[idx] = true;
 			}
 			else
 			{
@@ -2231,7 +2247,115 @@ void PhysicsSystem::sSolveCCDContact(Body &ioBody1, float inInvM1, Mat44Arg inIn
 	}
 }
 
+void PhysicsSystem::ReportCCDSensorContacts(ContactAllocator &ioAllocator, const Body &inBody, Vec3Arg inMovement)
+{
+	// Stream hits into the contact cache. Unlike a solid cast there is no closest hit to retain.
+	class SensorContactCollector : public CastShapeCollector
+	{
+	public:
+									SensorContactCollector(ContactConstraintManager &inManager, ContactAllocator &ioAllocator, const Body &inBody, const Body &inSensor) :
+			mManager(inManager),
+			mAllocator(ioAllocator),
+			mBody(inBody),
+			mSensor(inSensor)
+		{
+		}
+
+		virtual void				AddHit(const ShapeCastResult &inResult) override
+		{
+			// Initial overlaps are handled by discrete collision detection.
+			if (inResult.mFraction <= 0.0f)
+				return;
+
+			RVec3 base_offset = mBody.GetCenterOfMassPosition();
+			if (mValidate)
+				switch (mManager.ValidateContactPoint(mBody, mSensor, base_offset, inResult))
+				{
+				case ValidateResult::AcceptContact:
+					break;
+				case ValidateResult::AcceptAllContactsForThisBodyPair:
+					mValidate = false;
+					break;
+				case ValidateResult::RejectContact:
+					return;
+				case ValidateResult::RejectAllContactsForThisBodyPair:
+					ForceEarlyOut();
+					return;
+				}
+
+			ContactManifold manifold;
+			manifold.mBaseOffset = base_offset;
+			manifold.mWorldSpaceNormal = inResult.mPenetrationAxis.Normalized();
+			manifold.mPenetrationDepth = inResult.mPenetrationDepth;
+			manifold.mSubShapeID1 = inResult.mSubShapeID1;
+			manifold.mSubShapeID2 = inResult.mSubShapeID2;
+			manifold.mRelativeContactPointsOn1.push_back(inResult.mContactPointOn1);
+			manifold.mRelativeContactPointsOn2.push_back(inResult.mContactPointOn2);
+			ContactSettings settings;
+			mManager.OnCCDContactAdded(mAllocator, mBody, mSensor, manifold, settings);
+		}
+
+		ContactConstraintManager &	mManager;
+		ContactAllocator &			mAllocator;
+		const Body &				mBody;
+		const Body &				mSensor;
+		bool						mValidate = true;
+	};
+
+	class SensorBodyCollector : public CastShapeBodyCollector
+	{
+	public:
+									SensorBodyCollector(PhysicsSystem &inSystem, ContactAllocator &ioAllocator, const Body &inBody, const RShapeCast &inCast) :
+			mSystem(inSystem),
+			mAllocator(ioAllocator),
+			mBody(inBody),
+			mCast(inCast),
+			mFilter(inSystem.mSimShapeFilter, &inBody)
+		{
+			mSettings.mUseShrunkenShapeAndConvexRadius = true;
+			mSettings.mActiveEdgeMode = inSystem.mPhysicsSettings.mCheckActiveEdges? EActiveEdgeMode::CollideOnlyWithActive : EActiveEdgeMode::CollideWithAll;
+			mSettings.mActiveEdgeMovementDirection = inCast.mDirection;
+		}
+
+		virtual void				AddHit(const BroadPhaseCastResult &inResult) override
+		{
+			const Body &sensor = mSystem.mBodyManager.GetBody(inResult.mBodyID);
+			if (!sensor.IsSensor() || !sensor.IsStatic() || !mBody.GetCollisionGroup().CanCollide(sensor.GetCollisionGroup()))
+				return;
+
+			SensorContactCollector collector(mSystem.mContactManager, mAllocator, mBody, sensor);
+			mFilter.SetBody2(&sensor);
+			sensor.GetTransformedShape().CastShape(mCast, mSettings, mBody.GetCenterOfMassPosition(), collector, mFilter.GetFilter());
+		}
+
+		PhysicsSystem &				mSystem;
+		ContactAllocator &			mAllocator;
+		const Body &				mBody;
+		const RShapeCast &			mCast;
+		SimShapeFilterWrapper		mFilter;
+		ShapeCastSettings			mSettings;
+	};
+
+	RShapeCast cast(inBody.GetShape(), Vec3::sOne(), inBody.GetCenterOfMassTransform(), inMovement);
+	SensorBodyCollector collector(*this, ioAllocator, inBody, cast);
+	ObjectLayer layer = inBody.GetObjectLayer();
+	mBroadPhase->CastAABoxNoLock({ cast.mShapeWorldBounds, cast.mDirection }, collector, GetDefaultBroadPhaseLayerFilter(layer), GetDefaultLayerFilter(layer));
+}
+
 void PhysicsSystem::JobResolveCCDContacts(PhysicsUpdateContext *ioContext, PhysicsUpdateContext::Step *ioStep)
+{
+	if (ioStep->mCCDSensorCandidates != nullptr)
+	{
+		ContactAllocator allocator(mContactManager.GetContactAllocator());
+		ResolveCCDContacts(ioContext, ioStep, &allocator);
+		sFinalizeContactAllocator(*ioStep, allocator);
+		ioStep->mContactRemovedCallbacks.RemoveDependency();
+	}
+	else
+		ResolveCCDContacts(ioContext, ioStep, nullptr);
+}
+
+void PhysicsSystem::ResolveCCDContacts(PhysicsUpdateContext *ioContext, PhysicsUpdateContext::Step *ioStep, ContactAllocator *ioSensorAllocator)
 {
 #ifdef JPH_ENABLE_ASSERTS
 	// Read/write body access
@@ -2284,6 +2408,10 @@ void PhysicsSystem::JobResolveCCDContacts(PhysicsUpdateContext *ioContext, Physi
 			CCDBody *ccd_body = sorted_ccd_bodies[i];
 			Body &body1 = mBodyManager.GetBody(ccd_body->mBodyID1);
 			MotionProperties *body_mp = body1.GetMotionProperties();
+
+			// An earlier CCD collision may have shortened this body's motion. Report triggers before applying its impulse.
+			if (ioSensorAllocator != nullptr && ioStep->mCCDSensorCandidates[ccd_body - ioStep->mCCDBodies] && ccd_body->mFractionPlusSlop > 0.0f)
+				ReportCCDSensorContacts(*ioSensorAllocator, body1, ccd_body->mDeltaPosition * ccd_body->mFractionPlusSlop);
 
 			// If there was a hit
 			if (!ccd_body->mBodyID2.IsInvalid())
@@ -2475,6 +2603,11 @@ void PhysicsSystem::JobResolveCCDContacts(PhysicsUpdateContext *ioContext, Physi
 	}
 
 	// Ensure we free the CCD bodies array now, will not call the destructor!
+	if (ioStep->mCCDSensorCandidates != nullptr)
+	{
+		temp_allocator->Free(ioStep->mCCDSensorCandidates, num_ccd_bodies * sizeof(bool));
+		ioStep->mCCDSensorCandidates = nullptr;
+	}
 	temp_allocator->Free(ioStep->mActiveBodyToCCDBody, ioStep->mNumActiveBodyToCCDBody * sizeof(int));
 	ioStep->mActiveBodyToCCDBody = nullptr;
 	ioStep->mNumActiveBodyToCCDBody = 0;
